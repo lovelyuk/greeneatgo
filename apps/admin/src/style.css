@@ -365,6 +365,9 @@ select:focus { border-color: #2FB865; box-shadow: 0 0 0 5px rgba(47, 184, 101, .
 .bulk-step > strong { font-size: 18px; }
 .bulk-step p { margin: 0; color: #5c7a66; font-weight: 750; }
 .bulk-step .ghost { width: fit-content; }
+.bulk-template-choices { display: grid; gap: 8px; }
+.bulk-template-choices > div { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bulk-template-choices span { color: #5c7a66; font-size: 13px; }
 .bulk-dropzone { min-height: 190px; display: grid; place-content: center; justify-items: center; gap: 9px; padding: 24px; border: 2px dashed #7bd88f; border-radius: 22px; background: #f3fbf4; color: #1e5631; cursor: pointer; text-align: center; outline: none; }
 .bulk-dropzone:focus, .bulk-dropzone:hover { border-color: #2fb865; box-shadow: 0 0 0 5px rgba(47,184,101,.13); }
 .bulk-dropzone span { color: #5c7a66; font-size: 13px; font-weight: 800; }

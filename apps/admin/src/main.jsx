@@ -1071,14 +1071,14 @@ function EmployeeBulkModal({ token, onClose, onConfirmed }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function downloadTemplate() {
+  async function downloadTemplate(withTeam = false) {
     setError('');
     try {
-      const response = await fetch(`${apiBaseUrl}/admin/employees/template`, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(`${apiBaseUrl}/admin/employees/template${withTeam ? '?layout=team' : ''}`, { headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) throw new Error('양식을 다운로드하지 못했어요.');
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
-      link.href = url; link.download = '직원_일괄등록_양식.xlsx'; link.click();
+      link.href = url; link.download = withTeam ? '직원_일괄등록_양식_부서팀.xlsx' : '직원_일괄등록_양식.xlsx'; link.click();
       URL.revokeObjectURL(url);
     } catch (downloadError) { setError(downloadError.message); }
   }
@@ -1123,7 +1123,11 @@ function EmployeeBulkModal({ token, onClose, onConfirmed }) {
     <section className={`employee-bulk-modal ${preview ? 'preview' : ''}`} role="dialog" aria-modal="true" aria-labelledby="bulk-title" onClick={(event) => event.stopPropagation()}>
       <header className="bulk-header"><div><h2 id="bulk-title">{preview ? '업로드 결과 확인' : '직원 일괄등록'}</h2>{fileName && <p>{fileName}</p>}</div><button className="ghost icon-button" onClick={onClose} disabled={busy} aria-label="닫기"><X size={20}/></button></header>
       {!preview ? <div className="bulk-body">
-        <section className="bulk-step"><strong>Step 1. 양식 다운로드</strong><p>헤더 순서를 바꾸지 말고 최대 500명까지 작성해 주세요.</p><button className="ghost" onClick={downloadTemplate}><Download size={17}/> 엑셀 양식 다운로드</button></section>
+        <section className="bulk-step"><strong>Step 1. 양식 다운로드</strong><p>헤더 순서를 바꾸지 말고 최대 500명까지 작성해 주세요. 두 양식 중 회사에 맞는 것을 쓰면 됩니다. 팀을 적으면 직원 목록에 "부서 / 팀"으로 표시돼요.</p>
+          <div className="bulk-template-choices">
+            <div><button className="ghost" onClick={() => downloadTemplate(false)}><Download size={17}/> 기본 양식 다운로드</button><span>부서 · 이름 · 사번 · 전화번호</span></div>
+            <div><button className="ghost" onClick={() => downloadTemplate(true)}><Download size={17}/> 부서·팀 양식 다운로드</button><span>부서 · 팀 · 이름 · 사번 · 전화번호</span></div>
+          </div></section>
         <section className="bulk-step"><strong>Step 2. 작성한 파일 업로드</strong>
           <div className="bulk-dropzone" role="button" tabIndex={0} onClick={() => inputRef.current?.click()} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') inputRef.current?.click(); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); parseFile(event.dataTransfer.files?.[0]); }}>
             <FileSpreadsheet size={38}/><b>{busy ? '파일 확인 중...' : '파일을 드래그하거나 클릭해서 선택'}</b><span>.xlsx, .csv 지원 · 최대 500행</span>

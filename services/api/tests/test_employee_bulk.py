@@ -104,3 +104,49 @@ def test_xlsx_parsing_works():
 def test_corrupt_xlsx_is_reported_as_invalid_file():
     with pytest.raises(BulkFileError, match="파일을 읽을 수 없어요"):
         read_employee_file("employees.xlsx", b"not-a-real-xlsx")
+
+
+TEAM = ("부서", "팀", "이름", "사번", "전화번호")
+
+
+def test_team_template_round_trips_and_the_team_is_kept_with_the_department():
+    rows = read_employee_file("template.xlsx", build_template(with_team=True))
+    assert [(r.department, r.name, r.employee_no, r.phone) for r in rows] == [("경영지원본부 / 홍보팀", "홍길동", "E001", "01012345678")]
+    # The basic form is unchanged.
+    assert read_employee_file("template.xlsx", build_template())[0].department == "홍보팀"
+
+
+def test_team_layout_rows_with_missing_department_or_team():
+    rows = read_employee_file("employees.csv", csv_bytes([
+        ["개발본부", "플랫폼팀", "김하나", "A1", "010-1111-1111"],
+        ["개발본부", "", "김둘", "", "010-2222-2222"],
+        ["", "영업1팀", "김셋", "A3", "01033333333"],
+        ["", "", "김넷", "", "01044444444"],
+        ["", "", "", "", ""],
+    ], TEAM))
+    assert [(r.row, r.department, r.name, r.employee_no, r.phone) for r in rows] == [
+        (2, "개발본부 / 플랫폼팀", "김하나", "A1", "01011111111"),
+        (3, "개발본부", "김둘", None, "01022222222"),
+        (4, "영업1팀", "김셋", "A3", "01033333333"),
+        (5, None, "김넷", None, "01044444444"),
+    ]
+    checked = validate_rows(rows, company_id="abc-company")
+    assert checked["errors"] == [] and [v["department"] for v in checked["valid"]] == ["개발본부 / 플랫폼팀", "개발본부", "영업1팀", None]
+
+
+def test_only_the_two_known_headers_are_accepted():
+    for header in (("부서", "팀", "이름", "전화번호"), ("팀", "부서", "이름", "사번", "전화번호"),
+                   ("부서", "팀", "이름", "사번", "전화번호", "비고"), ("부서", "이름", "사번")):
+        with pytest.raises(BulkFileError, match="헤더와 순서"):
+            read_employee_file("employees.csv", csv_bytes([], header))
+    # Trailing empty header cells (a wider sheet) do not change the layout.
+    assert read_employee_file("employees.csv", csv_bytes([["개발", "김하나", "", "01011111111", ""]], ("부서", "이름", "사번", "전화번호", ""))) [0].name == "김하나"
+    # In the basic layout a fifth cell is ignored, not read as a phone number.
+    row = read_employee_file("employees.csv", csv_bytes([["개발", "김하나", "A1", "01011111111", "메모"]]))[0]
+    assert (row.department, row.phone) == ("개발", "01011111111")
+
+
+def test_an_overlong_department_and_team_is_an_error_row():
+    rows = read_employee_file("employees.csv", csv_bytes([["가" * 70, "나" * 70, "김하나", "", "01011111111"]], TEAM))
+    checked = validate_rows(rows, company_id="abc-company")
+    assert checked["valid"] == [] and checked["errors"][0]["reason"] == "부서·팀 이름이 너무 길어요"

@@ -2204,12 +2204,18 @@ function MerchantPrepurchaseScreen({ token, onChanged, refreshVersion }) {
     </div>}
   </AdminPage>;
 }
-function MerchantCompanyListScreen({ items, onDetail }) {
-  return <AdminPage title={null} description="연결 업체의 회사정보와 계약설정을 확인합니다." preview={false} className="company-list-page merchant-regular-weight merchant-open-table">
+function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy }) {
+  return <AdminPage title={null} description="연결 업체의 회사정보와 계약설정을 확인합니다. 거래하던 업체는 계약 해지, 잘못 등록한 업체는 삭제를 이용해 주세요." preview={false} className="company-list-page merchant-regular-weight merchant-open-table">
     <article className="panel">{items.length === 0 ? <p className="empty-state">연결된 업체가 없어요.</p> : <div className="table-wrap"><table><thead><tr><th>업체명</th><th>사업자등록번호</th><th>계약 유형</th><th>담당자 이메일</th><th>연락처</th><th>관리</th></tr></thead><tbody>{items.map((item) => {
       const company = item.company ?? {};
       const subsidy = item.contract?.subsidy_enabled;
-      return <tr key={item.id}><td><strong>{company.name ?? '-'}</strong></td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : 'ledger'}`}>{subsidy ? '보조금' : '후불'}</span></td><td>{company.contact_email ?? item.invite?.email ?? '-'}</td><td>{company.contact_phone ?? '-'}</td><td><button type="button" className="ghost" onClick={() => onDetail(item)}>상세</button></td></tr>;
+      const ended = item.status !== 'active';
+      return <tr key={item.id} className={ended ? 'company-row-ended' : ''}><td><strong>{company.name ?? '-'}</strong>{ended && <span className="badge company-ended-badge">{item.ended_at ? '계약 해지' : '이용 중지'}</span>}</td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : 'ledger'}`}>{subsidy ? '보조금' : '후불'}</span></td><td>{company.contact_email ?? item.invite?.email ?? '-'}</td><td>{company.contact_phone ?? '-'}</td><td><div className="company-row-actions">
+        {!ended && <button type="button" className="ghost" onClick={() => onDetail(item)}>상세</button>}
+        {!ended && <button type="button" className="ghost" disabled={busy} onClick={() => onCompanyAction?.('terminate', item)}>계약 해지</button>}
+        {ended && <button type="button" className="ghost" disabled={busy} onClick={() => onCompanyAction?.('restore', item)}>다시 계약</button>}
+        <button type="button" className="ghost danger-text" disabled={busy} onClick={() => onCompanyAction?.('delete', item)}>삭제</button>
+      </div></td></tr>;
     })}</tbody></table></div>}</article>
   </AdminPage>;
 }
@@ -2331,9 +2337,9 @@ function MerchantSupplierInfoScreen({ merchant, busy, onSave, onSettings, token 
   </AdminPage>;
 }
 
-function MerchantScreen({ section, companyItems, onCompanyDetail, onCompaniesChanged, merchant, busy, onSaveSupplier, onSettings, token, scopeId, prepurchaseRefreshVersion, recentPayments = null }) {
+function MerchantScreen({ section, companyItems, onCompanyDetail, onCompanyAction, onCompaniesChanged, merchant, busy, onSaveSupplier, onSettings, token, scopeId, prepurchaseRefreshVersion, recentPayments = null }) {
   if (section === 'main') return <DashboardView kind="merchant" token={token} scopeId={scopeId} recentPayments={recentPayments}/>;
-  if (section === 'company-list') return <MerchantCompanyListScreen items={companyItems} onDetail={onCompanyDetail} />;
+  if (section === 'company-list') return <MerchantCompanyListScreen items={companyItems} onDetail={onCompanyDetail} onCompanyAction={onCompanyAction} busy={busy} />;
   if (section === 'supplier-info') return <MerchantSupplierInfoScreen merchant={merchant} busy={busy} onSave={onSaveSupplier} onSettings={onSettings} token={token} />;
   if (section === 'prepurchase') return <MerchantPrepurchaseScreen token={token} onChanged={onCompaniesChanged} refreshVersion={prepurchaseRefreshVersion} />;
   if (section === 'settlement-evidence') return <MerchantTaxInvoiceScreen token={token} initialTab="evidence" />;
@@ -3533,6 +3539,35 @@ function Dashboard({ session, onLogout }) {
     } catch (resendError) { setError(resendError.message); } finally { setBusy(false); }
   }
 
+  // End a contract, restart it, or delete a company that was never traded with.
+  async function companyContractAction(kind, item) {
+    const name = item.company?.name ?? '이 업체';
+    const plan = {
+      terminate: {
+        ask: `${name}와(과)의 계약을 해지할까요?\n\n· 직원의 회사 식대 결제와 보조금 식권 새 구매가 바로 막혀요.\n· 이미 구매한 식권은 계속 쓸 수 있어요.\n· 지난 식사·정산·세금계산서는 그대로 남아요.\n· '다시 계약'으로 되돌릴 수 있어요.`,
+        call: () => apiFetch(`/admin/merchant/companies/${item.company_id}/terminate`, token, { method: 'POST' }),
+        done: `${name}와(과)의 계약을 해지했어요.`,
+      },
+      restore: {
+        ask: `${name}와(과) 다시 계약할까요? 이전 계약 조건(단가·보조금)이 그대로 적용돼요.`,
+        call: () => apiFetch(`/admin/merchant/companies/${item.company_id}/restore`, token, { method: 'POST' }),
+        done: `${name}와(과)의 계약을 다시 시작했어요.`,
+      },
+      delete: {
+        ask: `${name}을(를) 삭제할까요?\n\n거래 기록이 전혀 없는 업체만 삭제되고, 삭제하면 되돌릴 수 없어요.\n직원·식사·정산·식권 기록이 있으면 삭제되지 않아요.`,
+        call: () => apiFetch(`/admin/merchant/companies/${item.company_id}`, token, { method: 'DELETE' }),
+        done: `${name}을(를) 삭제했어요.`,
+      },
+    }[kind];
+    if (!plan || !window.confirm(plan.ask)) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await plan.call();
+      await load(); // load() clears the message, so set it afterwards
+      setMessage(plan.done);
+    } catch (actionError) { setError(actionError.message); } finally { setBusy(false); }
+  }
+
   function openContractModal(item) {
     setContractModal(item);
     setContractForm(contractFormFromItem(item));
@@ -3791,7 +3826,7 @@ function Dashboard({ session, onLogout }) {
     {isMerchantAdmin && merchantContentSection === 'partners' && <PartnerManagementScreen token={token}/>}
     {isMerchantAdmin && merchantContentSection === 'partner-banners' && <PartnerBannerManagementScreen token={token}/>}
     {isMerchantAdmin && ['announcements', 'reviews'].includes(merchantContentSection) && <AnnouncementReviewPanel token={token} section={merchantContentSection}/>}
-    {isMerchantAdmin && <MerchantScreen section={merchantContentSection} companyItems={merchantCompanies?.items ?? []} onCompanyDetail={openContractModal} onCompaniesChanged={load} merchant={merchantQr?.merchant} busy={busy} onSaveSupplier={saveMerchantSupplierProfile} onSettings={openAccountSettings} token={token} scopeId={me?.merchant_id} prepurchaseRefreshVersion={prepurchaseRefreshVersion} recentPayments={themeContext.extras ? (transactions?.items ?? []) : null} />}
+    {isMerchantAdmin && <MerchantScreen section={merchantContentSection} companyItems={merchantCompanies?.items ?? []} onCompanyDetail={openContractModal} onCompanyAction={companyContractAction} onCompaniesChanged={load} merchant={merchantQr?.merchant} busy={busy} onSaveSupplier={saveMerchantSupplierProfile} onSettings={openAccountSettings} token={token} scopeId={me?.merchant_id} prepurchaseRefreshVersion={prepurchaseRefreshVersion} recentPayments={themeContext.extras ? (transactions?.items ?? []) : null} />}
     {isCompanyAdmin && !showCompanyLegacy && <CompanyScreen section={companyContentSection} company={me?.company} busy={busy} onSaveCompany={saveCompanyProfile} onSettings={openAccountSettings} onCompanyInfo={() => setCompanySection('company-info')} token={token} scopeId={me?.company_id} />}
 
     {error && <div className="alert error">{error}</div>}

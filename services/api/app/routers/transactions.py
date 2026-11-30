@@ -35,6 +35,8 @@ def _map_rpc_error(exc: SupabaseHttpError) -> HTTPException:
     body = exc.body or ""
     if "NO_VOUCHER" in body:
         return _error(402, "NO_VOUCHER", "보유 식권이 없습니다", result="fail", reason="no_voucher")
+    if "SUBSIDY_NOT_ACTIVE" in body:
+        return _error(400, "CONTRACT_ENDED", "식당과 회사의 계약이 종료됐어요")
     if "INVALID_QUANTITY" in body:
         return _error(400, "INVALID_QUANTITY", "한 번에 1~10장까지 사용할 수 있어요")
     if "consume_vouchers_many" in body or "consume_subsidized_vouchers_many" in body:
@@ -50,7 +52,7 @@ def _map_rpc_error(exc: SupabaseHttpError) -> HTTPException:
 COMPANY_REFUSAL_CODES = frozenset({
     "MONTHLY_LIMIT", "DAILY_LIMIT", "MEAL_LIMIT", "OUT_OF_WINDOW", "WEEKEND_BLOCKED",
     "NOT_AFFILIATED", "PRICE_NOT_CONFIGURED", "PREPURCHASE_INVENTORY_EMPTY", "COMPANY_NOT_ACTIVE",
-    "DAILY_COUNT_LIMIT",
+    "DAILY_COUNT_LIMIT", "CONTRACT_ENDED",
 })
 
 
@@ -88,8 +90,13 @@ def consume_meal(repo: JoinRepository, profile, merchant: dict, idempotency_key:
     if profile.role == "employee" and profile.company_id:
         links = repo.client.rest_get("merchant_companies", {
             "select": "unit_price,status,subsidy_enabled", "merchant_id": f"eq.{merchant['id']}",
-            "company_id": f"eq.{profile.company_id}", "status": "eq.active", "limit": "1",
+            "company_id": f"eq.{profile.company_id}", "limit": "1",
         })
+        if links and links[0].get("status") != "active":
+            # Contract ended or paused. A subsidized voucher already paid for is still
+            # honoured (0085); the company itself pays for nothing any more.
+            if not links[0].get("subsidy_enabled"):
+                raise _error(400, "CONTRACT_ENDED", "식당과 회사의 계약이 종료됐어요")
         amount = int(links[0]["unit_price"]) if links and links[0].get("unit_price") is not None else None
         if amount is None or amount <= 0:
             raise _error(400, "PRICE_NOT_CONFIGURED", "식당 계약 단가가 설정되지 않았어요")

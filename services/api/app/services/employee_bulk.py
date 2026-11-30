@@ -14,6 +14,11 @@ from openpyxl.comments import Comment
 from openpyxl.utils.exceptions import InvalidFileException
 
 HEADERS = ("부서", "이름", "사번", "전화번호")
+# Second accepted layout, for companies that organise staff as 부서 > 팀. The team has
+# no column of its own: it is stored with the department as "부서 / 팀".
+TEAM_HEADERS = ("부서", "팀", "이름", "사번", "전화번호")
+TEAM_SEPARATOR = " / "
+DEPARTMENT_MAX = 120
 MAX_ROWS = 500
 PHONE_RE = re.compile(r"^010\d{8}$")
 
@@ -59,14 +64,27 @@ def allocate_employee_no(company_id: str, used: set[str]) -> str:
     raise BulkFileError("자동 채번 가능한 사번을 모두 사용했어요")
 
 
+def department_with_team(department: object, team: object) -> str | None:
+    """'개발본부' + '플랫폼팀' -> '개발본부 / 플랫폼팀'; either part may be empty."""
+    parts = [part for part in (clean_cell(department), clean_cell(team)) if part]
+    return TEAM_SEPARATOR.join(parts) or None
+
+
 def _nonempty_rows(rows: Iterable[Sequence[object]]) -> list[tuple[int, list[str]]]:
+    """Data rows with their sheet row number. Kept whole here: the header decides the width."""
     result: list[tuple[int, list[str]]] = []
     for row_number, values in enumerate(rows, start=2):
-        cells = [clean_cell(value) for value in list(values)[:4]]
-        cells += [""] * (4 - len(cells))
+        cells = [clean_cell(value) for value in list(values)[:len(TEAM_HEADERS)]]
         if any(cells):
             result.append((row_number, cells))
     return result
+
+
+def _header_cells(header: Sequence[object]) -> tuple[str, ...]:
+    cells = [clean_cell(value) for value in header]
+    while cells and not cells[-1]:      # spreadsheets pad short rows with empty cells
+        cells.pop()
+    return tuple(cells)
 
 
 def read_employee_file(filename: str, content: bytes) -> list[RawEmployeeRow]:
@@ -94,21 +112,27 @@ def read_employee_file(filename: str, content: bytes) -> list[RawEmployeeRow]:
     except (UnicodeDecodeError, csv.Error, ValueError, OSError, BadZipFile, KeyError, ParseError, InvalidFileException) as exc:
         raise BulkFileError("파일을 읽을 수 없어요. 양식을 다운로드해서 사용해주세요") from exc
 
-    if tuple(clean_cell(value) for value in header) != HEADERS:
+    layout = _header_cells(header)
+    if layout not in (HEADERS, TEAM_HEADERS):
         raise BulkFileError("헤더와 순서가 올바르지 않아요. 양식을 다운로드해서 사용해주세요")
     if len(data_rows) > MAX_ROWS:
         raise BulkFileError("데이터 행은 최대 500행까지 업로드할 수 있어요")
 
-    return [
-        RawEmployeeRow(
-            row=row_number,
-            department=cells[0] or None,
-            name=cells[1],
-            employee_no=cells[2] or None,
-            phone=normalize_phone(cells[3]),
-        )
-        for row_number, cells in data_rows
-    ]
+    width = len(layout)
+    result: list[RawEmployeeRow] = []
+    for row_number, values in data_rows:
+        cells = (values + [""] * width)[:width]
+        if not any(cells):
+            continue                    # only cells beyond this layout were filled
+        if layout == TEAM_HEADERS:
+            department, (name, employee_no, phone) = department_with_team(cells[0], cells[1]), cells[2:]
+        else:
+            department, (name, employee_no, phone) = cells[0] or None, cells[1:]
+        result.append(RawEmployeeRow(
+            row=row_number, department=department, name=name,
+            employee_no=employee_no or None, phone=normalize_phone(phone),
+        ))
+    return result
 
 
 def validate_rows(
@@ -136,6 +160,8 @@ def validate_rows(
         reason = None
         if not name:
             reason = "이름 누락"
+        elif department and len(department) > DEPARTMENT_MAX:
+            reason = "부서·팀 이름이 너무 길어요"
         elif not PHONE_RE.fullmatch(phone):
             reason = "전화번호 형식 오류"
         elif phone in seen_phones:
@@ -178,17 +204,23 @@ def validate_rows(
     return {"valid": valid, "errors": errors}
 
 
-def build_template() -> bytes:
+def build_template(with_team: bool = False) -> bytes:
     workbook = Workbook()
     sheet = workbook.active
     if sheet is None:
         raise RuntimeError("template worksheet unavailable")
     sheet.title = "직원 일괄등록"
-    sheet.append(list(HEADERS))
-    sheet.append(["홍보팀", "홍길동", "E001", "01012345678"])
-    sheet["A1"].comment = Comment("사번/부서는 비워두셔도 됩니다", "greeneatGo")
+    if with_team:
+        sheet.append(list(TEAM_HEADERS))
+        sheet.append(["경영지원본부", "홍보팀", "홍길동", "E001", "01012345678"])
+        sheet["A1"].comment = Comment("사번/부서/팀은 비워두셔도 됩니다", "greeneatGo")
+        widths: tuple[int, ...] = (26, 22, 18, 18, 20)
+    else:
+        sheet.append(list(HEADERS))
+        sheet.append(["홍보팀", "홍길동", "E001", "01012345678"])
+        sheet["A1"].comment = Comment("사번/부서는 비워두셔도 됩니다", "greeneatGo")
+        widths = (34, 18, 18, 20)
     sheet.freeze_panes = "A2"
-    widths = (34, 18, 18, 20)
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[chr(64 + index)].width = width
     output = io.BytesIO()

@@ -115,14 +115,18 @@ def _bulk_existing(repo: JoinRepository, company_id: str) -> tuple[set[str], set
 
 
 @router.get("/employees/template")
-def employee_bulk_template(token: str = Depends(bearer_token)):
+def employee_bulk_template(layout: str = "basic", token: str = Depends(bearer_token)):
+    """`layout=team`: the form with a 팀 column (부서, 팀, 이름, 사번, 전화번호)."""
     repo = JoinRepository()
     try:
         _company_admin(repo, token)
+        if layout not in ("basic", "team"):
+            raise _error(422, "INVALID_TEMPLATE_LAYOUT", "양식 종류를 확인해 주세요")
+        name = "employee_bulk_template_team.xlsx" if layout == "team" else "employee_bulk_template.xlsx"
         return Response(
-            content=build_template(),
+            content=build_template(with_team=layout == "team"),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": "attachment; filename=employee_bulk_template.xlsx"},
+            headers={"Content-Disposition": f"attachment; filename={name}"},
         )
     except JoinFlowError as exc:
         raise _handle_join_error(exc) from exc

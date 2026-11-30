@@ -205,16 +205,49 @@ def _paged_get(repo: JoinRepository, table: str, params: dict[str, str], page_si
         offset += page_size
 
 
-def _require_company_link(repo: JoinRepository, merchant_id: str, company_id: str) -> dict:
-    links = repo.client.rest_get(
-        "merchant_companies",
-        {"select": "id,merchant_id,company_id,status,settlement_cycle,settlement_day,unit_price,subsidy_enabled,company_subsidy_amount,restaurant_subsidy_amount,tax_type,prepurchase_enabled,created_at", "merchant_id": f"eq.{merchant_id}", "company_id": f"eq.{company_id}", "limit": "1"},
-    )
+LINK_SELECT = "id,merchant_id,company_id,status,settlement_cycle,settlement_day,unit_price,subsidy_enabled,company_subsidy_amount,restaurant_subsidy_amount,tax_type,prepurchase_enabled,created_at"
+
+
+def _company_links(repo: JoinRepository, params: dict) -> list[dict]:
+    """merchant_companies rows with `ended_at` (migration 0085) when the column exists."""
+    try:
+        return repo.client.rest_get("merchant_companies", {"select": LINK_SELECT + ",ended_at", **params})
+    except SupabaseHttpError as exc:
+        if "ended_at" not in (exc.body or ""):
+            raise
+        return [{**row, "ended_at": None} for row in repo.client.rest_get("merchant_companies", {"select": LINK_SELECT, **params})]
+
+
+def _require_company_link(repo: JoinRepository, merchant_id: str, company_id: str, *, allow_ended: bool = False) -> dict:
+    """The restaurant's link to this company. A paused or ended contract can still be
+    read (`allow_ended`: past meals, settlements, exports) but not changed."""
+    links = _company_links(repo, {"merchant_id": f"eq.{merchant_id}", "company_id": f"eq.{company_id}", "limit": "1"})
     if not links:
         raise JoinFlowError(JoinErrorCode.FORBIDDEN, "연결된 장부업체가 아니에요")
-    if links[0].get("status") != "active":
-        raise JoinFlowError(JoinErrorCode.FORBIDDEN, "일시중지된 장부업체예요")
+    if links[0].get("status") != "active" and not allow_ended:
+        raise JoinFlowError(JoinErrorCode.FORBIDDEN, "계약이 해지됐거나 일시중지된 업체예요")
     return links[0]
+
+
+def _set_legacy_link(repo: JoinRepository, merchant_id: str, company_id: str, active: bool) -> None:
+    repo.client.rest_patch("company_merchants", {
+        "company_id": f"eq.{company_id}", "merchant_id": f"eq.{merchant_id}"}, {"is_active": active})
+
+
+# What stops a company from being deleted, in the order shown to the restaurant.
+_COMPANY_RECORD_CHECKS = (
+    ("직원 계정", "app_users"), ("식사 기록", "meal_transactions"), ("정산서", "settlements"),
+    ("식권", "vouchers"), ("결제 주문", "payment_orders"), ("선구매 내역", "merchant_company_prepurchase_batches"),
+    ("등록 대기 직원", "employee_bulk_invites"),
+)
+
+
+def _company_records(repo: JoinRepository, company_id: str) -> list[str]:
+    found = []
+    for label, table in _COMPANY_RECORD_CHECKS:
+        if repo.client.rest_get(table, {"select": "company_id", "company_id": f"eq.{company_id}", "limit": "1"}):
+            found.append(label)
+    return found
 
 
 def _company_name(repo: JoinRepository, company_id: str) -> str:
@@ -671,10 +704,7 @@ def list_companies(token: str = Depends(bearer_token)):
     repo = JoinRepository()
     try:
         _, merchant_id = _merchant_admin(repo, token)
-        links = repo.client.rest_get(
-            "merchant_companies",
-            {"select": "id,merchant_id,company_id,status,settlement_cycle,settlement_day,unit_price,subsidy_enabled,company_subsidy_amount,restaurant_subsidy_amount,tax_type,prepurchase_enabled,created_at", "merchant_id": f"eq.{merchant_id}", "order": "created_at.desc"},
-        )
+        links = _company_links(repo, {"merchant_id": f"eq.{merchant_id}", "order": "created_at.desc"})
         company_ids = [link["company_id"] for link in links]
         companies = {row["id"]: row for row in _company_rows(repo, company_ids)}
         invites_by_company = {}
@@ -791,6 +821,86 @@ def resend_company_invite(company_id: str, token: str = Depends(bearer_token)):
         raise _error(403, str(exc.code), exc.message) from exc
     except SupabaseHttpError as exc:
         raise _error(502, "SUPABASE_ERROR", "초대 이메일을 재전송하는 중 오류가 발생했어요") from exc
+
+
+@router.post("/companies/{company_id}/terminate")
+def terminate_company_contract(company_id: str, token: str = Depends(bearer_token)):
+    """End the contract: company-paid meals and new subsidized purchases stop at once.
+    Past meals, settlements and invoices stay, and vouchers already bought stay usable."""
+    repo = JoinRepository()
+    try:
+        actor, merchant_id = _merchant_admin(repo, token)
+        link = _require_company_link(repo, merchant_id, company_id, allow_ended=True)
+        try:
+            updated = repo.client.rest_patch("merchant_companies", {"id": f"eq.{link['id']}"}, {
+                "status": "paused", "ended_at": datetime.now(timezone.utc).isoformat(), "ended_by": actor.id})[0]
+        except SupabaseHttpError as exc:
+            if "ended_at" in (exc.body or "") or "ended_by" in (exc.body or ""):
+                raise _error(400, "MIGRATION_REQUIRED", "계약 해지는 아직 준비 중이에요") from exc
+            raise
+        _set_legacy_link(repo, merchant_id, company_id, False)
+        return {"ok": True, "data": {"link": updated}, "error": None}
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "계약을 해지하는 중 오류가 발생했어요") from exc
+
+
+@router.post("/companies/{company_id}/restore")
+def restore_company_contract(company_id: str, token: str = Depends(bearer_token)):
+    """Switch an ended or paused contract back on, with the contract terms it had."""
+    repo = JoinRepository()
+    try:
+        _, merchant_id = _merchant_admin(repo, token)
+        link = _require_company_link(repo, merchant_id, company_id, allow_ended=True)
+        try:
+            updated = repo.client.rest_patch("merchant_companies", {"id": f"eq.{link['id']}"}, {
+                "status": "active", "ended_at": None, "ended_by": None})[0]
+        except SupabaseHttpError as exc:
+            if "ended_at" not in (exc.body or "") and "ended_by" not in (exc.body or ""):
+                raise
+            updated = repo.client.rest_patch("merchant_companies", {"id": f"eq.{link['id']}"}, {"status": "active"})[0]
+        _set_legacy_link(repo, merchant_id, company_id, True)
+        return {"ok": True, "data": {"link": updated}, "error": None}
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "계약을 다시 시작하는 중 오류가 발생했어요") from exc
+
+
+@router.delete("/companies/{company_id}")
+def delete_unused_company(company_id: str, token: str = Depends(bearer_token)):
+    """Delete a company the restaurant never traded with (registered by mistake, a test).
+    Refused when staff, meals, settlements, vouchers or orders exist: end the contract instead."""
+    repo = JoinRepository()
+    try:
+        actor, merchant_id = _merchant_admin(repo, token)
+        _require_company_link(repo, merchant_id, company_id, allow_ended=True)
+        records = _company_records(repo, company_id)
+        if records:
+            raise HTTPException(status_code=409, detail={
+                "code": "COMPANY_HAS_RECORDS", "records": records,
+                "message": f"{', '.join(records)}이(가) 있어 삭제할 수 없어요. 계약 해지를 이용해 주세요"})
+        try:
+            # Atomic, and checked again by the database: any row still pointing at the company stops it.
+            result = repo.client.rpc("merchant_delete_unused_company", {
+                "p_actor_id": actor.id, "p_merchant_id": merchant_id, "p_company_id": company_id})
+        except SupabaseHttpError as exc:
+            body = exc.body or ""
+            if "COMPANY_HAS_RECORDS" in body:
+                raise _error(409, "COMPANY_HAS_RECORDS", "거래 기록이 있어 삭제할 수 없어요. 계약 해지를 이용해 주세요") from exc
+            if "merchant_delete_unused_company" in body and ("PGRST202" in body or "42883" in body):
+                raise _error(400, "MIGRATION_REQUIRED", "업체 삭제는 아직 준비 중이에요") from exc
+            if "COMPANY_NOT_LINKED" in body or "FORBIDDEN" in body:
+                raise _error(403, "FORBIDDEN", "삭제할 수 없는 업체예요") from exc
+            raise
+        return {"ok": True, "data": result, "error": None}
+    except HTTPException:
+        raise
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "업체를 삭제하는 중 오류가 발생했어요") from exc
 
 
 @router.patch("/companies/{company_id}/contract")
@@ -924,7 +1034,7 @@ def vendor_summary(company_id: str, from_: str | None = Query(default=None, alia
     repo = JoinRepository()
     try:
         _, merchant_id = _merchant_admin(repo, token)
-        link = _require_company_link(repo, merchant_id, company_id)
+        link = _require_company_link(repo, merchant_id, company_id, allow_ended=True)
         _, _, from_date, to_date = _iso_bounds(from_, to)
         summary = repo.client.rpc("merchant_ledger_summary", {
             "p_merchant_id": merchant_id, "p_company_id": company_id,
@@ -953,7 +1063,7 @@ def vendor_transactions(company_id: str, from_: str | None = Query(default=None,
     repo = JoinRepository()
     try:
         _, merchant_id = _merchant_admin(repo, token)
-        _require_company_link(repo, merchant_id, company_id)
+        _require_company_link(repo, merchant_id, company_id, allow_ended=True)
         items, _, _ = _load_vendor_transactions(repo, merchant_id, company_id, from_, to, q)
         return {"ok": True, "data": {"days": _group_days(items), "next_cursor": None}, "error": None}
     except JoinFlowError as exc:
@@ -967,7 +1077,7 @@ def vendor_settlements(company_id: str, from_: str | None = Query(default=None, 
     repo = JoinRepository()
     try:
         _, merchant_id = _merchant_admin(repo, token)
-        _require_company_link(repo, merchant_id, company_id)
+        _require_company_link(repo, merchant_id, company_id, allow_ended=True)
         rows = repo.client.rest_get("normal_settlements", {
             "select": "id,company_id,merchant_id,period_ym,period_from,period_to,tx_count,total_amount,status,paid_at",
             "merchant_id": f"eq.{merchant_id}", "company_id": f"eq.{company_id}",
@@ -1067,7 +1177,7 @@ def export_vendor_transactions(company_id: str, format: str = Query(pattern="^(x
     repo = JoinRepository()
     try:
         _, merchant_id = _merchant_admin(repo, token)
-        _require_company_link(repo, merchant_id, company_id)
+        _require_company_link(repo, merchant_id, company_id, allow_ended=True)
         company_name = _company_name(repo, company_id)
         items, from_date, to_date = _load_vendor_transactions(repo, merchant_id, company_id, from_, to)
         total_amount = sum(int(item.get("amount") or 0) for item in items)

@@ -119,9 +119,16 @@ def link_merchant(merchant_id: UUID, token: str = Depends(bearer_token)):
     actor = _actor(repo, token)
     try:
         merchant = _active_merchant(repo, merchant_id)
-        existing = repo.client.rest_get("merchant_companies", {
-            "select": "id,status", "merchant_id": f"eq.{merchant_id}", "company_id": f"eq.{actor.company_id}", "limit": "1",
-        })
+        params = {"merchant_id": f"eq.{merchant_id}", "company_id": f"eq.{actor.company_id}", "limit": "1"}
+        try:
+            existing = repo.client.rest_get("merchant_companies", {"select": "id,status,ended_at", **params})
+        except SupabaseHttpError as exc:
+            if "ended_at" not in (exc.body or ""):
+                raise
+            existing = repo.client.rest_get("merchant_companies", {"select": "id,status", **params})
+        if existing and existing[0].get("ended_at"):
+            # The restaurant ended this contract (0085): only the restaurant can restart it.
+            raise _error(403, "CONTRACT_ENDED", "식당이 계약을 해지했어요. 식당에 문의해 주세요")
         if existing:
             if existing[0]["status"] != "active":
                 repo.client.rest_patch("merchant_companies", {"id": f"eq.{existing[0]['id']}"}, {"status": "active"})

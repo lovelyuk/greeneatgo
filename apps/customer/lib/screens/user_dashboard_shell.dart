@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -92,7 +93,8 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
   List<Restaurant> _restaurants = const [];
   String? _savedRestaurantId;
 
-  Restaurant? get _restaurant => pickRestaurant(_restaurants, _savedRestaurantId);
+  Restaurant? get _restaurant =>
+      pickRestaurant(_restaurants, _savedRestaurantId);
 
   @override
   void initState() {
@@ -224,8 +226,7 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
             child: TextButton(
               key: const ValueKey('no-voucher-close'),
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('닫기',
-                  style: TextStyle(color: AppColors.fg2)),
+              child: const Text('닫기', style: TextStyle(color: AppColors.fg2)),
             ),
           ),
         ],
@@ -366,41 +367,41 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
         selected: _restaurant,
         onPick: _pickRestaurant,
         child: PopScope(
-        canPop: _index == 0,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && _index != 0) _closeActionPage();
-        },
-        child: Scaffold(
-          backgroundColor: AppColors.bg,
-          extendBody: true,
-          body: SafeArea(
-            bottom: false,
-            child: IndexedStack(index: _index, children: screens),
-          ),
-          bottomNavigationBar: SafeArea(
-            minimum: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-            child: AppTabBar(
-              index: _index,
-              onChanged: (value) async {
-                if (value == 1) {
-                  await _openActionPage(
-                    1,
-                    widget.purchasePageBuilder,
-                    widget.onBuyVoucher,
-                  );
-                } else if (value == 2) {
-                  await _openActionPage(
-                    2,
-                    widget.qrPageBuilder,
-                    widget.onScanQr,
-                  );
-                } else {
-                  setState(() => _index = value);
-                }
-              },
+          canPop: _index == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _index != 0) _closeActionPage();
+          },
+          child: Scaffold(
+            backgroundColor: AppColors.bg,
+            extendBody: true,
+            body: SafeArea(
+              bottom: false,
+              child: IndexedStack(index: _index, children: screens),
+            ),
+            bottomNavigationBar: SafeArea(
+              minimum: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: AppTabBar(
+                index: _index,
+                onChanged: (value) async {
+                  if (value == 1) {
+                    await _openActionPage(
+                      1,
+                      widget.purchasePageBuilder,
+                      widget.onBuyVoucher,
+                    );
+                  } else if (value == 2) {
+                    await _openActionPage(
+                      2,
+                      widget.qrPageBuilder,
+                      widget.onScanQr,
+                    );
+                  } else {
+                    setState(() => _index = value);
+                  }
+                },
+              ),
             ),
           ),
-        ),
         ),
       ),
     );
@@ -481,8 +482,7 @@ class _HomeTab extends StatelessWidget {
     final others = restaurants
         .where((r) => r.id != restaurant?.id && r.voucherBalance > 0)
         .toList();
-    final othersCount =
-        others.fold<int>(0, (sum, r) => sum + r.voucherBalance);
+    final othersCount = others.fold<int>(0, (sum, r) => sum + r.voucherBalance);
     final monthUsage = isVoucher
         ? monthVoucherCount == 0
             ? '사용 내역 없음'
@@ -523,17 +523,16 @@ class _HomeTab extends StatelessWidget {
                 future: couponCountFuture,
                 builder: (context, couponSnapshot) {
                   final personal = subsidized.data != true;
-                  final couponLabel = couponSnapshot.connectionState ==
-                              ConnectionState.done &&
-                          couponSnapshot.hasData
-                      ? '${couponSnapshot.data}'
-                      : '-';
+                  final couponLabel =
+                      couponSnapshot.connectionState == ConnectionState.done &&
+                              couponSnapshot.hasData
+                          ? '${couponSnapshot.data}'
+                          : '-';
                   // Ledger employee: 회사 / 개인 tabs. Wait for the subsidy check so a
                   // subsidized employee never sees the tabs flash.
                   if (personal &&
                       (subsidizedFuture == null ||
-                          subsidized.connectionState ==
-                              ConnectionState.done)) {
+                          subsidized.connectionState == ConnectionState.done)) {
                     return LedgerMealCard(
                       status: CompanyMealStatus.fromMe(data),
                       personalBalance: personalBalance.round(),
@@ -555,7 +554,8 @@ class _HomeTab extends StatelessWidget {
                         : '-',
                     pointBalanceLabel:
                         pointBalance == null ? '-' : _points(pointBalance!),
-                    caption: personal ? '내 식권 · 회사 장부로도 결제할 수 있어요' : ticketCaption,
+                    caption:
+                        personal ? '내 식권 · 회사 장부로도 결제할 수 있어요' : ticketCaption,
                     monthUsage: monthUsage,
                     onTapQr: onScanQr,
                     onBuyTicket: personal ? onBuyVoucher : null,
@@ -565,26 +565,26 @@ class _HomeTab extends StatelessWidget {
               ),
             )
           else
-          FutureBuilder<int>(
-            future: couponCountFuture,
-            builder: (context, couponSnapshot) => MealTicketCard(
-              remainingCountLabel: ticketLabel,
-              couponCountLabel:
-                  couponSnapshot.connectionState == ConnectionState.done &&
-                          couponSnapshot.hasData
-                      ? '${couponSnapshot.data}'
-                      : '-',
-              pointBalanceLabel:
-                  pointBalance == null ? '-' : _points(pointBalance!),
-              caption: ticketCaption,
-              monthUsage: monthUsage,
-              onTapQr: onScanQr,
-              onBuyTicket: isVoucher ? onBuyVoucher : null,
-              state: isVoucher && voucherBalance == 0
-                  ? TicketState.empty
-                  : TicketState.active,
+            FutureBuilder<int>(
+              future: couponCountFuture,
+              builder: (context, couponSnapshot) => MealTicketCard(
+                remainingCountLabel: ticketLabel,
+                couponCountLabel:
+                    couponSnapshot.connectionState == ConnectionState.done &&
+                            couponSnapshot.hasData
+                        ? '${couponSnapshot.data}'
+                        : '-',
+                pointBalanceLabel:
+                    pointBalance == null ? '-' : _points(pointBalance!),
+                caption: ticketCaption,
+                monthUsage: monthUsage,
+                onTapQr: onScanQr,
+                onBuyTicket: isVoucher ? onBuyVoucher : null,
+                state: isVoucher && voucherBalance == 0
+                    ? TicketState.empty
+                    : TicketState.active,
+              ),
             ),
-          ),
           if (others.isNotEmpty && onPickRestaurant != null) ...[
             const SizedBox(height: 10),
             Material(
@@ -602,8 +602,7 @@ class _HomeTab extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   child: Row(children: [
                     Expanded(
-                      child: Text(
-                          '다른 식당 식권 ${others.length}곳 · $othersCount장',
+                      child: Text('다른 식당 식권 ${others.length}곳 · $othersCount장',
                           style: const TextStyle(
                               color: AppColors.flipStrong, fontSize: 13)),
                     ),
@@ -788,6 +787,25 @@ class _HistoryTab extends StatefulWidget {
 class _HistoryTabState extends State<_HistoryTab> {
   bool _showPurchases = false;
   String? _merchant;
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+
+  bool get _isCurrentMonth {
+    final now = DateTime.now();
+    return _month.year == now.year && _month.month == now.month;
+  }
+
+  void _moveMonth(int delta) => setState(() {
+        _month = DateTime(_month.year, _month.month + delta);
+        _merchant = null;
+      });
+
+  List<Map<String, dynamic>> _inMonth(List<Map<String, dynamic>> rows) =>
+      rows.where((row) {
+        final date = DateTime.tryParse(_text(row['created_at']))?.toLocal();
+        return date != null &&
+            date.year == _month.year &&
+            date.month == _month.month;
+      }).toList();
   Future<List<Map<String, dynamic>>>? _purchases;
 
   void _select(bool purchases) {
@@ -814,7 +832,9 @@ class _HistoryTabState extends State<_HistoryTab> {
   List<Map<String, dynamic>> _filtered(List<Map<String, dynamic>> rows) {
     final merchant = _merchant;
     if (merchant == null) return rows;
-    return rows.where((row) => _text(row['merchant_name']) == merchant).toList();
+    return rows
+        .where((row) => _text(row['merchant_name']) == merchant)
+        .toList();
   }
 
   @override
@@ -871,8 +891,9 @@ class _HistoryTabState extends State<_HistoryTab> {
       );
 
   List<Widget> _usageSection() {
-    final names = _merchantNames(widget.transactions);
-    final transactions = _filtered(widget.transactions);
+    final monthRows = _inMonth(widget.transactions);
+    final names = _merchantNames(monthRows);
+    final transactions = _filtered(monthRows);
     final total = transactions.fold<int>(
         0, (sum, tx) => sum + _integer(tx['amount']).abs());
     final grouped = <String, List<Map<String, dynamic>>>{};
@@ -881,7 +902,11 @@ class _HistoryTabState extends State<_HistoryTab> {
     }
     return [
       const SizedBox(height: 22),
-      _MonthSelector(month: DateTime.now()),
+      _MonthSelector(
+        month: _month,
+        onPrevious: () => _moveMonth(-1),
+        onNext: _isCurrentMonth ? null : () => _moveMonth(1),
+      ),
       if (names.isNotEmpty) _merchantChips(names),
       const SizedBox(height: 12),
       DarkCard(
@@ -896,9 +921,12 @@ class _HistoryTabState extends State<_HistoryTab> {
         ),
       ),
       if (transactions.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: 16),
-          child: _EmptyState(message: '아직 이용 내역이 없어요.\n식당에서 QR로 첫 식사를 결제해 보세요.'),
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: _EmptyState(
+              message: widget.transactions.isEmpty
+                  ? '아직 이용 내역이 없어요.\n식당에서 QR로 첫 식사를 결제해 보세요.'
+                  : '${_month.month}월 이용 내역이 없어요.'),
         )
       else
         for (final group in grouped.entries) ...[
@@ -1012,8 +1040,8 @@ class _HistorySegment extends StatelessWidget {
             decoration: BoxDecoration(
               color: selected ? AppColors.blue : AppColors.card,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                  color: selected ? AppColors.blue : AppColors.line),
+              border:
+                  Border.all(color: selected ? AppColors.blue : AppColors.line),
             ),
             child: Text(label,
                 style: TextStyle(
@@ -1354,7 +1382,7 @@ class _ProfileTab extends StatelessWidget {
         _SettingGroup(rows: [
           _SettingRow('개인정보 처리방침', '', onTap: onPrivacy),
           _SettingRow('이용약관', '', onTap: onTerms),
-          const _SettingRow('앱 버전', '0.1.7'),
+          const _AppVersionRow(),
           _SettingRow('로그아웃', '', onTap: onSignOut, danger: true),
         ]),
       ],
@@ -1362,9 +1390,24 @@ class _ProfileTab extends StatelessWidget {
   }
 }
 
+/// 설치된 앱의 버전(pubspec version → 빌드 번호)을 그대로 보여 준다.
+class _AppVersionRow extends StatelessWidget {
+  const _AppVersionRow();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PackageInfo>(
+        future: PackageInfo.fromPlatform(),
+        builder: (context, snapshot) {
+          final info = snapshot.data;
+          return _SettingRow('앱 버전',
+              info == null ? '' : '${info.version} (${info.buildNumber})');
+        },
+      );
+}
+
 class _SettingGroup extends StatelessWidget {
   const _SettingGroup({required this.rows});
-  final List<_SettingRow> rows;
+  final List<Widget> rows;
 
   @override
   Widget build(BuildContext context) => DarkCard(
@@ -1413,8 +1456,10 @@ class _SettingRow extends StatelessWidget {
 }
 
 class _MonthSelector extends StatelessWidget {
-  const _MonthSelector({required this.month});
+  const _MonthSelector({required this.month, this.onPrevious, this.onNext});
   final DateTime month;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -1422,12 +1467,25 @@ class _MonthSelector extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.chevron_left_rounded, color: AppColors.fg2),
-            const SizedBox(width: 18),
+            IconButton(
+              key: const ValueKey('history-month-previous'),
+              tooltip: '이전 달',
+              onPressed: onPrevious,
+              icon: const Icon(Icons.chevron_left_rounded),
+              color: AppColors.fg2,
+            ),
+            const SizedBox(width: 6),
             Text('${month.year}년 ${month.month}월',
                 style: AppTextStyles.cardTitle),
-            const SizedBox(width: 18),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.fg2),
+            const SizedBox(width: 6),
+            IconButton(
+              key: const ValueKey('history-month-next'),
+              tooltip: '다음 달',
+              onPressed: onNext,
+              icon: const Icon(Icons.chevron_right_rounded),
+              color: AppColors.fg2,
+              disabledColor: AppColors.line,
+            ),
           ],
         ),
       );

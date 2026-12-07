@@ -912,9 +912,8 @@ class _HistoryTabState extends State<_HistoryTab> {
       DarkCard(
         child: Row(
           children: [
+            // 서버가 본인 부담분만 보냄(회사 지원금은 웹에서 따로 정산).
             _SummaryCell(label: '사용', value: '${transactions.length}건'),
-            const _VerticalLine(),
-            _SummaryCell(label: '금액', value: _won(total)),
             const _VerticalLine(),
             _SummaryCell(label: '내 부담', value: _won(total)),
           ],
@@ -1550,9 +1549,10 @@ String _points(int value) {
 
 String _amountLabel(Map<String, dynamic> tx) {
   final amount = _integer(tx['amount']).abs();
-  return tx['kind'] == 'voucher_use' || tx.containsKey('voucher_id')
-      ? '1장'
-      : _won(amount);
+  if (tx['kind'] == 'voucher_use' || tx.containsKey('voucher_id')) {
+    return tx['is_bonus'] == true ? '1장 (보너스)' : '1장';
+  }
+  return _won(amount);
 }
 
 String _title(Map<String, dynamic> tx) {

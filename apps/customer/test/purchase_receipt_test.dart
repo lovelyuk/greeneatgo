@@ -164,4 +164,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('이용 내역이 없어요'), findsOneWidget);
   });
+
+  testWidgets('내역 tab: summary shows only the user\'s share and marks bonus vouchers', (tester) async {
+    Future<void> noop() async {}
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _pump(
+        tester,
+        UserDashboardShell(
+          data: {
+            'display_name': '김구매', 'role': 'customer', 'account_type': 'voucher', 'voucher_balance': 3,
+            'voucher_use_history': [
+              {'id': 1, 'amount': 8000, 'kind': 'voucher_use', 'voucher_id': 'a', 'title': '식권 사용', 'merchant_name': '그린잇', 'created_at': now},
+              {'id': 2, 'amount': 0, 'kind': 'voucher_use', 'voucher_id': 'b', 'is_bonus': true, 'title': '식권 사용', 'merchant_name': '그린잇', 'created_at': now},
+            ],
+          },
+          onRefresh: noop, onScanQr: noop, onBuyVoucher: noop, onCoupons: noop, onEvents: noop, onOpenSettings: noop,
+          onOpenInviteCode: noop, onAnnouncements: noop, onReviews: noop, onTerms: noop, onPrivacy: noop, onSignOut: noop,
+          pendingBanner: null,
+        ));
+    await tester.tap(find.text('내역'));
+    await tester.pumpAndSettle();
+    expect(find.text('내 부담'), findsOneWidget);
+    expect(find.text('금액'), findsNothing);
+    expect(find.text('8,000원'), findsOneWidget);
+    expect(find.text('-1장 (보너스)'), findsOneWidget);
+  });
 }

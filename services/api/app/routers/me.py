@@ -74,6 +74,25 @@ def _month_start_utc() -> datetime:
     return datetime(local.year, local.month, 1, tzinfo=kst).astimezone(timezone.utc)
 
 
+HISTORY_DAYS = 400   # 내역 tab can move back about a year
+HISTORY_LIMIT = 1000
+
+
+def _history_since() -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=HISTORY_DAYS)).isoformat().replace("+00:00", "Z")
+
+
+def my_share(row: dict) -> int:
+    """What the user paid themselves for one meal row (the app shows only this).
+
+    A company-subsidized voucher meal records the full price in ``amount``; the
+    company part is settled on the web, so the user's part is ``employee_paid_amount``.
+    Personal vouchers already record the user's own price (a bonus voucher is 0)."""
+    if row.get("pay_type") == "subsidized":
+        return abs(int(row.get("employee_paid_amount") or 0))
+    return abs(int(row.get("amount") or 0))
+
+
 def _voucher_month_usage(repo: JoinRepository, user_id: str) -> tuple[int, int]:
     month_start = _month_start_utc().isoformat().replace("+00:00", "Z")
     count = 0
@@ -153,7 +172,7 @@ def _employee_company(repo: JoinRepository, company_id: str | None, usage: dict)
 def _employee_usage(repo: JoinRepository, user_id: str) -> dict:
     all_rows = repo.client.rest_get(
         "normal_meal_transactions",
-        {"select": "id,amount,kind,tx_code,meal_window,product_name,merchant_id,created_at,pay_type,flags", "user_id": f"eq.{user_id}", "order": "created_at.desc"},
+        {"select": "id,amount,employee_paid_amount,kind,tx_code,meal_window,product_name,merchant_id,voucher_id,created_at,pay_type,flags", "user_id": f"eq.{user_id}", "order": "created_at.desc"},
     )
     # A subsidy charged to the company at purchase (0080) is not something the employee ate or spent.
     all_rows = without_subsidy_charges(all_rows)
@@ -193,18 +212,34 @@ def _employee_usage(repo: JoinRepository, user_id: str) -> dict:
     month_used = max(month_used, 0)
     today_used = max(today_used, 0)
     today_count = max(today_count, 0)
-    for row in all_rows:
-        if row.get("kind") == "spend" and len(recent_spends) < 3:
-            recent_spends.append(row)
-    merchant_ids = sorted({str(row.get("merchant_id")) for row in recent_spends if row.get("merchant_id")})
+    since = _history_since()
+    history_spends = [row for row in all_rows
+                      if row.get("kind") == "spend" and (row.get("created_at") or "") >= since][:HISTORY_LIMIT]
+    recent_spends = history_spends[:3]
+    merchant_ids = sorted({str(row.get("merchant_id")) for row in history_spends if row.get("merchant_id")})
     merchants = {}
     if merchant_ids:
         merchant_rows = repo.client.rest_get("merchants", {"select": "id,name", "id": f"in.({','.join(merchant_ids)})"})
         merchants = {row["id"]: row["name"] for row in merchant_rows}
+    def history_item(row: dict) -> dict:
+        item = {
+            "id": row.get("id"),
+            "amount": my_share(row),
+            "kind": "voucher_use" if row.get("pay_type") in ("voucher", "subsidized") else row.get("kind"),
+            "title": row.get("product_name") or row.get("meal_window") or "식대 사용",
+            "merchant_name": merchants.get(row.get("merchant_id"), ""),
+            "created_at": row.get("created_at"),
+            "pay_source": "personal" if row.get("pay_type") == "voucher" else "company",
+        }
+        if row.get("voucher_id"):
+            item["voucher_id"] = row.get("voucher_id")
+        return item
+
+    employee_history = [history_item(row) for row in history_spends]
     recent_transactions = [
         {
             "id": row.get("id"),
-            "amount": abs(int(row.get("amount") or 0)),
+            "amount": my_share(row),
             "kind": row.get("kind"),
             "title": row.get("product_name") or row.get("meal_window") or "식대 사용",
             "merchant_name": merchants.get(row.get("merchant_id"), ""),
@@ -226,7 +261,7 @@ def _employee_usage(repo: JoinRepository, user_id: str) -> dict:
         "voucher_balance": None,
         "personal_voucher_balance": personal_voucher_balance,
         "subsidized_voucher_balance": subsidized_voucher_balance,
-        "voucher_use_history": [],
+        "voucher_use_history": employee_history,
         "voucher_month_used_count": 0,
         "voucher_month_used_amount": 0,
         "point_balance": int(point_users[0].get("point_balance") or 0) if point_users else 0,
@@ -241,7 +276,8 @@ def _customer_usage(repo: JoinRepository, user_id: str) -> dict:
         {
             "select": "id,amount,kind,product_name,merchant_id,voucher_id,created_at,pay_type",
             "user_id": f"eq.{user_id}", "pay_type": "eq.voucher",
-            "order": "created_at.desc", "limit": "20",
+            "created_at": f"gte.{_history_since()}",
+            "order": "created_at.desc", "limit": str(HISTORY_LIMIT),
         },
     )
     direct_rows = repo.client.rest_get(
@@ -262,7 +298,7 @@ def _customer_usage(repo: JoinRepository, user_id: str) -> dict:
     voucher_history = [
         {
             "id": row.get("id"), "voucher_id": row.get("voucher_id"),
-            "amount": abs(int(row.get("amount") or 0)), "kind": "voucher_use",
+            "amount": my_share(row), "kind": "voucher_use",
             "is_bonus": row.get("is_bonus") is True,
             "title": row.get("product_name") or "식권 사용",
             "merchant_name": merchants.get(row.get("merchant_id"), ""),

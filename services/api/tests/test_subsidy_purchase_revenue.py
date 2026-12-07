@@ -154,3 +154,40 @@ def test_company_admin_and_restaurant_feeds_use_the_helper():
     assert inspect.getsource(admin_router).count("without_subsidy_charges(") >= 1
     assert inspect.getsource(merchant_admin).count("without_subsidy_charges(") >= 2
     assert inspect.getsource(boards).count("without_subsidy_charges(") == 2
+
+
+def test_the_app_shows_only_what_the_employee_paid_for_a_subsidized_voucher():
+    meal = {"pay_type": "subsidized", "amount": -10000, "employee_paid_amount": 4000}
+    assert me_router.my_share(meal) == 4000                       # company part is settled on the web
+    assert me_router.my_share({"pay_type": "voucher", "amount": -8000}) == 8000
+    assert me_router.my_share({"pay_type": "voucher", "amount": 0}) == 0            # bonus voucher
+    assert me_router.my_share({"pay_type": "subsidized", "amount": -10000}) == 0    # no snapshot → nothing claimed
+
+
+def test_the_employee_history_lists_every_meal_of_the_last_year_with_the_employee_share():
+    rows = [
+        {"id": 1, "kind": "spend", "pay_type": "subsidized", "amount": -10000, "employee_paid_amount": 4000,
+         "voucher_id": "v1", "merchant_id": "m", "created_at": "2099-01-12T03:00:00+00:00", "flags": {}},
+        {**_charge(2, "2099-01-10T03:00:00+00:00"), "merchant_id": "m"},
+        *[{"id": 10 + i, "kind": "spend", "pay_type": "voucher", "amount": -8000, "voucher_id": f"p{i}",
+           "merchant_id": "m", "created_at": f"2099-01-0{i + 1}T03:00:00+00:00", "flags": {}} for i in range(5)],
+        {"id": 99, "kind": "spend", "pay_type": "voucher", "amount": -8000, "voucher_id": "old",
+         "merchant_id": "m", "created_at": "2000-01-01T00:00:00+00:00", "flags": {}},
+    ]
+    repo = SimpleNamespace(client=SimpleNamespace())
+
+    def rest_get(table, params):
+        if table == "normal_meal_transactions":
+            assert "employee_paid_amount" in params["select"]
+            return list(rows)
+        if table == "merchants":
+            return [{"id": "m", "name": "식당"}]
+        return []
+
+    repo.client.rest_get = rest_get
+    usage = me_router._employee_usage(repo, "u2")
+    history = usage["voucher_use_history"]
+    assert [row["id"] for row in history] == [1, 10, 11, 12, 13, 14]  # no charge, nothing older than a year
+    assert history[0]["amount"] == 4000 and history[0]["kind"] == "voucher_use"
+    assert usage["recent_transactions"][0]["amount"] == 4000
+    assert len(usage["recent_transactions"]) == 3

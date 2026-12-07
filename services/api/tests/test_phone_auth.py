@@ -56,6 +56,36 @@ def test_send_reserves_before_bcrypt_and_sets_context_proof_hash_before_sms():
     sms.send_verification_code.assert_called_once_with("01012345678", "123456")
 
 
+def test_begin_send_gateway_error_is_retried_once_then_sends():
+    client, sms = Mock(), Mock()
+    client.rpc.side_effect = [
+        SupabaseHttpError(526, "gateway"),
+        {"status": "created", "verification_id": "v1"}, True, None,
+    ]
+    sms.send_verification_code.return_value = SimpleNamespace(message_id="provider-1")
+    repo = PhoneAuthRepository(client, settings(), sms, code_factory=lambda: 123456,
+                               token_factory=lambda: "raw-exchange-token-which-is-long-enough", begin_send_retry_delay=0)
+    assert repo.send(phone="01012345678", purpose="signup_login", request_ip="127.0.0.1") == {"expires_in": 180, "resend_after": 60}
+    assert [c.args[0] for c in client.rpc.call_args_list[:2]] == ["phone_auth_begin_send", "phone_auth_begin_send"]
+    sms.send_verification_code.assert_called_once()
+
+
+def test_begin_send_gives_up_after_one_retry_and_client_errors_are_not_retried():
+    client = Mock()
+    client.rpc.side_effect = [SupabaseHttpError(526, "a"), SupabaseHttpError(526, "b")]
+    repo = PhoneAuthRepository(client, settings(), Mock(), begin_send_retry_delay=0)
+    with pytest.raises(SupabaseHttpError):
+        repo.send(phone="01012345678", purpose="signup_login", request_ip="127.0.0.1")
+    assert client.rpc.call_count == 2
+
+    client = Mock()
+    client.rpc.side_effect = [SupabaseHttpError(400, "bad")]
+    repo = PhoneAuthRepository(client, settings(), Mock(), begin_send_retry_delay=0)
+    with pytest.raises(SupabaseHttpError):
+        repo.send(phone="01012345678", purpose="signup_login", request_ip="127.0.0.1")
+    assert client.rpc.call_count == 1
+
+
 def test_failed_sms_is_consumed_once_and_sanitized():
     client, sms = Mock(), Mock()
     client.rpc.side_effect = [{"status": "created", "verification_id": "v1"}, True, None]

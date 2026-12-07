@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import secrets
+import time
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Callable
@@ -17,6 +19,9 @@ from app.services.firebase_auth import (
     phone_firebase_uid,
 )
 from app.services.sms import SolapiSmsService
+
+
+logger = logging.getLogger(__name__)
 
 
 class PhoneAuthError(RuntimeError):
@@ -35,6 +40,7 @@ class PhoneAuthRepository:
     sms: Any
     code_factory: Callable[[], int]
     token_factory: Callable[[], str]
+    begin_send_retry_delay: float
 
     def __init__(
         self,
@@ -44,6 +50,7 @@ class PhoneAuthRepository:
         *,
         code_factory: Callable[[], int] | None = None,
         token_factory: Callable[[], str] | None = None,
+        begin_send_retry_delay: float = 0.5,
     ) -> None:
         settings = settings or get_settings()
         object.__setattr__(self, "client", client or SupabaseHttpClient(settings))
@@ -51,6 +58,7 @@ class PhoneAuthRepository:
         object.__setattr__(self, "sms", sms or SolapiSmsService(settings))
         object.__setattr__(self, "code_factory", code_factory or (lambda: secrets.randbelow(900000) + 100000))
         object.__setattr__(self, "token_factory", token_factory or (lambda: secrets.token_urlsafe(32)))
+        object.__setattr__(self, "begin_send_retry_delay", begin_send_retry_delay)
 
     @staticmethod
     def _token_hash(token: str) -> str:
@@ -85,8 +93,21 @@ class PhoneAuthRepository:
         return (purpose == "signup_login" and bool(number) and phone == number
                 and len(code) == 6 and code.isdigit())
 
+    def _begin_send(self, payload: dict[str, str]) -> dict:
+        """Retry once on a gateway/server error (e.g. Supabase restarting PostgREST).
+        If the first call had actually committed, the retry only sees the 60s
+        cooldown and the user gets the normal "try again later" answer."""
+        try:
+            return self.client.rpc("phone_auth_begin_send", payload)
+        except SupabaseHttpError as exc:
+            if exc.status < 500:
+                raise
+            logger.warning("phone_auth_begin_send failed (HTTP %s), retrying once: %.300s", exc.status, exc.body)
+            time.sleep(self.begin_send_retry_delay)
+            return self.client.rpc("phone_auth_begin_send", payload)
+
     def send(self, *, phone: str, purpose: str, request_ip: str) -> dict[str, int]:
-        result = self.client.rpc("phone_auth_begin_send", {
+        result = self._begin_send({
             "p_phone": phone, "p_purpose": purpose, "p_request_ip": request_ip,
         })
         if result.get("status") != "created":

@@ -8,6 +8,7 @@ handler or alter contracts for unrelated APIs.
 
 from __future__ import annotations
 
+import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,6 +18,8 @@ from app.repositories.join_repository import JoinRepository
 from app.repositories.phone_auth import PhoneAuthError, PhoneAuthRepository
 from app.repositories.supabase_http import AuthUser, SupabaseHttpError
 from app.schemas import PhoneChangeRequest, PhoneSendRequest, PhoneSignupRequest, PhoneVerifyRequest
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth/phone", tags=["phone-auth"])
 
@@ -48,6 +51,8 @@ def _raise(exc: PhoneAuthError) -> None:
 
 
 def _service_error(exc: SupabaseHttpError) -> None:
+    # The user only sees a generic message; keep Supabase's answer in the server log.
+    logger.error("phone auth Supabase error HTTP %s: %.500s", exc.status, exc.body)
     status = 503 if exc.status == 503 else 502
     code = "FIREBASE_UNAVAILABLE" if status == 503 else "PHONE_AUTH_ERROR"
     message = "인증 서비스를 일시적으로 이용할 수 없어요" if status == 503 else "휴대폰 인증 처리 중 오류가 발생했어요"

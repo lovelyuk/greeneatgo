@@ -93,10 +93,11 @@ void main() {
     await _pump(
         tester,
         UserDashboardShell(
-          data: const {
+          data: {
             'display_name': '김구매', 'role': 'customer', 'account_type': 'voucher', 'voucher_balance': 3,
             'voucher_use_history': [
-              {'id': 1, 'amount': 8000, 'kind': 'voucher_use', 'title': '식권 사용', 'merchant_name': '가산 한식뷔페', 'created_at': '2026-11-19T03:08:00+00:00'},
+              // 사용 목록은 고른 달(처음엔 이번 달)만 보여 준다.
+              {'id': 1, 'amount': 8000, 'kind': 'voucher_use', 'title': '식권 사용', 'merchant_name': '가산 한식뷔페', 'created_at': DateTime.now().toUtc().toIso8601String()},
             ],
           },
           onRefresh: noop, onScanQr: noop, onBuyVoucher: noop, onCoupons: noop, onEvents: noop, onOpenSettings: noop,
@@ -125,5 +126,93 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened, ['GE-V-1']);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('내역 tab: 사용 list shows only the chosen month; arrows move months, not past this month', (tester) async {
+    Future<void> noop() async {}
+    final now = DateTime.now();
+    final lastMonth = DateTime(now.year, now.month - 1, 10, 12);
+    await _pump(
+        tester,
+        UserDashboardShell(
+          data: {
+            'display_name': '김구매', 'role': 'customer', 'account_type': 'voucher', 'voucher_balance': 3,
+            'voucher_use_history': [
+              {'id': 1, 'amount': 8000, 'kind': 'voucher_use', 'title': '이번 달 식사', 'merchant_name': '가산 한식뷔페', 'created_at': now.toUtc().toIso8601String()},
+              {'id': 2, 'amount': 8000, 'kind': 'voucher_use', 'title': '지난 달 식사', 'merchant_name': '디지털 국수집', 'created_at': lastMonth.toUtc().toIso8601String()},
+            ],
+          },
+          onRefresh: noop, onScanQr: noop, onBuyVoucher: noop, onCoupons: noop, onEvents: noop, onOpenSettings: noop,
+          onOpenInviteCode: noop, onAnnouncements: noop, onReviews: noop, onTerms: noop, onPrivacy: noop, onSignOut: noop,
+          pendingBanner: null,
+        ));
+    await tester.tap(find.text('내역'));
+    await tester.pumpAndSettle();
+    expect(find.text('${now.year}년 ${now.month}월'), findsOneWidget);
+    expect(find.text('디지털 국수집'), findsNothing);
+    final next = tester.widget<IconButton>(find.byKey(const ValueKey('history-month-next')));
+    expect(next.onPressed, isNull);
+
+    await tester.tap(find.byKey(const ValueKey('history-month-previous')));
+    await tester.pumpAndSettle();
+    final prev = DateTime(now.year, now.month - 1);
+    expect(find.text('${prev.year}년 ${prev.month}월'), findsOneWidget);
+    expect(find.text('디지털 국수집'), findsWidgets);
+    expect(find.text('가산 한식뷔페'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('history-month-previous')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('이용 내역이 없어요'), findsOneWidget);
+  });
+
+  testWidgets('내역 tab: summary shows only the user\'s share and marks bonus vouchers', (tester) async {
+    Future<void> noop() async {}
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _pump(
+        tester,
+        UserDashboardShell(
+          data: {
+            'display_name': '김구매', 'role': 'customer', 'account_type': 'voucher', 'voucher_balance': 3,
+            'voucher_use_history': [
+              {'id': 1, 'amount': 8000, 'kind': 'voucher_use', 'voucher_id': 'a', 'title': '식권 사용', 'merchant_name': '그린잇', 'created_at': now},
+              {'id': 2, 'amount': 0, 'kind': 'voucher_use', 'voucher_id': 'b', 'is_bonus': true, 'title': '식권 사용', 'merchant_name': '그린잇', 'created_at': now},
+            ],
+          },
+          onRefresh: noop, onScanQr: noop, onBuyVoucher: noop, onCoupons: noop, onEvents: noop, onOpenSettings: noop,
+          onOpenInviteCode: noop, onAnnouncements: noop, onReviews: noop, onTerms: noop, onPrivacy: noop, onSignOut: noop,
+          pendingBanner: null,
+        ));
+    await tester.tap(find.text('내역'));
+    await tester.pumpAndSettle();
+    expect(find.text('내 부담'), findsOneWidget);
+    expect(find.text('금액'), findsNothing);
+    expect(find.text('8,000원'), findsOneWidget);
+    expect(find.text('-1장 (보너스)'), findsOneWidget);
+  });
+
+  testWidgets('내역 tab: company-ledger meals show 회사 장부, not an amount, and are left out of 내 부담', (tester) async {
+    Future<void> noop() async {}
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _pump(
+        tester,
+        UserDashboardShell(
+          data: {
+            'display_name': '김직원', 'role': 'employee', 'account_type': 'ledger',
+            'voucher_use_history': [
+              {'id': 1, 'amount': 9000, 'kind': 'spend', 'pay_source': 'company', 'title': '중식', 'merchant_name': '그린잇', 'created_at': now},
+              {'id': 2, 'amount': 7000, 'kind': 'voucher_use', 'voucher_id': 's1', 'pay_source': 'company', 'title': '보조금 식권 사용', 'merchant_name': '그린잇', 'created_at': now},
+            ],
+          },
+          onRefresh: noop, onScanQr: noop, onBuyVoucher: noop, onCoupons: noop, onEvents: noop, onOpenSettings: noop,
+          onOpenInviteCode: noop, onAnnouncements: noop, onReviews: noop, onTerms: noop, onPrivacy: noop, onSignOut: noop,
+          pendingBanner: null,
+        ));
+    await tester.tap(find.text('내역'));
+    await tester.pumpAndSettle();
+    expect(find.text('회사 장부'), findsOneWidget);
+    expect(find.text('-9,000원'), findsNothing);
+    expect(find.text('-1장'), findsOneWidget);
+    expect(find.text('2건'), findsOneWidget);
+    expect(find.text('7,000원'), findsOneWidget);
   });
 }

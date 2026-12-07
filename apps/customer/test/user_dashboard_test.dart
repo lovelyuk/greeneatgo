@@ -352,17 +352,17 @@ void main() {
 
     await tester.tap(find.text('내역'));
     await tester.pumpAndSettle();
-    expect(find.text('2026년 8월'), findsOneWidget);
+    expect(find.text('${DateTime.now().year}년 ${DateTime.now().month}월'), findsOneWidget);
 
     await tester.tap(find.text('구매'));
     await tester.pumpAndSettle();
     expect(buys, 1);
-    expect(find.text('2026년 8월'), findsOneWidget);
+    expect(find.text('${DateTime.now().year}년 ${DateTime.now().month}월'), findsOneWidget);
 
     await tester.tap(find.text('QR'));
     await tester.pumpAndSettle();
     expect(scans, 1);
-    expect(find.text('2026년 8월'), findsOneWidget);
+    expect(find.text('${DateTime.now().year}년 ${DateTime.now().month}월'), findsOneWidget);
 
     await tester.tap(find.text('내정보'));
     await tester.pumpAndSettle();

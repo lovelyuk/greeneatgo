@@ -189,4 +189,30 @@ void main() {
     expect(find.text('8,000원'), findsOneWidget);
     expect(find.text('-1장 (보너스)'), findsOneWidget);
   });
+
+  testWidgets('내역 tab: company-ledger meals show 회사 장부, not an amount, and are left out of 내 부담', (tester) async {
+    Future<void> noop() async {}
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _pump(
+        tester,
+        UserDashboardShell(
+          data: {
+            'display_name': '김직원', 'role': 'employee', 'account_type': 'ledger',
+            'voucher_use_history': [
+              {'id': 1, 'amount': 9000, 'kind': 'spend', 'pay_source': 'company', 'title': '중식', 'merchant_name': '그린잇', 'created_at': now},
+              {'id': 2, 'amount': 7000, 'kind': 'voucher_use', 'voucher_id': 's1', 'pay_source': 'company', 'title': '보조금 식권 사용', 'merchant_name': '그린잇', 'created_at': now},
+            ],
+          },
+          onRefresh: noop, onScanQr: noop, onBuyVoucher: noop, onCoupons: noop, onEvents: noop, onOpenSettings: noop,
+          onOpenInviteCode: noop, onAnnouncements: noop, onReviews: noop, onTerms: noop, onPrivacy: noop, onSignOut: noop,
+          pendingBanner: null,
+        ));
+    await tester.tap(find.text('내역'));
+    await tester.pumpAndSettle();
+    expect(find.text('회사 장부'), findsOneWidget);
+    expect(find.text('-9,000원'), findsNothing);
+    expect(find.text('-1장'), findsOneWidget);
+    expect(find.text('2건'), findsOneWidget);
+    expect(find.text('7,000원'), findsOneWidget);
+  });
 }

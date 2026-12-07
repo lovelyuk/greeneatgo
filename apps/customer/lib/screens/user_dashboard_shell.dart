@@ -640,8 +640,9 @@ class _HomeTab extends StatelessWidget {
                 slot: _slot(tx),
                 title: _title(tx),
                 subtitle: _transactionSubtitle(tx),
-                amount: '-${_amountLabel(tx)}',
-                style: AmountStyle.neg,
+                amount: _amountText(tx),
+                style:
+                    _isCompanyLedger(tx) ? AmountStyle.muted : AmountStyle.neg,
               );
             }),
           if (partnerBanner != null) partnerBanner!,
@@ -894,8 +895,10 @@ class _HistoryTabState extends State<_HistoryTab> {
     final monthRows = _inMonth(widget.transactions);
     final names = _merchantNames(monthRows);
     final transactions = _filtered(monthRows);
-    final total = transactions.fold<int>(
-        0, (sum, tx) => sum + _integer(tx['amount']).abs());
+    // 내 부담: 회사 장부 식사는 회사가 내므로 빼고 센다(사용 건수에는 들어감).
+    final total = transactions
+        .where((tx) => !_isCompanyLedger(tx))
+        .fold<int>(0, (sum, tx) => sum + _integer(tx['amount']).abs());
     final grouped = <String, List<Map<String, dynamic>>>{};
     for (final tx in transactions) {
       grouped.putIfAbsent(_dayLabel(tx['created_at']), () => []).add(tx);
@@ -940,8 +943,10 @@ class _HistoryTabState extends State<_HistoryTab> {
               slot: _slot(group.value[i]),
               title: _title(group.value[i]),
               subtitle: _transactionSubtitle(group.value[i]),
-              amount: '-${_amountLabel(group.value[i])}',
-              style: AmountStyle.neg,
+              amount: _amountText(group.value[i]),
+              style: _isCompanyLedger(group.value[i])
+                  ? AmountStyle.muted
+                  : AmountStyle.neg,
             ),
         ],
     ];
@@ -1546,6 +1551,15 @@ String _points(int value) {
       digits.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => ',');
   return '${value < 0 ? '-' : ''}${formatted}P';
 }
+
+/// 회사 장부로 먹은 식사(회사가 냄): 금액 대신 「회사 장부」만 보여 준다.
+bool _isCompanyLedger(Map<String, dynamic> tx) =>
+    tx['pay_source'] == 'company' &&
+    tx['kind'] != 'voucher_use' &&
+    !tx.containsKey('voucher_id');
+
+String _amountText(Map<String, dynamic> tx) =>
+    _isCompanyLedger(tx) ? '회사 장부' : '-${_amountLabel(tx)}';
 
 String _amountLabel(Map<String, dynamic> tx) {
   final amount = _integer(tx['amount']).abs();

@@ -117,8 +117,9 @@ test('counter: scanner keyboard input + Enter redeems once, shows result, ignore
   await page.keyboard.type(CODE + '\n', { delay: 1 }); // double read while first is in flight
   await expect(page.getByRole('heading', { name: '식권 1장 사용 완료' })).toBeVisible();
   await expect(page.locator('.counter-name')).toHaveText('김구매님');
-  // Readable on the dark counter background (global admin h1 color must not leak in).
-  await expect(page.getByRole('heading', { name: '식권 1장 사용 완료' })).toHaveCSS('color', 'rgb(255, 255, 255)');
+  // Dark green on the white result card (global admin h1 color must not leak in).
+  await expect(page.getByRole('heading', { name: '식권 1장 사용 완료' })).toHaveCSS('color', 'rgb(11, 74, 29)');
+  expect(await page.locator('.counter-result .counter-mascot').evaluate(i => i.complete && i.naturalWidth > 0)).toBe(true);
   await expect(page.getByRole('list', { name: '최근 사용' })).toContainText('김구매님');
   await expect(page.getByText('남은 식권 4장').first()).toBeVisible();
   expect(bodies[0]).toEqual({ code: CODE });

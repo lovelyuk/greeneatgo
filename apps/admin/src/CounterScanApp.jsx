@@ -66,21 +66,26 @@ function HoldButton({ onHold, label, hint }) {
   </button>;
 }
 
-// Idle screen: guidance on the left, a looping phone demo on the right that
-// replays the guest's real path (홈 → QR 탭 → 내 QR → 스캐너 → 사용 완료).
+// The mascot art (public/counter/mascot-*.webp) is decoration: every word on the
+// screen is real text, so messages, names and counts stay exact and readable.
+const MASCOT = { hello: '/counter/mascot-hello.webp', done: '/counter/mascot-done.webp', sorry: '/counter/mascot-sorry.webp' };
+const Mascot = ({ pose }) => <img className="counter-mascot" src={MASCOT[pose]} alt="" aria-hidden="true" draggable="false" />;
+
+// Idle screen: guidance on the left, the mascot, and a looping phone demo on the
+// right that replays the guest's real path (홈 → QR 탭 → 내 QR → 스캐너 → 사용 완료).
 // The demo QR is scrambled so the scanner can never read the picture.
 function ReadyGuide() {
   return <div className="counter-ready-layout">
     <div className="counter-guide">
       <p className="counter-over">어서 오세요!</p>
-      <h1>QR은<br />스캐너에 대 주세요</h1>
+      <h1>QR은<br /><em>스캐너에 대 주세요</em></h1>
       <ol className="counter-steps" aria-label="사용 방법">
         <li className="s1">앱 홈에서 <b>QR</b> 탭</li>
         <li className="s2"><b>내 QR</b> 화면 열기</li>
         <li className="s3">스캐너에 화면 대기</li>
       </ol>
-      <p className="counter-down"><span aria-hidden="true">↓</span>스캐너는 화면 아래에 있어요</p>
     </div>
+    <Mascot pose="hello" />
     <div className="counter-demo" aria-hidden="true">
       <div className="demo-phone">
         <div className="demo-screen">
@@ -91,7 +96,6 @@ function ReadyGuide() {
           <span className="d-beam" />
         </div>
       </div>
-      <div className="demo-scanner"><span className="demo-light" /></div>
     </div>
   </div>;
 }
@@ -191,9 +195,10 @@ function CounterScanner({ session, apiBaseUrl, onLogout }) {
     {online && soundBlocked && <button type="button" className="counter-banner sound" onClick={enableSound}>🔈 효과음이 꺼져 있어요. 눌러서 소리 켜기</button>}
     <section className="counter-stage" aria-live="assertive">
       {state.kind === 'ready' && <ReadyGuide />}
-      {state.kind === 'busy' && <h1>확인 중…</h1>}
-      {state.kind === 'success' && <><div className="counter-icon" aria-hidden="true">✓</div>{state.quantity > 1 && !state.duplicate && <p className="counter-quantity" data-testid="counter-quantity">{state.quantity}<small>{state.ledger ? '끼' : '장'}</small></p>}<h1>{state.title}</h1><p className="counter-name">{state.name}</p><p>{state.detail}</p></>}
-      {state.kind === 'error' && <><div className="counter-icon" aria-hidden="true">!</div><h1>{state.title}</h1><p>{state.detail}</p>{state.code === 'UNAUTHENTICATED' && <button type="button" onClick={onLogout}>다시 로그인</button>}</>}
+      {state.kind === 'busy' && <div className="counter-checking"><Mascot pose="hello" /><h1>확인 중…</h1></div>}
+      {state.kind === 'success' && <div className="counter-result"><Mascot pose="done" /><div className="counter-card"><div className="counter-icon" aria-hidden="true">✓</div>{state.quantity > 1 && !state.duplicate && <p className="counter-quantity" data-testid="counter-quantity">{state.quantity}<small>{state.ledger ? '끼' : '장'}</small></p>}<h1>{state.title}</h1><p className="counter-name">{state.name}</p><p>{state.detail}</p></div></div>}
+      {state.kind === 'error' && <div className="counter-result"><Mascot pose="sorry" /><div className="counter-card"><div className="counter-icon" aria-hidden="true">!</div><h1>{state.title}</h1><p>{state.detail}</p>{state.code === 'UNAUTHENTICATED' && <button type="button" onClick={onLogout}>다시 로그인</button>}</div></div>}
+      <div className="counter-wave">{state.kind === 'ready' && <p className="counter-down"><i aria-hidden="true">↓</i><span>스캐너는 <b>화면 아래</b>에 있어요</span></p>}</div>
     </section>
     {history.length > 0 && <ol className="counter-history" aria-label="최근 사용">
       {history.map((h, i) => <li key={i}><time>{h.at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time><span>{h.name}</span><span>{counterHistoryText(h)}</span></li>)}

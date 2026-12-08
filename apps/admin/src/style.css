@@ -1941,6 +1941,7 @@ code { font-size: 12px; }
 .review-visibility-note { margin: 0 0 14px; }
 .review-visibility-checkbox { align-items: center !important; gap: 8px !important; padding: 10px 12px; border-radius: 12px; background: #fff8e8; }
 .review-visibility-checkbox span { color: var(--text-secondary); font-size: 12px; }
+.review-report-badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #fdecec; color: #c0392b; font-size: 12px; font-weight: 700; vertical-align: middle; }
 @media (max-width: 900px) {
   .coupon-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .payment-qr-management { grid-template-columns: 1fr; }

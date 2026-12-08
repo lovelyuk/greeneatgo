@@ -364,3 +364,23 @@ def test_store_review_number_uses_fixed_code_without_sms():
     repo.send(phone="01012345678", purpose="signup_login", request_ip="203.0.113.4")
     sms.send_verification_code.assert_called_once_with("01012345678", "123456")
     assert not repo._is_review_login("01000000000", "change_phone")
+
+
+def test_store_review_number_forgets_old_sends_so_daily_caps_never_lock_reviewers_out():
+    from dataclasses import replace
+    client, sms = Mock(), Mock()
+    client.rpc.side_effect = [{"status": "created", "verification_id": "v1"}, True, None]
+    review_settings = replace(settings(), review_login_phone="01000000000", review_login_code="246810")
+    repo = PhoneAuthRepository(client, review_settings, sms, code_factory=lambda: 123456,
+                               token_factory=lambda: "raw-exchange-token-which-is-long-enough")
+    repo.send(phone="01000000000", purpose="signup_login", request_ip="203.0.113.4")
+    table, params, values = client.rest_patch.call_args.args
+    assert table == "phone_verifications"
+    assert params["phone"] == "eq.01000000000" and params["created_at"].startswith("lt.")
+    assert values["created_at"] < params["created_at"][3:]
+    # Real users keep every limit.
+    client.rest_patch.reset_mock()
+    client.rpc.side_effect = [{"status": "created", "verification_id": "v2"}, True, None]
+    sms.send_verification_code.return_value = SimpleNamespace(message_id="p")
+    repo.send(phone="01012345678", purpose="signup_login", request_ip="203.0.113.4")
+    client.rest_patch.assert_not_called()

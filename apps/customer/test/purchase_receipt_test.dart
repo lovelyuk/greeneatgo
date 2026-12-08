@@ -215,4 +215,25 @@ void main() {
     expect(find.text('2건'), findsOneWidget);
     expect(find.text('7,000원'), findsOneWidget);
   });
+
+  testWidgets('내정보 has a visible 계정 설정 · 회원 탈퇴 row that opens account settings', (tester) async {
+    var opened = 0;
+    Future<void> noop() async {}
+    await _pump(
+        tester,
+        UserDashboardShell(
+          data: const {'display_name': '김구매', 'role': 'customer', 'account_type': 'voucher', 'voucher_balance': 3},
+          onRefresh: noop, onScanQr: noop, onBuyVoucher: noop, onCoupons: noop, onEvents: noop,
+          onOpenSettings: () async => opened++,
+          onOpenInviteCode: noop, onAnnouncements: noop, onReviews: noop, onTerms: noop, onPrivacy: noop, onSignOut: noop,
+          pendingBanner: null,
+        ));
+    await tester.tap(find.text('내정보'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('계정 설정 · 회원 탈퇴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('계정 설정 · 회원 탈퇴'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+  });
 }

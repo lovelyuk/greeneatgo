@@ -259,6 +259,10 @@ class ApiClient {
   Future<Map<String, dynamic>> getAnnouncements() =>
       _request('/announcements', authenticated: false);
   Future<Map<String, dynamic>> getReviews() => _request('/reviews');
+  Future<Map<String, dynamic>> reportReview(String id, String reason) =>
+      _request('/reviews/$id/report', method: 'POST', body: {'reason': reason});
+  Future<Map<String, dynamic>> blockReviewAuthor(String id) =>
+      _request('/reviews/$id/block', method: 'POST');
   Future<Map<String, dynamic>> getReviewableTransactions() =>
       _request('/vouchers/reviewable-transactions');
   Future<Map<String, dynamic>> createReview(
@@ -1943,6 +1947,93 @@ class _CommunityScreenState extends State<CommunityScreen> {
     }
   }
 
+  static const reportReasons = [
+    '욕설·비방',
+    '음란하거나 불쾌한 내용',
+    '광고·스팸',
+    '거짓 정보',
+    '개인정보 노출',
+    '기타',
+  ];
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Guideline 1.2: report a review. It disappears at once and goes to the
+  /// restaurant admin as reported.
+  Future<void> report(Map<String, dynamic> item) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => Theme(
+        data: _communityTheme(dialogContext),
+        child: SimpleDialog(
+          backgroundColor: AppColors.card,
+          surfaceTintColor: AppColors.card,
+          title: const Text('리뷰 신고', style: AppTextStyles.cardTitle),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text('신고 사유를 골라 주세요. 신고한 리뷰는 바로 숨겨지고 운영자가 확인해요.',
+                  style: AppTextStyles.caption),
+            ),
+            for (final reason in reportReasons)
+              SimpleDialogOption(
+                key: ValueKey('report-reason-$reason'),
+                onPressed: () => Navigator.pop(dialogContext, reason),
+                child: Text(reason, style: AppTextStyles.body),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (reason == null) return;
+    try {
+      await ApiClient(widget.session)
+          .reportReview(item['id'].toString(), reason);
+      _toast('신고했어요. 운영자가 확인할게요.');
+      await load();
+    } catch (e) {
+      _toast(e.toString());
+    }
+  }
+
+  /// Guideline 1.2: block the author; their reviews are not shown again.
+  Future<void> block(Map<String, dynamic> item) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => Theme(
+        data: _communityTheme(dialogContext),
+        child: AlertDialog(
+          backgroundColor: AppColors.card,
+          surfaceTintColor: AppColors.card,
+          title: const Text('이 사용자 차단', style: AppTextStyles.cardTitle),
+          content: Text('${item['author_name'] ?? '이 사용자'}의 리뷰가 더 이상 보이지 않아요.',
+              style: AppTextStyles.body),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('취소')),
+            TextButton(
+                key: const ValueKey('block-confirm'),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('차단')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ApiClient(widget.session).blockReviewAuthor(item['id'].toString());
+      _toast('차단했어요. 이 사용자의 리뷰는 보이지 않아요.');
+      await load();
+    } catch (e) {
+      _toast(e.toString());
+    }
+  }
+
   void _selectTab(int index) {
     final nextReviews = index == 1;
     if (reviews == nextReviews) return;
@@ -2051,6 +2142,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
         onTabChanged: _selectTab,
         onRefresh: load,
         onWrite: write,
+        onReport: report,
+        onBlock: block,
       );
 }
 
@@ -2064,6 +2157,8 @@ class CommunityContent extends StatelessWidget {
     required this.onTabChanged,
     required this.onRefresh,
     required this.onWrite,
+    this.onReport,
+    this.onBlock,
   });
 
   final bool reviews;
@@ -2073,6 +2168,8 @@ class CommunityContent extends StatelessWidget {
   final ValueChanged<int> onTabChanged;
   final Future<void> Function() onRefresh;
   final ValueChanged<Map<String, dynamic>> onWrite;
+  final ValueChanged<Map<String, dynamic>>? onReport;
+  final ValueChanged<Map<String, dynamic>>? onBlock;
 
   @override
   Widget build(BuildContext context) {
@@ -2159,8 +2256,16 @@ class CommunityContent extends StatelessWidget {
                         for (final item in items)
                           Padding(
                             padding: const EdgeInsets.only(top: 12),
-                            child:
-                                _CommunityItemCard(item: item, reviews: true),
+                            child: _CommunityItemCard(
+                              item: item,
+                              reviews: true,
+                              onReport: onReport == null
+                                  ? null
+                                  : () => onReport!(item),
+                              onBlock: onBlock == null
+                                  ? null
+                                  : () => onBlock!(item),
+                            ),
                           ),
                     ] else ...[
                       const dashboard.SectionHeader(title: '공지사항'),
@@ -2189,10 +2294,13 @@ class CommunityContent extends StatelessWidget {
 }
 
 class _CommunityItemCard extends StatelessWidget {
-  const _CommunityItemCard({required this.item, required this.reviews});
+  const _CommunityItemCard(
+      {required this.item, required this.reviews, this.onReport, this.onBlock});
 
   final Map<String, dynamic> item;
   final bool reviews;
+  final VoidCallback? onReport;
+  final VoidCallback? onBlock;
 
   @override
   Widget build(BuildContext context) {
@@ -2214,6 +2322,29 @@ class _CommunityItemCard extends StatelessWidget {
                 style: AppTextStyles.cardTitle,
               ),
             ),
+            if (reviews && item['is_own'] != true && onReport != null)
+              SizedBox(
+                width: 32,
+                height: 28,
+                child: PopupMenuButton<String>(
+                  key: ValueKey('review-menu-${item['id']}'),
+                  tooltip: '신고·차단',
+                  padding: EdgeInsets.zero,
+                  color: AppColors.cardHi,
+                  icon: const Icon(Icons.more_horiz_rounded,
+                      color: AppColors.fg2, size: 20),
+                  onSelected: (value) =>
+                      value == 'report' ? onReport!() : onBlock?.call(),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                        value: 'report',
+                        child: Text('신고하기', style: AppTextStyles.body)),
+                    PopupMenuItem(
+                        value: 'block',
+                        child: Text('이 사용자 차단', style: AppTextStyles.body)),
+                  ],
+                ),
+              ),
           ]),
           if (reviews && item['status'] == 'hidden' && item['is_own'] == true)
             Container(

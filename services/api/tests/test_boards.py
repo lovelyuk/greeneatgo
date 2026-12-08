@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 import pytest
 from fastapi import HTTPException
 
-from app.routers.boards import ReviewCreate, _mask, create_review, delete_announcement, reviews, update_review
+from app.routers.boards import ReviewCreate, ReviewReport, block_review_author, report_review, _mask, create_review, delete_announcement, reviews, update_review
 
 
 def repo_with_customer():
@@ -85,6 +85,7 @@ def test_authenticated_author_can_see_own_hidden_review(repo_class, _merchant):
             {"id": "visible", "account_id": "other", "rating": 5, "status": "visible"},
             {"id": "hidden-own", "account_id": "user-1", "rating": 1, "status": "hidden"},
         ],
+        [],  # user_blocks
         [
             {"id": "other", "display_name": "홍길동"},
             {"id": "user-1", "display_name": "김수"},
@@ -115,3 +116,47 @@ def test_announcement_delete_is_tenant_scoped(repo_class, _admin):
     assert repo.client.rest_delete.call_args.args == (
         "announcements", {"id": "eq.notice-1", "merchant_id": "eq.m-1"},
     )
+
+
+@patch("app.routers.boards._pilot_merchant", return_value={"id": "m-1"})
+@patch("app.routers.boards.JoinRepository")
+def test_blocked_authors_reviews_are_not_shown(repo_class, _merchant):
+    repo = repo_with_customer(); repo_class.return_value = repo
+    repo.client.rest_get.side_effect = [
+        [{"id": "a", "account_id": "bad", "rating": 1, "status": "visible"},
+         {"id": "b", "account_id": "good", "rating": 5, "status": "visible"}],
+        [{"blocked_id": "bad"}],
+        [{"id": "good", "display_name": "홍길동"}],
+    ]
+    result = reviews("token")["data"]
+    assert [item["id"] for item in result["items"]] == ["b"]
+    assert result["average_rating"] == 5.0
+
+
+@patch("app.routers.boards.JoinRepository")
+def test_report_records_and_hides_the_review(repo_class):
+    repo = repo_with_customer(); repo_class.return_value = repo
+    repo.client.rest_get.return_value = [{"id": "r1", "account_id": "other", "merchant_id": "m-1", "status": "visible"}]
+    report_review("r1", ReviewReport(reason="욕설·비방"), "token")
+    assert repo.client.rest_post.call_args.args == ("review_reports", {"review_id": "r1", "reporter_id": "user-1", "reason": "욕설·비방"})
+    assert repo.client.rest_patch.call_args.args[0:2] == ("reviews", {"id": "eq.r1"})
+    assert repo.client.rest_patch.call_args.args[2]["status"] == "hidden"
+
+
+@patch("app.routers.boards.JoinRepository")
+def test_cannot_report_or_block_own_review(repo_class):
+    repo = repo_with_customer(); repo_class.return_value = repo
+    repo.client.rest_get.return_value = [{"id": "r1", "account_id": "user-1", "merchant_id": "m-1", "status": "visible"}]
+    for call in (lambda: report_review("r1", ReviewReport(reason="기타"), "token"), lambda: block_review_author("r1", "token")):
+        with pytest.raises(HTTPException) as exc:
+            call()
+        assert exc.value.status_code == 422
+    repo.client.rest_post.assert_not_called()
+
+
+@patch("app.routers.boards.JoinRepository")
+def test_block_saves_the_author(repo_class):
+    repo = repo_with_customer(); repo_class.return_value = repo
+    repo.client.rest_get.return_value = [{"id": "r1", "account_id": "other", "merchant_id": "m-1", "status": "visible"}]
+    block_review_author("r1", "token")
+    assert repo.client.rest_post.call_args.args == ("user_blocks", {"blocker_id": "user-1", "blocked_id": "other"})

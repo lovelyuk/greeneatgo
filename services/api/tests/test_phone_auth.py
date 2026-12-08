@@ -374,12 +374,13 @@ def test_store_review_number_forgets_old_sends_so_daily_caps_never_lock_reviewer
     repo = PhoneAuthRepository(client, review_settings, sms, code_factory=lambda: 123456,
                                token_factory=lambda: "raw-exchange-token-which-is-long-enough")
     repo.send(phone="01000000000", purpose="signup_login", request_ip="203.0.113.4")
-    table, params = client.rest_delete.call_args.args
+    table, params, values = client.rest_patch.call_args.args
     assert table == "phone_verifications"
     assert params["phone"] == "eq.01000000000" and params["created_at"].startswith("lt.")
+    assert values["created_at"] < params["created_at"][3:]
     # Real users keep every limit.
-    client.rest_delete.reset_mock()
+    client.rest_patch.reset_mock()
     client.rpc.side_effect = [{"status": "created", "verification_id": "v2"}, True, None]
     sms.send_verification_code.return_value = SimpleNamespace(message_id="p")
     repo.send(phone="01012345678", purpose="signup_login", request_ip="203.0.113.4")
-    client.rest_delete.assert_not_called()
+    client.rest_patch.assert_not_called()

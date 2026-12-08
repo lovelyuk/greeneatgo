@@ -198,6 +198,63 @@ async def upload_review_image(file: UploadFile = File(...), token: str = Depends
     return {"ok": True, "data": {"image_url": url}, "error": None}
 
 
+class ReviewReport(BaseModel):
+    reason: str = Field(min_length=1, max_length=200)
+
+
+def _review_for_action(repo: JoinRepository, review_id: str) -> dict:
+    rows = repo.client.rest_get("normal_reviews", {"select": "id,account_id,merchant_id,status", "id": f"eq.{review_id}", "limit": "1"})
+    if not rows: raise error(404, "REVIEW_NOT_FOUND", "리뷰를 찾을 수 없어요")
+    return rows[0]
+
+
+def _blocked_ids(repo: JoinRepository, viewer_id: str) -> set[str]:
+    try:
+        rows = repo.client.rest_get("user_blocks", {"select": "blocked_id", "blocker_id": f"eq.{viewer_id}"})
+    except SupabaseHttpError:
+        return set()  # before migration 0086: nobody is blocked
+    return {str(row["blocked_id"]) for row in rows or []}
+
+
+def _report_counts(repo: JoinRepository, review_ids: list[str]) -> dict[str, list[str]]:
+    if not review_ids: return {}
+    try:
+        rows = repo.client.rest_get("review_reports", {"select": "review_id,reason", "review_id": f"in.({','.join(review_ids)})"})
+    except SupabaseHttpError:
+        return {}
+    out: dict[str, list[str]] = {}
+    for row in rows or []:
+        out.setdefault(str(row["review_id"]), []).append(row.get("reason") or "")
+    return out
+
+
+@router.post("/reviews/{review_id}/report")
+def report_review(review_id: str, payload: ReviewReport, token: str = Depends(bearer_token)):
+    """Report a review: it is hidden from the app at once and shown to the restaurant admin as reported."""
+    repo = JoinRepository(); profile = _customer(repo, token)
+    review = _review_for_action(repo, review_id)
+    if str(review["account_id"]) == str(profile.id): raise error(422, "OWN_REVIEW", "내 리뷰는 신고할 수 없어요")
+    try:
+        repo.client.rest_post("review_reports", {"review_id": review_id, "reporter_id": profile.id, "reason": payload.reason.strip()})
+    except SupabaseHttpError as exc:
+        if "23505" not in exc.body: raise  # already reported by this user: still hide
+    repo.client.rest_patch("reviews", {"id": f"eq.{review_id}"}, {"status": "hidden", "updated_at": datetime.now(timezone.utc).isoformat()})
+    return {"ok": True, "data": {"reported": True, "id": review_id}, "error": None}
+
+
+@router.post("/reviews/{review_id}/block")
+def block_review_author(review_id: str, token: str = Depends(bearer_token)):
+    """Block the author of a review: none of their reviews are shown to this user again."""
+    repo = JoinRepository(); profile = _customer(repo, token)
+    review = _review_for_action(repo, review_id)
+    if str(review["account_id"]) == str(profile.id): raise error(422, "OWN_REVIEW", "나 자신은 차단할 수 없어요")
+    try:
+        repo.client.rest_post("user_blocks", {"blocker_id": profile.id, "blocked_id": review["account_id"]})
+    except SupabaseHttpError as exc:
+        if "23505" not in exc.body: raise
+    return {"ok": True, "data": {"blocked": True}, "error": None}
+
+
 @router.get("/reviews")
 def reviews(token: Annotated[str | None, Depends(optional_bearer_token)] = None):
     repo = JoinRepository(); merchant = _pilot_merchant(repo)
@@ -212,6 +269,9 @@ def reviews(token: Annotated[str | None, Depends(optional_bearer_token)] = None)
     else:
         params["or"] = f"(status.eq.visible,account_id.eq.{profile.id})"
     rows = repo.client.rest_get("normal_reviews", params)
+    if profile is not None:
+        blocked = _blocked_ids(repo, profile.id)
+        if blocked: rows = [row for row in rows if str(row.get("account_id")) not in blocked]
     visible = [row for row in rows if row.get("status") == "visible"]
     items = _decorate_reviews(repo, rows, viewer_id=profile.id if profile else None)
     average = round(sum(int(row["rating"]) for row in visible) / len(visible), 1) if visible else 0.0
@@ -225,7 +285,12 @@ def admin_reviews(sort: Literal["latest", "rating_asc"] = "latest", token: str =
     rows = repo.client.rest_get("normal_reviews", {"select": "*", "merchant_id": f"eq.{merchant_id}", "order": order})
     visible = [r for r in rows if r["status"] == "visible"]
     average = round(sum(int(r["rating"]) for r in visible) / len(visible), 1) if visible else 0.0
-    return {"ok": True, "data": {"items": _decorate_reviews(repo, rows), "average_rating": average, "review_count": len(visible)}, "error": None}
+    items = _decorate_reviews(repo, rows)
+    reports = _report_counts(repo, [str(r["id"]) for r in rows])
+    for item in items:
+        reasons = reports.get(str(item["id"]), [])
+        item["report_count"] = len(reasons); item["report_reasons"] = reasons
+    return {"ok": True, "data": {"items": items, "average_rating": average, "review_count": len(visible)}, "error": None}
 
 
 @router.patch("/admin/reviews/{review_id}")

@@ -1477,7 +1477,8 @@ function AnnouncementReviewPanel({ token, section }) {
     const inPeriod = (!period.from || reviewDate >= period.from) && (!period.to || reviewDate <= period.to);
     const matchesStatus = reviewFilter === 'all'
       || (reviewFilter === 'unanswered' && !String(item.owner_reply ?? '').trim())
-      || (reviewFilter === 'hidden' && item.status === 'hidden');
+      || (reviewFilter === 'hidden' && item.status === 'hidden')
+      || (reviewFilter === 'reported' && item.report_count > 0);
     return inPeriod && matchesStatus;
   });
   return <section className="panel review-management-panel">
@@ -1486,13 +1487,13 @@ function AnnouncementReviewPanel({ token, section }) {
     <div className="review-filter-bar">
       <label>조회 시작일<input type="date" value={period.from} max={period.to || today} onChange={(event) => setPeriod((current) => ({ ...current, from: event.target.value }))}/></label>
       <label>조회 종료일<input type="date" value={period.to} min={period.from || undefined} max={today} onChange={(event) => setPeriod((current) => ({ ...current, to: event.target.value }))}/></label>
-      <label>필터<select value={reviewFilter} onChange={(event) => setReviewFilter(event.target.value)}><option value="all">전체</option><option value="unanswered">미답변</option><option value="hidden">숨김</option></select></label>
+      <label>필터<select value={reviewFilter} onChange={(event) => setReviewFilter(event.target.value)}><option value="all">전체</option><option value="unanswered">미답변</option><option value="hidden">숨김</option><option value="reported">신고됨</option></select></label>
       <span className="badge">조회 {filteredItems.length}건</span>
     </div>
     <p className="panel-note review-visibility-note">숨김을 켜면 해당 리뷰는 글쓴이와 식당 관리자에게만 보입니다.</p>
     {error && <div className="alert error">{error}</div>}
     <div className="list">{filteredItems.length === 0 ? <p className="empty-state">조건에 맞는 리뷰가 없어요.</p> : filteredItems.map((item) => <article className={`card ${item.status === 'hidden' ? 'muted' : ''}`} key={item.id}>
-      <h3>{item.author_name} {'⭐'.repeat(item.rating)} {item.status === 'hidden' && '(숨김)'}</h3>
+      <h3>{item.author_name} {'⭐'.repeat(item.rating)} {item.status === 'hidden' && '(숨김)'} {item.report_count > 0 && <span className="review-report-badge" title={(item.report_reasons ?? []).join(', ')}>🚩 신고 {item.report_count}건</span>}</h3>
       <small>{item.created_at ? new Date(item.created_at).toLocaleString('ko-KR') : '-'}</small>
       <p>{item.content || '내용 없이 별점만 남긴 리뷰예요.'}</p>
       {item.image_urls?.length > 0 && <div className="review-images">{item.image_urls.map((url) => <img src={url} key={url} alt="리뷰"/>)}</div>}

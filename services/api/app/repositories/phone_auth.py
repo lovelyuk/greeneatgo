@@ -115,9 +115,14 @@ class PhoneAuthRepository:
         a code is verified (codes expire in 3), so nothing in use is removed."""
         if not self._is_review_login(phone, purpose):
             return
-        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat().replace("+00:00", "Z")
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(minutes=10)).isoformat().replace("+00:00", "Z")
+        aged = (now - timedelta(days=2)).isoformat().replace("+00:00", "Z")
         try:
-            self.client.rest_delete("phone_verifications", {"phone": f"eq.{phone}", "created_at": f"lt.{cutoff}"})
+            # service_role may update (not delete) these rows: age them past the
+            # 1-day window; the 7-day purge in phone_auth_begin_send removes them.
+            self.client.rest_patch("phone_verifications", {"phone": f"eq.{phone}", "created_at": f"lt.{cutoff}"},
+                                   {"created_at": aged})
         except SupabaseHttpError as exc:
             logger.warning("could not clear old review-login sends: %.200s", exc.body)
 

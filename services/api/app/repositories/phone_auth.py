@@ -5,6 +5,7 @@ import hmac
 import logging
 import secrets
 import time
+from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Callable
@@ -106,7 +107,22 @@ class PhoneAuthRepository:
             time.sleep(self.begin_send_retry_delay)
             return self.client.rpc("phone_auth_begin_send", payload)
 
+    def _forget_old_review_sends(self, phone: str, purpose: str) -> None:
+        """The store-review number sends no SMS, but App Review may log in many
+        times a day (several reviewers, re-checks). Forget its sends older than
+        10 minutes so the hourly/daily caps never lock reviewers out; the 60s
+        cooldown and the attempt limit still apply. Tokens live 5 minutes after
+        a code is verified (codes expire in 3), so nothing in use is removed."""
+        if not self._is_review_login(phone, purpose):
+            return
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat().replace("+00:00", "Z")
+        try:
+            self.client.rest_delete("phone_verifications", {"phone": f"eq.{phone}", "created_at": f"lt.{cutoff}"})
+        except SupabaseHttpError as exc:
+            logger.warning("could not clear old review-login sends: %.200s", exc.body)
+
     def send(self, *, phone: str, purpose: str, request_ip: str) -> dict[str, int]:
+        self._forget_old_review_sends(phone, purpose)
         result = self._begin_send({
             "p_phone": phone, "p_purpose": purpose, "p_request_ip": request_ip,
         })

@@ -1387,6 +1387,8 @@ class _ProfileTab extends StatelessWidget {
           _SettingRow('개인정보 처리방침', '', onTap: onPrivacy),
           _SettingRow('이용약관', '', onTap: onTerms),
           const _AppVersionRow(),
+          // App Store 5.1.1(v): account deletion must be easy to find.
+          _SettingRow('계정 설정 · 회원 탈퇴', '', onTap: onOpenSettings),
           _SettingRow('로그아웃', '', onTap: onSignOut, danger: true),
         ]),
       ],

@@ -2282,13 +2282,49 @@ function MerchantPrepurchaseScreen({ token, onChanged, refreshVersion }) {
     </div>}
   </AdminPage>;
 }
-function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy }) {
-  return <AdminPage title={null} description="연결 업체의 회사정보와 계약설정을 확인합니다. 거래하던 업체는 계약 해지, 잘못 등록한 업체는 삭제를 이용해 주세요." preview={false} className="company-list-page merchant-regular-weight merchant-open-table">
-    <article className="panel">{items.length === 0 ? <p className="empty-state">연결된 업체가 없어요.</p> : <div className="table-wrap"><table><thead><tr><th>업체명</th><th>사업자등록번호</th><th>계약 유형</th><th>담당자 이메일</th><th>연락처</th><th>관리</th></tr></thead><tbody>{items.map((item) => {
+// Where the company's admin account stands: no invitation yet, mailed and waiting, or signed up.
+function companyInviteState(item) {
+  const status = item.invite?.status;
+  if (status === 'accepted' || status === 'claimed') return { key: 'joined', label: '가입 완료' };
+  if (status === 'pending') return { key: 'pending', label: item.invite?.email_send_status === 'failed' ? '전송 실패' : '초대 대기' };
+  if (status) return { key: 'none', label: '초대 만료' };
+  return { key: 'none', label: '초대 전' };
+}
+
+// One screen for the restaurant's companies: add a company, invite its admin, open the
+// contract, end it or delete it. (업체 추가 used to be a separate tab.)
+function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy, invite }) {
+  const [adding, setAdding] = useState(false);
+  const form = invite?.form ?? { name: '', contact_email: '', contact_phone: '' };
+  const setField = (key) => (event) => invite?.setForm((current) => ({ ...current, [key]: event.target.value }));
+  return <AdminPage title={null} description="연결 업체의 회사정보와 계약설정을 확인하고, 업체 담당자를 초대합니다. 거래하던 업체는 계약 해지, 잘못 등록한 업체는 삭제를 이용해 주세요." preview={false} className="company-list-page merchant-regular-weight merchant-open-table">
+    <article className="panel">
+      <div className="company-list-head">
+        <span className="badge">{items.length}곳</span>
+        <button type="button" className={adding ? 'ghost' : 'primary'} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>{adding ? '닫기' : '업체 추가'}</button>
+      </div>
+      {adding && <form className="product-form company-add-form" aria-label="업체 추가" onSubmit={async (event) => { if (await invite?.onCreate(event)) setAdding(false); }}>
+        <input value={form.name} onChange={setField('name')} placeholder="신규 회사명" aria-label="신규 회사명" required />
+        <input type="email" value={form.contact_email} onChange={setField('contact_email')} placeholder="담당자 이메일 (필수)" aria-label="담당자 이메일" required />
+        <input value={form.contact_phone} onChange={setField('contact_phone')} placeholder="담당자 연락처 (선택)" aria-label="담당자 연락처" />
+        <button className="primary" disabled={busy}>신규 생성 + 이메일 초대</button>
+        <p className="panel-note company-add-note">만들면 담당자 이메일로 초대 메일이 바로 나가요.</p>
+      </form>}
+      {items.length === 0 ? <p className="empty-state">연결된 업체가 없어요.</p> : <div className="table-wrap"><table><thead><tr><th>업체명</th><th>사업자등록번호</th><th>계약 유형</th><th>담당자</th><th>관리자 초대</th><th>관리</th></tr></thead><tbody>{items.map((item) => {
       const company = item.company ?? {};
       const subsidy = item.contract?.subsidy_enabled;
       const ended = item.status !== 'active';
-      return <tr key={item.id} className={ended ? 'company-row-ended' : ''}><td><strong>{company.name ?? '-'}</strong>{ended && <span className="badge company-ended-badge">{item.ended_at ? '계약 해지' : '이용 중지'}</span>}</td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : 'ledger'}`}>{subsidy ? '보조금' : '후불'}</span></td><td>{company.contact_email ?? item.invite?.email ?? '-'}</td><td>{company.contact_phone ?? '-'}</td><td><div className="company-row-actions">
+      const invited = companyInviteState(item);
+      const mail = company.contact_email ?? item.invite?.email;
+      const link = invite?.linkOf?.(item.invite);
+      return <tr key={item.id} className={ended ? 'company-row-ended' : ''}><td><strong>{company.name ?? '-'}</strong>{ended && <span className="badge company-ended-badge">{item.ended_at ? '계약 해지' : '이용 중지'}</span>}</td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : 'ledger'}`}>{subsidy ? '보조금' : '후불'}</span></td><td className="company-contact-cell">{mail ?? '-'}{company.contact_phone && <small className="muted">{company.contact_phone}</small>}</td><td><div className="company-row-actions company-invite-cell">
+        <span className={`badge company-invite-badge ${invited.key}`}>{invited.label}</span>
+        {!ended && invited.key === 'none' && (mail
+          ? <button type="button" className="ghost" disabled={busy} onClick={() => { if (window.confirm(`${company.name ?? '이 업체'} 담당자(${mail})에게 초대 이메일을 보낼까요?\n\n확인을 누르면 메일이 바로 나가요.`)) invite?.onSend(item.company_id); }}>초대 보내기</button>
+          : <small className="muted" title="상세에서 담당자 이메일을 먼저 넣어 주세요">담당자 이메일 필요</small>)}
+        {!ended && invited.key === 'pending' && <button type="button" className="ghost" disabled={busy} onClick={() => { if (window.confirm(`${company.name ?? '이 업체'} 담당자(${mail ?? '-'})에게 초대 이메일을 다시 보낼까요?`)) invite?.onSend(item.company_id); }}>재전송</button>}
+        {!ended && invited.key === 'pending' && link && <button type="button" className="ghost" onClick={() => invite?.onShowLink({ link, companyName: company.name ?? '' })}>링크</button>}
+      </div></td><td><div className="company-row-actions">
         {!ended && <button type="button" className="ghost" onClick={() => onDetail(item)}>상세</button>}
         {!ended && <button type="button" className="ghost" disabled={busy} onClick={() => onCompanyAction?.('terminate', item)}>계약 해지</button>}
         {ended && <button type="button" className="ghost" disabled={busy} onClick={() => onCompanyAction?.('restore', item)}>다시 계약</button>}
@@ -2415,9 +2451,9 @@ function MerchantSupplierInfoScreen({ merchant, busy, onSave, onSettings, token 
   </AdminPage>;
 }
 
-function MerchantScreen({ section, companyItems, onCompanyDetail, onCompanyAction, onCompaniesChanged, merchant, busy, onSaveSupplier, onSettings, token, scopeId, prepurchaseRefreshVersion, recentPayments = null }) {
+function MerchantScreen({ section, companyItems, onCompanyDetail, onCompanyAction, companyInvite, onCompaniesChanged, merchant, busy, onSaveSupplier, onSettings, token, scopeId, prepurchaseRefreshVersion, recentPayments = null }) {
   if (section === 'main') return <DashboardView kind="merchant" token={token} scopeId={scopeId} recentPayments={recentPayments}/>;
-  if (section === 'company-list') return <MerchantCompanyListScreen items={companyItems} onDetail={onCompanyDetail} onCompanyAction={onCompanyAction} busy={busy} />;
+  if (section === 'company-list') return <MerchantCompanyListScreen items={companyItems} onDetail={onCompanyDetail} onCompanyAction={onCompanyAction} busy={busy} invite={companyInvite} />;
   if (section === 'supplier-info') return <MerchantSupplierInfoScreen merchant={merchant} busy={busy} onSave={onSaveSupplier} onSettings={onSettings} token={token} />;
   if (section === 'prepurchase') return <MerchantPrepurchaseScreen token={token} onChanged={onCompaniesChanged} refreshVersion={prepurchaseRefreshVersion} />;
   if (section === 'settlement-evidence') return <MerchantTaxInvoiceScreen token={token} initialTab="evidence" />;
@@ -3599,10 +3635,12 @@ function Dashboard({ session, onLogout }) {
         }),
       });
       setNewCompanyForm({ name: '', contact_email: '', contact_phone: '' });
+      await load(); // load() clears the message, so set it afterwards
       setMessage(data.invite.email_send_status === 'sent' ? '장부업체를 만들고 초대 이메일을 보냈어요.' : `장부업체는 만들었지만 이메일 전송에 실패했어요: ${data.invite.email_error || '전송 설정을 확인해 주세요.'}`);
-      await load();
+      return true;
     } catch (createError) {
       setError(createError.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -3612,8 +3650,8 @@ function Dashboard({ session, onLogout }) {
     setBusy(true); setError(''); setMessage('');
     try {
       const data = await apiFetch(`/admin/merchant/companies/${companyId}/invite/resend`, token, { method: 'POST' });
+      await load(); // load() clears the message, so set it afterwards
       setMessage(data.invite.email_send_status === 'sent' ? (data.created ? '초대 이메일을 보냈어요.' : '초대 이메일을 다시 보냈어요.') : `${data.created ? '초대 전송' : '재전송'}에 실패했어요: ${data.invite.email_error || '-'}`);
-      await load();
     } catch (resendError) { setError(resendError.message); } finally { setBusy(false); }
   }
 
@@ -3823,7 +3861,6 @@ function Dashboard({ session, onLogout }) {
   ];
   const companyManagementTabs = [
     ['company-list', '업체 목록'],
-    ['companies', '업체 추가'],
     ['prepurchase', '선구매'],
   ];
   const restaurantManagementTabs = [
@@ -3904,7 +3941,7 @@ function Dashboard({ session, onLogout }) {
     {isMerchantAdmin && merchantContentSection === 'partners' && <PartnerManagementScreen token={token}/>}
     {isMerchantAdmin && merchantContentSection === 'partner-banners' && <PartnerBannerManagementScreen token={token}/>}
     {isMerchantAdmin && ['announcements', 'reviews'].includes(merchantContentSection) && <AnnouncementReviewPanel token={token} section={merchantContentSection}/>}
-    {isMerchantAdmin && <MerchantScreen section={merchantContentSection} companyItems={merchantCompanies?.items ?? []} onCompanyDetail={openContractModal} onCompanyAction={companyContractAction} onCompaniesChanged={load} merchant={merchantQr?.merchant} busy={busy} onSaveSupplier={saveMerchantSupplierProfile} onSettings={openAccountSettings} token={token} scopeId={me?.merchant_id} prepurchaseRefreshVersion={prepurchaseRefreshVersion} recentPayments={themeContext.extras ? (transactions?.items ?? []) : null} />}
+    {isMerchantAdmin && <MerchantScreen section={merchantContentSection} companyItems={merchantCompanies?.items ?? []} onCompanyDetail={openContractModal} onCompanyAction={companyContractAction} companyInvite={{ form: newCompanyForm, setForm: setNewCompanyForm, onCreate: createAndLinkCompany, onSend: resendCompanyInvite, onShowLink: setInviteModal, linkOf: inviteLink }} onCompaniesChanged={load} merchant={merchantQr?.merchant} busy={busy} onSaveSupplier={saveMerchantSupplierProfile} onSettings={openAccountSettings} token={token} scopeId={me?.merchant_id} prepurchaseRefreshVersion={prepurchaseRefreshVersion} recentPayments={themeContext.extras ? (transactions?.items ?? []) : null} />}
     {isCompanyAdmin && !showCompanyLegacy && <CompanyScreen section={companyContentSection} company={me?.company} busy={busy} onSaveCompany={saveCompanyProfile} onSettings={openAccountSettings} onCompanyInfo={() => setCompanySection('company-info')} token={token} scopeId={me?.company_id} />}
 
     {error && <div className="alert error">{error}</div>}
@@ -4054,25 +4091,7 @@ function Dashboard({ session, onLogout }) {
         : <span className="staged-declined"><span className="muted">최초 가입 대기</span><button type="button" className="ghost danger-text" disabled={busy} onClick={() => deleteStagedEmployee(employee)} aria-label={`${employee.display_name ?? '직원'} 등록 삭제`}>삭제</button></span>) : <button className="ghost icon-button" disabled={busy} onClick={() => openEmployeeManage(employee)} aria-label={`${employee.display_name ?? '직원'} 관리`} title="직원 관리"><Settings size={18}/></button>}</td></tr>)}</tbody></table></div>}
     </section>}
 
-    {!isPlatformAdmin && isMerchantAdmin && merchantContentSection === 'companies' && <section className="panel merchant-regular-weight merchant-open-table">
-      <div className="panel-title">
-        <div><p className="panel-note titleless-guidance">새 회사 담당자를 초대합니다.</p></div>
-        <span className="badge">{merchantCompanies?.items?.length ?? 0}곳</span>
-      </div>
-      <form className="product-form" onSubmit={createAndLinkCompany}>
-        <input value={newCompanyForm.name} onChange={(event) => setNewCompanyForm((form) => ({ ...form, name: event.target.value }))} placeholder="신규 회사명" required />
-        <input type="email" value={newCompanyForm.contact_email} onChange={(event) => setNewCompanyForm((form) => ({ ...form, contact_email: event.target.value }))} placeholder="담당자 이메일 (필수)" required />
-        <input value={newCompanyForm.contact_phone} onChange={(event) => setNewCompanyForm((form) => ({ ...form, contact_phone: event.target.value }))} placeholder="담당자 연락처 (선택)" />
-        <button className="primary" disabled={busy}>신규 생성 + 이메일 초대</button>
-      </form>
-      {(merchantCompanies?.items?.length ?? 0) === 0
-        ? <p className="empty-state">아직 연결된 장부업체가 없어요.</p>
-        : <div className="table-wrap"><table><thead><tr><th>회사명</th><th>담당자 이메일</th><th>회사상태</th><th>연결상태</th><th>초대 상태</th><th>이메일 전송</th></tr></thead><tbody>{merchantCompanies.items.map((item) => {
-          const link = inviteLink(item.invite);
-          const companyName = item.company?.name ?? item.company_id;
-          return <tr key={item.id}><td>{companyName}{item.company?.sub_biz_no ? <small className="muted"> 종사업장 {item.company.sub_biz_no}</small> : null}</td><td>{item.company?.contact_email ?? item.invite?.email ?? '-'}</td><td>{item.company?.status ?? '-'}</td><td>{item.status}</td><td><span className="badge">{item.invite?.status === 'pending' ? '대기중' : item.invite?.status === 'accepted' || item.invite?.status === 'claimed' ? '수락완료' : item.invite?.status || '-'}</span>{link && item.invite?.status === 'pending' && <button className="ghost" onClick={() => setInviteModal({ link, companyName })}>링크</button>}</td><td>{item.invite?.email_send_status === 'sent' ? '전송완료' : item.invite?.email_send_status === 'failed' ? '전송실패' : '-'} {item.invite?.status === 'pending' && <button className="ghost" disabled={busy} onClick={() => resendCompanyInvite(item.company_id)}>재전송</button>}{!item.invite && item.company?.contact_email && <button className="ghost" disabled={busy} onClick={() => { if (window.confirm(`${companyName} 담당자(${item.company.contact_email})에게 초대 이메일을 보낼까요?`)) resendCompanyInvite(item.company_id); }}>초대 보내기</button>}</td></tr>;
-        })}</tbody></table></div>}
-    </section>}
+
 
 
     {isMerchantAdmin && merchantContentSection === 'vouchers' && <VoucherProductsPanel items={voucherProducts} migrationRequired={voucherProductsMigrationRequired} token={token} busy={busy} cropImage={requestImageCrop} uploadImage={uploadProductImage} deleteImage={deleteProductImage} onChanged={load} setBusy={setBusy} setError={setError} setMessage={setMessage} />}

@@ -368,7 +368,18 @@ select:focus { border-color: #2FB865; box-shadow: 0 0 0 5px rgba(47, 184, 101, .
 .bulk-template-choices { display: grid; gap: 8px; }
 .login-forgot { justify-self: center; background: none; border: 0; padding: 6px 8px; font: inherit; font-size: 14px; color: inherit; opacity: .75; text-decoration: underline; cursor: pointer; }
 .login-forgot:hover, .login-forgot:focus-visible { opacity: 1; }
-.company-row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.company-row-actions { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; white-space: nowrap; }
+.company-list-page .company-row-actions button { padding: 6px 9px; font-size: 13px; min-height: 0; }
+.company-list-page .company-invite-cell small { white-space: normal; }
+.company-contact-cell small { display: block; margin-top: 2px; }
+.company-list-page td, .company-list-page th { padding-left: 7px; padding-right: 7px; }
+.company-list-page .company-row-actions { gap: 4px; }
+.company-list-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.company-add-form { margin-bottom: 16px; }
+.company-add-form .company-add-note { grid-column: 1 / -1; margin: 0; }
+.company-invite-badge.joined { background: #e3f6ea; color: #13703b; }
+.company-invite-badge.pending { background: #fff1cc; color: #7a5200; }
+.company-invite-badge.none { background: #eceff3; color: #556070; }
 .company-row-ended td { color: #8a938d; }
 .company-ended-badge { margin-left: 8px; background: #f1e9e6; color: #9a4a35; }
 .ghost.danger-text { color: #b3402b; }

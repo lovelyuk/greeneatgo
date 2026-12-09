@@ -86,9 +86,16 @@ async function publicApiFetch(path, options = {}) {
   return payload.data;
 }
 
+// A platform admin working on a company's behalf: while a company is chosen, every
+// authenticated call names it. The server honours the header only for the company
+// profile and staff endpoints, and only for a platform admin.
+let actingCompanyId = null;
+const actingHeaders = () => (actingCompanyId ? { 'X-Acting-Company': actingCompanyId } : {});
+
 async function apiFetch(path, token, options = {}) {
   const headers = {
     Authorization: `Bearer ${token}`,
+    ...actingHeaders(),
     ...(options.headers ?? {}),
   };
   if (!(options.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
@@ -110,7 +117,7 @@ async function apiFetch(path, token, options = {}) {
 
 async function apiFileFetch(path, token) {
   const response = await fetch(`${apiBaseUrl}${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, ...actingHeaders() },
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
@@ -726,7 +733,7 @@ function VendorTransactionModal({ txModal, token, onClose }) {
       if (txModal.companyId) {
         const { from, to } = rangeParams();
         const response = await fetch(`${apiBaseUrl}/admin/merchant/companies/${txModal.companyId}/export?format=${format}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}`, ...actingHeaders() },
         });
         if (!response.ok) throw new Error(`다운로드 API 오류 (${response.status})`);
         const blob = await response.blob();
@@ -1151,7 +1158,7 @@ function EmployeeBulkModal({ token, onClose, onConfirmed }) {
   async function downloadTemplate(withTeam = false) {
     setError('');
     try {
-      const response = await fetch(`${apiBaseUrl}/admin/employees/template${withTeam ? '?layout=team' : ''}`, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(`${apiBaseUrl}/admin/employees/template${withTeam ? '?layout=team' : ''}`, { headers: { Authorization: `Bearer ${token}`, ...actingHeaders() } });
       if (!response.ok) throw new Error('양식을 다운로드하지 못했어요.');
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
@@ -2957,7 +2964,7 @@ function CompanyInfoScreen({ company, busy, onSave, onSettings }) {
   const field = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const beginEdit = () => { setForm(valuesFrom(company)); setEditing(true); };
   const cancelEdit = () => { setForm(valuesFrom(company)); setEditing(false); };
-  return <AdminPage title={null} description="업체 상세에 표시할 사업자정보와 세금계산서 수신 정보를 관리합니다." actions={<button type="button" className="account-settings-button" onClick={onSettings} aria-label="관리자 정보 설정" title="관리자 정보 설정"><Settings size={20}/></button>} preview={false} className="merchant-regular-weight supplier-info-page">
+  return <AdminPage title={null} description="업체 상세에 표시할 사업자정보와 세금계산서 수신 정보를 관리합니다." actions={onSettings ? <button type="button" className="account-settings-button" onClick={onSettings} aria-label="관리자 정보 설정" title="관리자 정보 설정"><Settings size={20}/></button> : null} preview={false} className="merchant-regular-weight supplier-info-page">
     <form className="panel supplier-info-card" onSubmit={async (event) => { event.preventDefault(); await onSave(form); }}>
       <div className="panel-title supplier-info-card-title">
         <div className="supplier-edit-actions">
@@ -3135,8 +3142,10 @@ function Dashboard({ session, onLogout }) {
   const [error, setError] = useState('');
 
   const isMerchantAdmin = me?.role === 'merchant_admin';
-  const isPlatformAdmin = me?.role === 'platform_admin';
-  const isCompanyAdmin = me?.role === 'company_admin';
+  // `acting`: a platform admin opened one company's screens (회사 정보, 사원 관리).
+  const acting = me?.role === 'platform_admin' ? (me?.acting ?? null) : null;
+  const isPlatformAdmin = me?.role === 'platform_admin' && !acting;
+  const isCompanyAdmin = me?.role === 'company_admin' || !!acting;
   const showCompanyLegacy = isCompanyAdmin && companySection === 'legacy-employees';
   const themeContext = useMemo(() => themeContextFor(themeId), [themeId]);
 
@@ -3317,7 +3326,10 @@ function Dashboard({ session, onLogout }) {
       let transactionData = null;
       let merchantQrData = null;
       let platformMerchantData = null;
-      if (meData.role === 'platform_admin') {
+      if (meData.role === 'platform_admin' && meData.acting) {
+        // Acting for a company: only what those two screens need.
+        employeeData = await apiFetch('/admin/employees', token);
+      } else if (meData.role === 'platform_admin') {
         platformMerchantData = await apiFetch('/admin/platform/merchants', token);
       } else {
         dailyMenuData = await apiFetch('/admin/daily-menu', token);
@@ -3475,11 +3487,11 @@ function Dashboard({ session, onLogout }) {
     setBusy(true); setError(''); setMessage('');
     try {
       await apiFetch(`/admin/employees/${employeeManageModal.id}`, token, { method: 'PATCH', body: JSON.stringify({ department: employeeManageForm.department.trim() || null, display_name: employeeManageForm.display_name.trim(), employee_no: employeeManageForm.employee_no.trim() || null, phone: employeeManageForm.phone.trim() || null }) });
-      if (chargeAmount !== null) await apiFetch(`/admin/employees/${employeeManageModal.id}/points/charge`, token, { method: 'POST', body: JSON.stringify({ amount: chargeAmount }) });
-      if (targetBalance !== null) await apiFetch(`/admin/employees/${employeeManageModal.id}/points/adjust`, token, { method: 'POST', body: JSON.stringify({ target_balance: targetBalance }) });
+      if (!acting && chargeAmount !== null) await apiFetch(`/admin/employees/${employeeManageModal.id}/points/charge`, token, { method: 'POST', body: JSON.stringify({ amount: chargeAmount }) });
+      if (!acting && targetBalance !== null) await apiFetch(`/admin/employees/${employeeManageModal.id}/points/adjust`, token, { method: 'POST', body: JSON.stringify({ target_balance: targetBalance }) });
       setEmployeeManageModal(null);
-      setMessage('직원 정보를 저장하고 포인트 변경을 반영했어요.');
-      await load();
+      await load(); // load() clears the message, so set it afterwards
+      setMessage(acting ? '직원 정보를 저장했어요.' : '직원 정보를 저장하고 포인트 변경을 반영했어요.');
     } catch (employeeError) { setError(employeeError.message); } finally { setBusy(false); }
   }
 
@@ -3723,6 +3735,28 @@ function Dashboard({ session, onLogout }) {
     }
   }
 
+  // Platform admin: open / leave one company's screens.
+  async function loadPlatformCompanies(merchantId) {
+    return (await apiFetch(`/admin/platform/merchants/${merchantId}/companies`, token)).items ?? [];
+  }
+  async function startActing(company) {
+    actingCompanyId = company.company_id;
+    try {
+      await apiFetch('/me', token); // refused here (company gone, not allowed) -> stay on the platform screen
+    } catch (actingError) {
+      actingCompanyId = null;
+      throw actingError;
+    }
+    setCompanySection('legacy-employees');
+    await load();
+  }
+  async function stopActing() {
+    actingCompanyId = null;
+    setEmployees(null);
+    await load();
+  }
+  useEffect(() => () => { actingCompanyId = null; }, []); // never carried into another login
+
   async function createPlatformMerchant(payload) {
     setBusy(true);
     setError('');
@@ -3879,11 +3913,14 @@ function Dashboard({ session, onLogout }) {
     [['legacy-employees', '사원 관리', Users], ['company-usage', '이용 내역', BarChart3]],
   ];
   const companyUsageTabs = [['employee-usage', '사원별 사용'], ['monthly-usage', '월별 이용']];
+  const shownCompanyNavGroups = acting ? [[['company-info', '회사 정보', Settings], ['legacy-employees', '사원 관리', Users]]] : companyNavGroups;
+  const shownCompanyNavTitles = acting ? ['업체 대신 관리'] : companyNavGroupTitles;
 
   if (isPlatformAdmin) {
     return <React.Suspense fallback={<div className="boot-card">불러오는 중…</div>}>
       <PlatformAdminScreen email={session.user.email} me={me} merchants={platformMerchants} busy={busy} error={error} message={message}
-        onCreate={createPlatformMerchant} onInvite={invitePlatformMerchant} onRefresh={load} onLogout={onLogout} />
+        onCreate={createPlatformMerchant} onInvite={invitePlatformMerchant} onRefresh={load} onLogout={onLogout}
+        onLoadCompanies={loadPlatformCompanies} onOpenCompany={startActing} />
     </React.Suspense>;
   }
 
@@ -3914,9 +3951,10 @@ function Dashboard({ session, onLogout }) {
     </nav>}
 
     {isCompanyAdmin && <nav className="company-tabs" aria-label="업체 관리자 메뉴">
-      {companyNavGroups.map((items, groupIndex) => <React.Fragment key={items[0][0]}>{groupIndex > 0 && <div className="merchant-nav-divider" role="separator" />}{themeContext.navGroups && <div className="merchant-nav-group-title" aria-hidden="true">{companyNavGroupTitles[groupIndex]}</div>}{items.map(([id, label, Icon]) => <button key={id} type="button" className={companySection === id ? 'active' : ''} onClick={() => setCompanySection(id)} aria-current={companySection === id ? 'page' : undefined}><Icon size={20}/><span>{label}</span></button>)}</React.Fragment>)}
+      {shownCompanyNavGroups.map((items, groupIndex) => <React.Fragment key={items[0][0]}>{groupIndex > 0 && <div className="merchant-nav-divider" role="separator" />}{themeContext.navGroups && <div className="merchant-nav-group-title" aria-hidden="true">{shownCompanyNavTitles[groupIndex]}</div>}{items.map(([id, label, Icon]) => <button key={id} type="button" className={companySection === id ? 'active' : ''} onClick={() => setCompanySection(id)} aria-current={companySection === id ? 'page' : undefined}><Icon size={20}/><span>{label}</span></button>)}</React.Fragment>)}
       <div className="merchant-nav-divider" role="separator" />
-      {themeContext.account && <SidebarAccount name={me?.company?.name ?? me?.display_name} role={`회사관리자 · ${me?.display_name ?? ''}`}/>}
+      {themeContext.account && <SidebarAccount name={me?.company?.name ?? me?.display_name} role={acting ? `플랫폼 관리자 · 대신 관리 중` : `회사관리자 · ${me?.display_name ?? ''}`}/>}
+      {acting && <button type="button" className="merchant-sidebar-logout" onClick={stopActing} disabled={busy}><Building2 size={18}/><span>업체 선택으로</span></button>}
       <ThemePicker value={themeId} onChange={changeTheme} disabled={themeSaving}/>
       <button type="button" className="merchant-sidebar-logout" onClick={load} disabled={busy}><RefreshCw size={18}/><span>새로고침</span></button>
       <button type="button" className="merchant-sidebar-logout" onClick={onLogout}><LogOut size={18}/><span>로그아웃</span></button>
@@ -3941,7 +3979,11 @@ function Dashboard({ session, onLogout }) {
     {isMerchantAdmin && merchantContentSection === 'partner-banners' && <PartnerBannerManagementScreen token={token}/>}
     {isMerchantAdmin && ['announcements', 'reviews'].includes(merchantContentSection) && <AnnouncementReviewPanel token={token} section={merchantContentSection}/>}
     {isMerchantAdmin && <MerchantScreen section={merchantContentSection} companyItems={merchantCompanies?.items ?? []} onCompanyDetail={openContractModal} onCompanyAction={companyContractAction} companyInvite={{ form: newCompanyForm, setForm: setNewCompanyForm, onCreate: createAndLinkCompany, onSend: resendCompanyInvite, onShowLink: setInviteModal, linkOf: inviteLink }} onCompaniesChanged={load} merchant={merchantQr?.merchant} busy={busy} onSaveSupplier={saveMerchantSupplierProfile} onSettings={openAccountSettings} token={token} scopeId={me?.merchant_id} prepurchaseRefreshVersion={prepurchaseRefreshVersion} recentPayments={themeContext.extras ? (transactions?.items ?? []) : null} />}
-    {isCompanyAdmin && !showCompanyLegacy && <CompanyScreen section={companyContentSection} company={me?.company} busy={busy} onSaveCompany={saveCompanyProfile} onSettings={openAccountSettings} onCompanyInfo={() => setCompanySection('company-info')} token={token} scopeId={me?.company_id} />}
+    {acting && <div className="acting-banner" role="status">
+      <p><strong>{acting.company_name ?? '업체'}</strong>의 회사 정보와 사원을 플랫폼 관리자 권한으로 대신 관리하고 있어요. 여기서 바꾼 내용은 이 업체에 바로 적용돼요.</p>
+      <button type="button" className="ghost" onClick={stopActing} disabled={busy}>업체 선택으로 돌아가기</button>
+    </div>}
+    {isCompanyAdmin && !showCompanyLegacy && <CompanyScreen section={companyContentSection} company={me?.company} busy={busy} onSaveCompany={saveCompanyProfile} onSettings={acting ? null : openAccountSettings} onCompanyInfo={() => setCompanySection('company-info')} token={token} scopeId={me?.company_id} />}
 
     {error && <div className="alert error">{error}</div>}
     {message && <div className="alert success">{message}</div>}
@@ -3959,7 +4001,7 @@ function Dashboard({ session, onLogout }) {
     </div>}
 
     {employeeAddOpen && <EmployeeAddModal token={token} onClose={() => setEmployeeAddOpen(false)} onAdded={async (name, keepOpen) => { if (!keepOpen) setEmployeeAddOpen(false); await load(); setMessage(`${name}님을 등록했어요. 앱에 가입하면 바로 연결돼요.`); }} />}
-    {employeeBulkOpen && <EmployeeBulkModal token={token} onClose={() => setEmployeeBulkOpen(false)} onConfirmed={async (count) => { setEmployeeBulkOpen(false); setMessage(`직원 ${count}명의 초대를 등록했어요.`); await load(); }} />}
+    {employeeBulkOpen && <EmployeeBulkModal token={token} onClose={() => setEmployeeBulkOpen(false)} onConfirmed={async (count) => { setEmployeeBulkOpen(false); await load(); setMessage(`직원 ${count}명의 초대를 등록했어요.`); }} />}
 
     {contractModal && <div className="modal-backdrop" onClick={() => setContractModal(null)}>
       <section className="invite-modal contract-modal merchant-regular-weight" onClick={(event) => event.stopPropagation()}>
@@ -4042,8 +4084,9 @@ function Dashboard({ session, onLogout }) {
           <label>이름<input value={employeeManageForm.display_name} maxLength="80" required onChange={(event) => setEmployeeManageForm((form) => ({ ...form, display_name: event.target.value }))} /></label>
           <label>사번<input value={employeeManageForm.employee_no} maxLength="40" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, employee_no: event.target.value }))} /></label>
           <label>전화번호<input value={employeeManageForm.phone} maxLength="40" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, phone: event.target.value }))} /></label>
-          <label>즉시 포인트 충전<input type="number" min="1" step="1" value={employeeManageForm.charge_amount} placeholder="충전하지 않으면 비워두세요" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, charge_amount: event.target.value }))} /></label>
-          <label>조정 후 목표 잔액<input type="number" min="0" step="1" value={employeeManageForm.target_balance} placeholder={`현재 ${Number(employeeManageModal.point_balance ?? 0).toLocaleString()} P · 조정하지 않으면 비워두세요`} onChange={(event) => setEmployeeManageForm((form) => ({ ...form, target_balance: event.target.value }))} /></label>
+          {acting && <p className="panel-note">포인트 충전과 조정은 업체 관리자만 할 수 있어요.</p>}
+          {!acting && <label>즉시 포인트 충전<input type="number" min="1" step="1" value={employeeManageForm.charge_amount} placeholder="충전하지 않으면 비워두세요" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, charge_amount: event.target.value }))} /></label>}
+          {!acting && <label>조정 후 목표 잔액<input type="number" min="0" step="1" value={employeeManageForm.target_balance} placeholder={`현재 ${Number(employeeManageModal.point_balance ?? 0).toLocaleString()} P · 조정하지 않으면 비워두세요`} onChange={(event) => setEmployeeManageForm((form) => ({ ...form, target_balance: event.target.value }))} /></label>}
           <div className="row-actions invite-modal-actions"><button className="primary" disabled={busy}>저장</button><button className="ghost" type="button" onClick={() => setEmployeeManageModal(null)}>닫기</button></div>
         </form>
       </section>
@@ -4060,7 +4103,7 @@ function Dashboard({ session, onLogout }) {
     </div>}
 
     {showCompanyLegacy && <section className="inline-summary-row" aria-label="사원 관리 요약">
-      <div><Bell size={20}/><span>가입요청</span><strong>{requests.length}명</strong></div>
+      {!acting && <div><Bell size={20}/><span>가입요청</span><strong>{requests.length}명</strong></div>}
       <div><Users size={20}/><span>직원</span><strong>{employees ? `${employees.items.length}명` : '조회 중'}</strong></div>
       <div><QrCode size={20}/><span>초대코드</span><strong>{me?.invite_code ?? '-'}</strong><button type="button" className="ghost" onClick={copyCompanyInviteCode} disabled={!me?.invite_code}>복사</button></div>
     </section>}
@@ -4143,7 +4186,7 @@ function Dashboard({ session, onLogout }) {
 
 
 
-    {showCompanyLegacy && <section className="panel">
+    {showCompanyLegacy && !acting && <section className="panel">
       <div className="panel-title">
         <h2>가입 요청 승인</h2>
         <span className="badge">pending {requests.length}</span>

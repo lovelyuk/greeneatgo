@@ -71,6 +71,53 @@ def list_merchants(token: str = Depends(bearer_token)):
         raise _error(502, "SUPABASE_ERROR", "식당 목록을 불러오는 중 오류가 발생했어요") from exc
 
 
+@router.get("/merchants/{merchant_id}/companies")
+def list_merchant_companies(merchant_id: UUID, token: str = Depends(bearer_token)):
+    """Companies linked to one restaurant, for picking the company to manage on its behalf."""
+    repo = JoinRepository()
+    try:
+        _platform_admin(repo, token)
+        links = repo.client.rest_get("merchant_companies", {
+            "select": "company_id,status,subsidy_enabled,unit_price,company_subsidy_amount",
+            "merchant_id": f"eq.{merchant_id}", "limit": "1000"})
+        ids = [str(link["company_id"]) for link in links]
+        if not ids:
+            return {"ok": True, "data": {"items": []}, "error": None}
+        id_filter = f"in.({','.join(ids)})"
+        companies = {str(row["id"]): row for row in repo.client.rest_get("companies", {
+            "select": "id,name,biz_reg_no,sub_biz_no,status,contact_email", "id": id_filter, "limit": "1000"})}
+
+        def count(table: str, extra: dict) -> dict[str, int]:
+            totals: dict[str, int] = {}
+            for row in repo.client.rest_get(table, {"select": "company_id", "company_id": id_filter, "limit": "20000", **extra}):
+                key = str(row["company_id"])
+                totals[key] = totals.get(key, 0) + 1
+            return totals
+
+        employees = count("app_users", {"role": "eq.employee"})
+        admins = count("app_users", {"role": "eq.company_admin"})
+        staged = count("employee_bulk_invites", {"status": "in.(invited,declined)"})
+        items = []
+        for link in links:
+            cid = str(link["company_id"])
+            company = companies.get(cid)
+            if not company:
+                continue
+            items.append({
+                "company_id": cid, "name": company.get("name"), "biz_reg_no": company.get("biz_reg_no"),
+                "sub_biz_no": company.get("sub_biz_no"), "company_status": company.get("status"),
+                "contact_email": company.get("contact_email"), "link_status": link.get("status"),
+                "subsidy_enabled": bool(link.get("subsidy_enabled")),
+                "employee_count": employees.get(cid, 0), "staged_count": staged.get(cid, 0), "admin_count": admins.get(cid, 0),
+            })
+        items.sort(key=lambda item: (not item["subsidy_enabled"], item["name"] or "", item["sub_biz_no"] or ""))
+        return {"ok": True, "data": {"items": items}, "error": None}
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "업체 목록을 불러오는 중 오류가 발생했어요") from exc
+
+
 @router.post("/merchants")
 def create_merchant(payload: PlatformMerchantCreateRequest, token: str = Depends(bearer_token)):
     repo = JoinRepository()

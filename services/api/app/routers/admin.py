@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 
+from app.acting import acting_actor
 from app.auth import bearer_token
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
@@ -76,9 +77,19 @@ def reject_join_request(user_id: str, payload: JoinDecisionRequest, token: str =
         raise _error(502, "SUPABASE_ERROR", "Supabase 처리 중 오류가 발생했어요") from exc
 
 
-def _company_admin(repo: JoinRepository, token: str):
+def _company_admin(repo: JoinRepository, token: str, *, acting: str | None = None):
+    """The company admin behind this token.
+
+    `acting` names the action for endpoints a platform admin may use on a company's
+    behalf (header X-Acting-Company, see app/acting.py). Endpoints that do not pass it
+    refuse a platform admin exactly as before.
+    """
     actor_auth = repo.auth_user_from_token(token)
     actor = repo.get_profile(actor_auth.id, email=actor_auth.email)
+    if acting:
+        stand_in = acting_actor(repo, actor, action=acting)
+        if stand_in is not None:
+            return stand_in
     if actor is None or actor.role != "company_admin" or actor.status != "active" or not actor.company_id:
         raise JoinFlowError("FORBIDDEN", "회사관리자만 조회할 수 있어요")
     return actor
@@ -119,7 +130,7 @@ def employee_bulk_template(layout: str = "basic", token: str = Depends(bearer_to
     """`layout=team`: the form with a 팀 column (부서, 팀, 이름, 사번, 전화번호)."""
     repo = JoinRepository()
     try:
-        _company_admin(repo, token)
+        _company_admin(repo, token, acting="employees.template")
         if layout not in ("basic", "team"):
             raise _error(422, "INVALID_TEMPLATE_LAYOUT", "양식 종류를 확인해 주세요")
         name = "employee_bulk_template_team.xlsx" if layout == "team" else "employee_bulk_template.xlsx"
@@ -136,7 +147,7 @@ def employee_bulk_template(layout: str = "basic", token: str = Depends(bearer_to
 async def parse_employee_bulk(file: UploadFile = File(...), token: str = Depends(bearer_token)):
     repo = JoinRepository()
     try:
-        actor = _company_admin(repo, token)
+        actor = _company_admin(repo, token, acting="employees.bulk_parse")
         assert actor.company_id is not None
         content = await file.read(10 * 1024 * 1024 + 1)
         if len(content) > 10 * 1024 * 1024:
@@ -157,7 +168,7 @@ async def parse_employee_bulk(file: UploadFile = File(...), token: str = Depends
 def confirm_employee_bulk(payload: EmployeeBulkConfirmRequest, token: str = Depends(bearer_token)):
     repo = JoinRepository()
     try:
-        actor = _company_admin(repo, token)
+        actor = _company_admin(repo, token, acting="employees.bulk_confirm")
         assert actor.company_id is not None
         submitted = [RawEmployeeRow(
             row=row.row, department=row.department, name=row.name,
@@ -205,7 +216,7 @@ def create_employee_invite(payload: EmployeeInviteCreateRequest, token: str = De
     so joining works the same way (new signup links at once, an existing member is asked)."""
     repo = JoinRepository()
     try:
-        actor = _company_admin(repo, token)
+        actor = _company_admin(repo, token, acting="employees.add")
         assert actor.company_id is not None
         phones, employee_nos = _bulk_existing(repo, actor.company_id)
         checked = validate_rows(
@@ -247,7 +258,7 @@ def delete_bulk_invite(invite_id: str, token: str = Depends(bearer_token)):
     is part of the delete, so a row claimed a moment earlier is left alone."""
     repo = JoinRepository()
     try:
-        actor = _company_admin(repo, token)
+        actor = _company_admin(repo, token, acting="employees.delete_staged")
         invite_id = invite_id.removeprefix("bulk:")
         try:
             uuid.UUID(invite_id)
@@ -273,7 +284,7 @@ def delete_bulk_invite(invite_id: str, token: str = Depends(bearer_token)):
 def list_employees(token: str = Depends(bearer_token)):
     repo = JoinRepository()
     try:
-        actor = _company_admin(repo, token)
+        actor = _company_admin(repo, token, acting="employees.list")
         migration_required = False
         try:
             employees = _paged_rest_get(repo,
@@ -378,7 +389,7 @@ def reinvite_bulk_invite(invite_id: str, token: str = Depends(bearer_token)):
     """Offer the company again to a registered member who declined in the app."""
     repo = JoinRepository()
     try:
-        actor = _company_admin(repo, token)
+        actor = _company_admin(repo, token, acting="employees.reinvite")
         invite_id = invite_id.removeprefix("bulk:")
         try:
             uuid.UUID(invite_id)
@@ -424,7 +435,7 @@ def update_employee_limit(user_id: str, payload: EmployeeLimitUpdateRequest, tok
 def update_employee_profile(user_id: str, payload: EmployeeProfileUpdateRequest, token: str = Depends(bearer_token)):
     repo = JoinRepository()
     try:
-        actor = _company_admin(repo, token)
+        actor = _company_admin(repo, token, acting="employees.update")
         rows = repo.client.rest_get("app_users", {"select": "id,company_id,role", "id": f"eq.{user_id}", "company_id": f"eq.{actor.company_id}", "role": "eq.employee", "limit": "1"})
         if not rows:
             raise _error(404, "EMPLOYEE_NOT_FOUND", "직원을 찾을 수 없어요")

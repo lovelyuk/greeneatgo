@@ -44,7 +44,59 @@ function Stat({ label, value }) {
   </Panel>;
 }
 
-export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout }) {
+// Pick a restaurant, then one of its companies, to manage that company's profile and staff.
+function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany }) {
+  const [merchantId, setMerchantId] = useState('');
+  const [companies, setCompanies] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [opening, setOpening] = useState('');
+
+  async function choose(id) {
+    setMerchantId(id); setCompanies(null); setProblem('');
+    if (!id) return;
+    setLoading(true);
+    try { setCompanies(await onLoadCompanies(id)); } catch (loadError) { setProblem(loadError.message); } finally { setLoading(false); }
+  }
+  async function open(company) {
+    setOpening(company.company_id); setProblem('');
+    try { await onOpenCompany(company); } catch (openError) { setProblem(openError.message); setOpening(''); }
+  }
+
+  return <Panel>
+    <VStack gap={4}>
+      <VStack gap={1}>
+        <Heading level={2}>업체 대신 관리</Heading>
+        <Text color="secondary">식당과 업체를 고르면 그 업체의 회사 정보와 사원을 업체 관리페이지처럼 등록·수정할 수 있어요.</Text>
+      </VStack>
+      <label style={{ display: 'grid', gap: 6, maxWidth: 360 }}>
+        <Text size="sm" color="secondary">식당 선택</Text>
+        <select aria-label="식당 선택" value={merchantId} onChange={(event) => choose(event.target.value)} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #cfd8d2', font: 'inherit', background: '#fff' }}>
+          <option value="">식당을 선택해 주세요</option>
+          {merchants.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+      </label>
+      {problem && <Banner status="error" title={problem} />}
+      {loading && <Text color="secondary">업체 목록을 불러오는 중이에요.</Text>}
+      {companies && companies.length === 0 && <Text color="secondary">이 식당에 연결된 업체가 없어요.</Text>}
+      {companies && companies.length > 0 && <Table
+        data={companies}
+        dividers="rows"
+        hasHover
+        verticalAlign="middle"
+        columns={[
+          { key: 'name', header: '업체', width: proportional(2), renderCell: (c) => <VStack gap={0}><Text weight="semibold">{c.name}</Text><Text color="secondary" size="sm">{c.biz_reg_no ?? '-'}{c.sub_biz_no ? ` (종사업장 ${c.sub_biz_no})` : ''}</Text></VStack> },
+          { key: 'type', header: '계약', width: pixel(124), renderCell: (c) => <Badge variant={c.subsidy_enabled ? 'success' : 'neutral'} label={c.subsidy_enabled ? '보조금' : '후불'} /> },
+          { key: 'staff', header: '사원', width: proportional(2), renderCell: (c) => <Text>{`가입 ${c.employee_count}명 · 등록 대기 ${c.staged_count}명`}</Text> },
+          { key: 'admin', header: '업체 관리자', width: pixel(136), renderCell: (c) => <Badge variant={c.admin_count > 0 ? 'success' : 'neutral'} label={c.admin_count > 0 ? '있음' : '없음'} /> },
+          { key: 'open', header: '관리', width: pixel(186), renderCell: (c) => <Button variant="secondary" label={opening === c.company_id ? '여는 중…' : '업체 화면 열기'} onClick={() => open(c)} isDisabled={busy || !!opening || c.link_status !== 'active'} /> },
+        ]}
+      />}
+    </VStack>
+  </Panel>;
+}
+
+export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [invitePhone, setInvitePhone] = useState({});
   const [invite, setInvite] = useState(null);
@@ -153,6 +205,8 @@ export default function PlatformAdminScreen({ email, me, merchants, busy, error,
               />}
             </VStack>
           </Panel>
+
+          {onLoadCompanies && <CompanyPicker merchants={items} busy={busy} onLoadCompanies={onLoadCompanies} onOpenCompany={onOpenCompany} />}
 
           <Panel>
             <VStack gap={3}>

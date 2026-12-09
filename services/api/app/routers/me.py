@@ -6,6 +6,7 @@ from app.auth import bearer_token
 from app.services.invite_codes import new_company_invite_code
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
+from app.acting import acting_actor, header_present
 from app.admin_themes import ADMIN_THEME_ROLES, DEFAULT_ADMIN_THEME, normalize_admin_theme
 from app.schemas import AdminPreferencesUpdateRequest, CompanyBusinessProfileUpdateRequest, ProfileNameUpdateRequest
 from app.services.join_flow import JoinFlowError
@@ -341,7 +342,13 @@ def update_company_profile(payload: CompanyBusinessProfileUpdateRequest, token: 
     try:
         auth_user = repo.auth_user_from_token(token)
         profile = repo.get_profile(auth_user.id, email=auth_user.email)
-        if profile is None or profile.role != "company_admin" or profile.status != "active" or not profile.company_id:
+        try:
+            # A platform admin filling in the company's profile on its behalf.
+            profile = acting_actor(repo, profile, action="company.update") or profile
+        except JoinFlowError as exc:
+            raise _error(403, "FORBIDDEN", exc.message) from exc
+        if profile is None or profile.status != "active" or not profile.company_id or (
+                profile.role != "company_admin" and not header_present()):
             raise _error(403, "FORBIDDEN", "회사관리자만 회사 정보를 수정할 수 있어요")
         values = payload.model_dump()
         try:
@@ -520,6 +527,13 @@ def me(token: str = Depends(bearer_token)):
     company = None
     company_meal = None
     admin_theme = None
+    acting = None
+    try:
+        stand_in = acting_actor(repo, profile, action="me")
+    except JoinFlowError as exc:
+        raise _error(403, "FORBIDDEN", exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "사용자 정보를 불러오는 중 오류가 발생했어요") from exc
     usage = {"balance": None, "monthly_limit": None, "remaining_limit": None, "month_used": None,
              "recent_transactions": [], "voucher_balance": None, "voucher_use_history": [],
              "voucher_month_used_count": 0, "voucher_month_used_amount": 0}
@@ -527,6 +541,12 @@ def me(token: str = Depends(bearer_token)):
         if profile.role == "company_admin" and profile.company_id:
             invite_code = _ensure_invite_code(repo, profile.company_id)
             company = _company_profile(repo, profile.company_id)
+        if stand_in is not None:
+            # The admin web shows the company's screens; `acting` tells it who is really logged in.
+            company = _company_profile(repo, stand_in.company_id)
+            invite_code = _ensure_invite_code(repo, stand_in.company_id)
+            acting = {"company_id": stand_in.company_id, "company_name": (company or {}).get("name"),
+                      "sections": ["company-info", "employees"]}
         if profile.role == "employee":
             usage = _employee_usage(repo, profile.id)
             company, company_meal = _employee_company(repo, profile.company_id, usage)
@@ -548,10 +568,12 @@ def me(token: str = Depends(bearer_token)):
             "email": auth_user.email,
             "display_name": profile.display_name,
             "phone": profile.phone,
-            "company_id": profile.company_id,
+            "company_id": stand_in.company_id if stand_in is not None else profile.company_id,
             "merchant_id": profile.merchant_id,
             "group_id": profile.group_id,
             "role": profile.role,
+            # Set only when a platform admin opened a company's screens (X-Acting-Company).
+            "acting": acting,
             "account_type": "ledger" if profile.role == "employee" else ("voucher" if profile.role == "customer" else None),
             "status": profile.status,
             # Personal member whose verified number a company registered in bulk:

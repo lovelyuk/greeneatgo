@@ -366,6 +366,9 @@ select:focus { border-color: #2FB865; box-shadow: 0 0 0 5px rgba(47, 184, 101, .
 .bulk-step p { margin: 0; color: #5c7a66; font-weight: 750; }
 .bulk-step .ghost { width: fit-content; }
 .bulk-template-choices { display: grid; gap: 8px; }
+.acting-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: #fff4d6; border: 1px solid #f0cf7a; color: #5f4300; }
+.acting-banner p { margin: 0; }
+.acting-banner button { flex: 0 0 auto; white-space: nowrap; }
 .login-forgot { justify-self: center; background: none; border: 0; padding: 6px 8px; font: inherit; font-size: 14px; color: inherit; opacity: .75; text-decoration: underline; cursor: pointer; }
 .login-forgot:hover, .login-forgot:focus-visible { opacity: 1; }
 .company-row-actions { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; white-space: nowrap; }

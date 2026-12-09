@@ -3920,7 +3920,9 @@ function Dashboard({ session, onLogout }) {
     return <React.Suspense fallback={<div className="boot-card">불러오는 중…</div>}>
       <PlatformAdminScreen email={session.user.email} me={me} merchants={platformMerchants} busy={busy} error={error} message={message}
         onCreate={createPlatformMerchant} onInvite={invitePlatformMerchant} onRefresh={load} onLogout={onLogout}
-        onLoadCompanies={loadPlatformCompanies} onOpenCompany={startActing} />
+        onLoadCompanies={loadPlatformCompanies} onOpenCompany={startActing}
+        themeId={themeId} themeSaving={themeSaving} onChangeTheme={changeTheme}
+        onChangePassword={async (password) => { const { error: passwordError } = await supabase.auth.updateUser({ password }); if (passwordError) throw passwordError; }} />
     </React.Suspense>;
   }
 

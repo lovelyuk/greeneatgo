@@ -12,3 +12,18 @@
   background: #f6f8f5;
   color: #14351f;
 }
+/* Dark admin themes: the astryx tokens are light-dark() values, so the scheme switches them. */
+#platform-admin[data-mode="dark"] {
+  color-scheme: dark;
+  background: #111112;
+  color: #dfe2e5;
+}
+#platform-admin#platform-admin .platform-select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid light-dark(#cfd8d2, #3a3d42);
+  background: light-dark(#fff, #1f1f22);
+  color: inherit;
+  font: inherit;
+}

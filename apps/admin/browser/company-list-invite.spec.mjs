@@ -43,6 +43,9 @@ test('the 업체 추가 tab is gone and every company shows its invitation state
   await expect(row(page, '메일 없는 업체').getByRole('button', { name: '초대 보내기' })).toHaveCount(0);
   // An ended contract is not invited.
   await expect(row(page, '해지한 업체').getByRole('button', { name: /초대 보내기|재전송/ })).toHaveCount(0);
+  // E-mail and phone are separate columns, and the row's only management button is 상세.
+  await expect(page.locator('.company-list-page thead th')).toHaveText(['업체명', '사업자등록번호', '계약 유형', '담당자 이메일', '연락처', '관리자 초대', '관리']);
+  for (const name of ['초대 전 업체', '해지한 업체']) await expect(row(page, name).locator('td').last().getByRole('button')).toHaveText(['상세']);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/company-list-invite.png` });
 });
 

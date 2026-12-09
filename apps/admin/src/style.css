@@ -371,9 +371,16 @@ select:focus { border-color: #2FB865; box-shadow: 0 0 0 5px rgba(47, 184, 101, .
 .company-row-actions { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; white-space: nowrap; }
 .company-list-page .company-row-actions button { padding: 6px 9px; font-size: 13px; min-height: 0; }
 .company-list-page .company-invite-cell small { white-space: normal; }
-.company-contact-cell small { display: block; margin-top: 2px; }
-.company-list-page td, .company-list-page th { padding-left: 7px; padding-right: 7px; }
+.company-list-page td, .company-list-page th { padding-left: 8px; padding-right: 8px; }
 .company-list-page .company-row-actions { gap: 4px; }
+.contract-fields { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+.contract-fields:disabled label { opacity: .55; }
+.company-manage-section { border-top: 1px solid rgba(0,0,0,.08); padding-top: 16px; }
+.company-manage-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
+.company-manage-row + .company-manage-row { border-top: 1px dashed rgba(0,0,0,.1); }
+.company-manage-row p { margin: 0; display: grid; gap: 2px; }
+.company-manage-row p span { font-size: 13px; opacity: .72; }
+.company-manage-row button { flex: 0 0 auto; white-space: nowrap; }
 .company-list-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .company-add-form { margin-bottom: 16px; }
 .company-add-form .company-add-note { grid-column: 1 / -1; margin: 0; }

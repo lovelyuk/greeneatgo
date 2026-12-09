@@ -2297,7 +2297,7 @@ function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy, inv
   const [adding, setAdding] = useState(false);
   const form = invite?.form ?? { name: '', contact_email: '', contact_phone: '' };
   const setField = (key) => (event) => invite?.setForm((current) => ({ ...current, [key]: event.target.value }));
-  return <AdminPage title={null} description="연결 업체의 회사정보와 계약설정을 확인하고, 업체 담당자를 초대합니다. 거래하던 업체는 계약 해지, 잘못 등록한 업체는 삭제를 이용해 주세요." preview={false} className="company-list-page merchant-regular-weight merchant-open-table">
+  return <AdminPage title={null} description="연결 업체의 회사정보와 계약설정을 확인하고, 업체 담당자를 초대합니다. 계약 해지와 삭제는 상세에서 할 수 있어요." preview={false} className="company-list-page merchant-regular-weight merchant-open-table">
     <article className="panel">
       <div className="company-list-head">
         <span className="badge">{items.length}곳</span>
@@ -2310,14 +2310,14 @@ function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy, inv
         <button className="primary" disabled={busy}>신규 생성 + 이메일 초대</button>
         <p className="panel-note company-add-note">만들면 담당자 이메일로 초대 메일이 바로 나가요.</p>
       </form>}
-      {items.length === 0 ? <p className="empty-state">연결된 업체가 없어요.</p> : <div className="table-wrap"><table><thead><tr><th>업체명</th><th>사업자등록번호</th><th>계약 유형</th><th>담당자</th><th>관리자 초대</th><th>관리</th></tr></thead><tbody>{items.map((item) => {
+      {items.length === 0 ? <p className="empty-state">연결된 업체가 없어요.</p> : <div className="table-wrap"><table><thead><tr><th>업체명</th><th>사업자등록번호</th><th>계약 유형</th><th>담당자 이메일</th><th>연락처</th><th>관리자 초대</th><th>관리</th></tr></thead><tbody>{items.map((item) => {
       const company = item.company ?? {};
       const subsidy = item.contract?.subsidy_enabled;
       const ended = item.status !== 'active';
       const invited = companyInviteState(item);
       const mail = company.contact_email ?? item.invite?.email;
       const link = invite?.linkOf?.(item.invite);
-      return <tr key={item.id} className={ended ? 'company-row-ended' : ''}><td><strong>{company.name ?? '-'}</strong>{ended && <span className="badge company-ended-badge">{item.ended_at ? '계약 해지' : '이용 중지'}</span>}</td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : 'ledger'}`}>{subsidy ? '보조금' : '후불'}</span></td><td className="company-contact-cell">{mail ?? '-'}{company.contact_phone && <small className="muted">{company.contact_phone}</small>}</td><td><div className="company-row-actions company-invite-cell">
+      return <tr key={item.id} className={ended ? 'company-row-ended' : ''}><td><strong>{company.name ?? '-'}</strong>{ended && <span className="badge company-ended-badge">{item.ended_at ? '계약 해지' : '이용 중지'}</span>}</td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : 'ledger'}`}>{subsidy ? '보조금' : '후불'}</span></td><td>{mail ?? '-'}</td><td>{company.contact_phone ?? '-'}</td><td><div className="company-row-actions company-invite-cell">
         <span className={`badge company-invite-badge ${invited.key}`}>{invited.label}</span>
         {!ended && invited.key === 'none' && (mail
           ? <button type="button" className="ghost" disabled={busy} onClick={() => { if (window.confirm(`${company.name ?? '이 업체'} 담당자(${mail})에게 초대 이메일을 보낼까요?\n\n확인을 누르면 메일이 바로 나가요.`)) invite?.onSend(item.company_id); }}>초대 보내기</button>
@@ -2325,10 +2325,7 @@ function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy, inv
         {!ended && invited.key === 'pending' && <button type="button" className="ghost" disabled={busy} onClick={() => { if (window.confirm(`${company.name ?? '이 업체'} 담당자(${mail ?? '-'})에게 초대 이메일을 다시 보낼까요?`)) invite?.onSend(item.company_id); }}>재전송</button>}
         {!ended && invited.key === 'pending' && link && <button type="button" className="ghost" onClick={() => invite?.onShowLink({ link, companyName: company.name ?? '' })}>링크</button>}
       </div></td><td><div className="company-row-actions">
-        {!ended && <button type="button" className="ghost" onClick={() => onDetail(item)}>상세</button>}
-        {!ended && <button type="button" className="ghost" disabled={busy} onClick={() => onCompanyAction?.('terminate', item)}>계약 해지</button>}
-        {ended && <button type="button" className="ghost" disabled={busy} onClick={() => onCompanyAction?.('restore', item)}>다시 계약</button>}
-        <button type="button" className="ghost danger-text" disabled={busy} onClick={() => onCompanyAction?.('delete', item)}>삭제</button>
+        <button type="button" className="ghost" onClick={() => onDetail(item)}>상세</button>
       </div></td></tr>;
     })}</tbody></table></div>}</article>
   </AdminPage>;
@@ -3679,12 +3676,14 @@ function Dashboard({ session, onLogout }) {
     setBusy(true); setError(''); setMessage('');
     try {
       await plan.call();
+      setContractModal(null);
       await load(); // load() clears the message, so set it afterwards
       setMessage(plan.done);
     } catch (actionError) { setError(actionError.message); } finally { setBusy(false); }
   }
 
   function openContractModal(item) {
+    setError(''); // the popup shows action errors itself; do not carry an old one in
     setContractModal(item);
     setContractForm(contractFormFromItem(item));
   }
@@ -3991,7 +3990,9 @@ function Dashboard({ session, onLogout }) {
         </section>
         <section className="company-detail-section">
           <h3>계약 설정</h3>
+          {contractModal.status !== 'active' && <div className="alert warning" role="status">{contractModal.ended_at ? '계약이 해지된 업체예요.' : '이용이 중지된 업체예요.'} 계약 설정은 아래 '다시 계약'을 누른 뒤에 바꿀 수 있어요.</div>}
           <form className="contract-form" onSubmit={saveContract}>
+          <fieldset className="contract-fields" disabled={contractModal.status !== 'active'}>
           <label>정산일자
             <select value={contractForm.settlement_cycle} onChange={(event) => setContractForm((form) => ({ ...form, settlement_cycle: event.target.value }))}>
               <option value="month_end">월말</option>
@@ -4015,11 +4016,20 @@ function Dashboard({ session, onLogout }) {
             <div className={`employee-pay-preview ${subsidyContractInvalid(contractForm) ? 'invalid' : ''}`}><span>직원 실부담액</span><strong>{krw(Math.max(0, Number(contractForm.unit_price || 0) - Number(contractForm.company_subsidy_amount || 0) - Number(contractForm.restaurant_subsidy_amount || 0)))}</strong></div>
             {subsidyContractInvalid(contractForm) && <div className="alert error subsidy-validation">회사 부담액과 식당 부담액의 합계는 단가보다 작아야 해요.</div>}
           </div>}
+          </fieldset>
           <div className="row-actions invite-modal-actions">
-            <button className="primary" disabled={busy || subsidyContractInvalid(contractForm)}>저장</button>
+            <button className="primary" disabled={busy || contractModal.status !== 'active' || subsidyContractInvalid(contractForm)}>저장</button>
             <button className="ghost" type="button" onClick={() => setContractModal(null)}>닫기</button>
           </div>
           </form>
+        </section>
+        <section className="company-detail-section company-manage-section" aria-label="계약 관리">
+          <h3>계약 관리</h3>
+          {error && <div className="alert error" role="alert">{error}</div>}
+          {contractModal.status === 'active'
+            ? <div className="company-manage-row"><p><strong>계약 해지</strong><span>직원의 회사 식대 결제와 보조금 식권 새 구매가 바로 막혀요. 지난 기록은 그대로 남고, 이미 구매한 식권은 계속 쓸 수 있어요.</span></p><button type="button" className="ghost" disabled={busy} onClick={() => companyContractAction('terminate', contractModal)}>계약 해지</button></div>
+            : <div className="company-manage-row"><p><strong>다시 계약</strong><span>이전 계약 조건(단가·보조금) 그대로 다시 시작해요.</span></p><button type="button" className="primary" disabled={busy} onClick={() => companyContractAction('restore', contractModal)}>다시 계약</button></div>}
+          <div className="company-manage-row"><p><strong>삭제</strong><span>직원·식사·정산·식권 기록이 전혀 없는 업체만 지울 수 있고, 되돌릴 수 없어요.</span></p><button type="button" className="ghost danger-text" disabled={busy} onClick={() => companyContractAction('delete', contractModal)}>삭제</button></div>
         </section>
       </section>
     </div>}

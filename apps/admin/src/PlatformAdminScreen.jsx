@@ -17,6 +17,8 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Card } from '@astryxdesign/core/Card';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
+import { Dialog } from '@astryxdesign/core/Dialog';
+import { ADMIN_THEMES, themeById } from './themes.js';
 
 const EMPTY_FORM = { name: '', owner_phone: '', category: '', avg_price: '' };
 const STATUS_LABEL = { active: ['success', '운영 중'], paused: ['warning', '중지'], inactive: ['neutral', '비활성'] };
@@ -42,6 +44,61 @@ function Stat({ label, value }) {
       <Heading level={3}>{value}</Heading>
     </VStack>
   </Panel>;
+}
+
+// 설정: the platform admin's own screen theme and login password.
+function SettingsDialog({ isOpen, onClose, email, themeId, themeSaving, onChangeTheme, onChangePassword }) {
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [done, setDone] = useState('');
+  const close = () => { setPassword(''); setConfirm(''); setProblem(''); setDone(''); onClose(); };
+
+  async function submit(event) {
+    event.preventDefault();
+    setDone('');
+    if (password.length < 8) { setProblem('새 비밀번호는 8자 이상으로 정해 주세요.'); return; }
+    if (password !== confirm) { setProblem('두 비밀번호가 서로 달라요.'); return; }
+    setSaving(true); setProblem('');
+    try {
+      await onChangePassword(password);
+      setPassword(''); setConfirm('');
+      setDone('비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.');
+    } catch (passwordError) { setProblem(passwordError.message || '비밀번호를 바꾸지 못했어요.'); } finally { setSaving(false); }
+  }
+
+  return <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open) close(); }} width={480} maxHeight="94vh" purpose="form" aria-label="설정">
+    <VStack gap={4}>
+      <HStack gap={2} align="center">
+        <Heading level={2}>설정</Heading>
+        <div style={{ flex: 1 }} />
+        <Button variant="ghost" label="닫기" onClick={close} />
+      </HStack>
+
+      <VStack gap={2}>
+        <Heading level={3}>화면 테마</Heading>
+        <select className="platform-select" aria-label="화면 테마" value={themeId} disabled={themeSaving} onChange={(event) => onChangeTheme(event.target.value)}>
+          {ADMIN_THEMES.map((theme) => <option key={theme.id} value={theme.id}>{theme.label} · {theme.description}</option>)}
+        </select>
+        <Text color="secondary" size="sm">고르면 바로 저장돼요. 이 화면에는 밝은 바탕·어두운 바탕만 적용되고, 메뉴와 표 모양까지 바뀌는 것은 '업체 대신 관리'로 연 업체 화면이에요.</Text>
+      </VStack>
+
+      <form onSubmit={submit}>
+        <VStack gap={3}>
+          <Heading level={3}>비밀번호 변경</Heading>
+          <Text color="secondary" size="sm">로그인 이메일: {email}</Text>
+          <TextInput label="새 비밀번호" type="password" value={password} onChange={setPassword} placeholder="8자 이상" autoComplete="new-password" />
+          <TextInput label="새 비밀번호 확인" type="password" value={confirm} onChange={setConfirm} placeholder="한 번 더 입력" autoComplete="new-password" />
+          {problem && <Banner status="error" title={problem} />}
+          {done && <Banner status="success" title={done} />}
+          <HStack gap={2}>
+            <Button type="submit" variant="primary" label={saving ? '바꾸는 중…' : '비밀번호 바꾸기'} isDisabled={saving || !password || !confirm} />
+          </HStack>
+        </VStack>
+      </form>
+    </VStack>
+  </Dialog>;
 }
 
 // Pick a restaurant, then one of its companies, to manage that company's profile and staff.
@@ -71,7 +128,7 @@ function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany }) {
       </VStack>
       <label style={{ display: 'grid', gap: 6, maxWidth: 360 }}>
         <Text size="sm" color="secondary">식당 선택</Text>
-        <select aria-label="식당 선택" value={merchantId} onChange={(event) => choose(event.target.value)} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #cfd8d2', font: 'inherit', background: '#fff' }}>
+        <select className="platform-select" aria-label="식당 선택" value={merchantId} onChange={(event) => choose(event.target.value)}>
           <option value="">식당을 선택해 주세요</option>
           {merchants.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
@@ -96,7 +153,10 @@ function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany }) {
   </Panel>;
 }
 
-export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany }) {
+export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany, themeId = 'default', themeSaving = false, onChangeTheme, onChangePassword }) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // The astryx screen follows only the light/dark side of the chosen admin theme.
+  const dark = themeById(themeId).scheme === 'dark';
   const [form, setForm] = useState(EMPTY_FORM);
   const [invitePhone, setInvitePhone] = useState({});
   const [invite, setInvite] = useState(null);
@@ -127,16 +187,17 @@ export default function PlatformAdminScreen({ email, me, merchants, busy, error,
   }
 
   return <InternationalizationProvider locale="ko-KR" messages={{ 'ko-KR': koKR }}>
-    <Theme theme={matchaTheme}>
-      <div id="platform-admin"><main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 20px 48px' }}>
+    <Theme theme={matchaTheme} mode={dark ? 'dark' : 'light'}>
+      <div id="platform-admin" data-mode={dark ? 'dark' : 'light'}><main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 20px 48px' }}>
         <VStack gap={5}>
           <HStack gap={3} align="center">
-            <img src="/brand/bapdaeri_lockup.png" alt="밥대리" style={{ height: 36 }} />
+            <img src={dark ? '/brand/bapdaeri_lockup_light.png' : '/brand/bapdaeri_lockup.png'} alt="밥대리" style={{ height: 36 }} />
             <VStack gap={0}>
               <Heading level={1}>플랫폼 관리</Heading>
               <Text color="secondary">식당을 등록하고 사장님에게 식당관리자 초대를 보냅니다.</Text>
             </VStack>
             <div style={{ flex: 1 }} />
+            {onChangePassword && <Button variant="secondary" label="설정" onClick={() => setSettingsOpen(true)} />}
             <Button variant="secondary" label="새로고침" onClick={onRefresh} isDisabled={busy} />
             <Button variant="ghost" label="로그아웃" onClick={onLogout} />
           </HStack>
@@ -225,7 +286,10 @@ export default function PlatformAdminScreen({ email, me, merchants, busy, error,
             <a href="/terms.html" target="_blank" rel="noreferrer"><Text color="secondary" size="sm">이용약관</Text></a>
           </HStack>
         </VStack>
-      </main></div>
+      </main>
+      {onChangePassword && settingsOpen && <SettingsDialog isOpen onClose={() => setSettingsOpen(false)} email={email}
+        themeId={themeId} themeSaving={themeSaving} onChangeTheme={onChangeTheme} onChangePassword={onChangePassword} />}
+      </div>
     </Theme>
   </InternationalizationProvider>;
 }

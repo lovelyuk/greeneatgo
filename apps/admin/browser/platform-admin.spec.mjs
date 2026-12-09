@@ -60,3 +60,58 @@ test('legacy admin skins do not restyle the astryx screen', async ({ page, conte
   const input = page.getByRole('textbox', { name: /식당명/ });
   expect(await input.evaluate((el) => getComputedStyle(el).borderRadius)).not.toBe('18px');
 });
+
+test('설정: the theme is saved at once and only its light/dark side reaches this screen', async ({ page, context }) => {
+  const calls = await login(page, context);
+  const root = page.locator('#platform-admin');
+  await expect(root).toHaveAttribute('data-mode', 'light');
+  const lightBg = await root.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '설정' });
+  await expect(dialog.getByRole('heading', { name: '화면 테마' })).toBeVisible();
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/platform-settings-light.png` });
+  await dialog.getByLabel('화면 테마').selectOption('calm-dark');
+  await expect.poll(() => calls.filter((c) => c.method === 'PATCH' && c.path === '/me/preferences').map((c) => c.body)).toEqual([{ admin_theme: 'calm-dark' }]);
+  await expect(root).toHaveAttribute('data-mode', 'dark');
+  expect(await root.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(lightBg);
+  // The astryx controls keep their own shape under a dark legacy skin.
+  const button = page.getByRole('button', { name: '식당 등록', exact: true });
+  expect(await button.evaluate((el) => getComputedStyle(el).borderRadius)).not.toBe('17px');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/platform-settings-dark.png` });
+  // A light theme brings the light screen back.
+  await dialog.getByLabel('화면 테마').selectOption('forest');
+  await expect(root).toHaveAttribute('data-mode', 'light');
+});
+
+test('설정: password change checks the two fields, then updates the login', async ({ page, context }) => {
+  await login(page, context);
+  const updates = [];
+  await page.route('**/auth-fixture/auth/v1/user', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    updates.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: '11111111-1111-4111-8111-111111111111', email: 'admin@example.invalid', aud: 'authenticated', role: 'authenticated' } });
+  });
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '설정' });
+  await expect(dialog).toContainText('로그인 이메일: admin@example.invalid');
+  const save = dialog.getByRole('button', { name: '비밀번호 바꾸기' });
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel('새 비밀번호', { exact: true }).fill('short');
+  await dialog.getByLabel('새 비밀번호 확인').fill('short');
+  await save.click();
+  await expect(dialog.getByText('새 비밀번호는 8자 이상으로 정해 주세요.')).toBeVisible();
+  await dialog.getByLabel('새 비밀번호', { exact: true }).fill('new-password-1');
+  await dialog.getByLabel('새 비밀번호 확인').fill('new-password-2');
+  await save.click();
+  await expect(dialog.getByText('두 비밀번호가 서로 달라요.')).toBeVisible();
+  expect(updates).toEqual([]);
+  await dialog.getByLabel('새 비밀번호 확인').fill('new-password-1');
+  await save.click();
+  await expect(dialog.getByText('비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.')).toBeVisible();
+  expect(updates).toHaveLength(1);
+  expect(updates[0].password).toBe('new-password-1');
+  await expect(dialog.getByLabel('새 비밀번호', { exact: true })).toHaveValue('');
+  // Closing clears the result, so the next visit starts clean.
+  await dialog.getByRole('button', { name: '닫기' }).click();
+  await expect(dialog).toHaveCount(0);
+});

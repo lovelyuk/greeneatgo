@@ -264,11 +264,86 @@ function LegalLinks({ consent = false }) {
   </div>;
 }
 
+// Forgotten password, step 1: ask for the account e-mail. The answer is the same
+// whether or not the address has an account.
+function ForgotPasswordScreen({ initialEmail, onBack }) {
+  const [email, setEmail] = useState(initialEmail ?? '');
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(false);
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true); setError('');
+    try {
+      await publicApiFetch('/auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email: email.trim() }) });
+      setSent(true);
+    } catch (requestError) { setError(requestError.message); } finally { setBusy(false); }
+  }
+  return <main className="auth-page login-page">
+    <section className="login-card">
+      <div className="login-brand"><BrandMark place="login" /></div>
+      <p className="eyebrow">PASSWORD</p>
+      <h2>비밀번호 재설정</h2>
+      {sent ? <>
+        <div className="alert success" role="status">가입된 주소라면 <strong>{email.trim()}</strong>(으)로 메일을 보냈어요. 메일의 링크는 30분 동안, 한 번만 쓸 수 있어요.</div>
+        <p className="muted">메일이 안 보이면 스팸함을 확인해 주세요. 그래도 없으면 주소를 다시 확인하고 1분 뒤에 다시 요청해 주세요.</p>
+        <button type="button" className="primary" onClick={onBack}>로그인으로 돌아가기</button>
+      </> : <>
+        <p className="muted">로그인에 쓰는 이메일을 입력하면 새 비밀번호를 정하는 링크를 보내 드려요.</p>
+        <form onSubmit={submit} className="form">
+          <label>이메일
+            <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" placeholder="admin@example.com" autoComplete="username" required />
+          </label>
+          {error && <div className="alert error">{error}</div>}
+          <button className="primary" disabled={busy}>{busy ? '보내는 중...' : '재설정 메일 보내기'}</button>
+          <button type="button" className="ghost" onClick={onBack}>로그인으로 돌아가기</button>
+        </form>
+      </>}
+    </section>
+  </main>;
+}
+
+// Forgotten password, step 2: opened from the mailed link (/?reset=<token>).
+function ResetPasswordScreen({ token, onDone }) {
+  const [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [changed, setChanged] = useState(false);
+  async function submit(event) {
+    event.preventDefault();
+    if (password.length < 8) { setError('비밀번호는 8자 이상으로 정해 주세요.'); return; }
+    if (password !== confirm) { setError('두 비밀번호가 서로 달라요.'); return; }
+    setBusy(true); setError('');
+    try {
+      await publicApiFetch('/auth/password-reset/confirm', { method: 'POST', body: JSON.stringify({ token, password }) });
+      setChanged(true);
+    } catch (confirmError) { setError(confirmError.message); } finally { setBusy(false); }
+  }
+  return <main className="auth-page login-page">
+    <section className="login-card">
+      <div className="login-brand"><BrandMark place="login" /></div>
+      <p className="eyebrow">PASSWORD</p>
+      <h2>새 비밀번호 정하기</h2>
+      {changed ? <>
+        <div className="alert success" role="status">비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</div>
+        <button type="button" className="primary" onClick={onDone}>로그인하러 가기</button>
+      </> : <form onSubmit={submit} className="form">
+        <label>새 비밀번호
+          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" placeholder="8자리 이상" minLength="8" autoComplete="new-password" required />
+        </label>
+        <label>새 비밀번호 확인
+          <input value={confirm} onChange={(event) => setConfirm(event.target.value)} type="password" placeholder="한 번 더 입력" minLength="8" autoComplete="new-password" required />
+        </label>
+        {error && <div className="alert error">{error}</div>}
+        <button className="primary" disabled={busy}>{busy ? '바꾸는 중...' : '비밀번호 바꾸기'}</button>
+        <button type="button" className="ghost" onClick={onDone}>로그인으로 돌아가기</button>
+      </form>}
+    </section>
+  </main>;
+}
+
 function LoginScreen({ missingEnv, onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [forgot, setForgot] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
@@ -284,6 +359,7 @@ function LoginScreen({ missingEnv, onLogin }) {
     onLogin(data.session);
   }
 
+  if (forgot) return <ForgotPasswordScreen initialEmail={email} onBack={() => setForgot(false)} />;
   return <main className="auth-page login-page">
     <section className="login-card">
       <div className="login-brand">
@@ -304,6 +380,7 @@ function LoginScreen({ missingEnv, onLogin }) {
         </label>
         {error && <div className="alert error">{error}</div>}
         <button className="primary" disabled={busy || missingEnv.length > 0}>{busy ? '로그인 중...' : '운영 시작하기'}</button>
+        <button type="button" className="link-button login-forgot" onClick={() => { setError(''); setForgot(true); }}>비밀번호를 잊으셨나요?</button>
       </form>
       <LegalLinks />
     </section>
@@ -4083,6 +4160,7 @@ function App() {
   const [session, setSession] = useState(null);
   const [booting, setBooting] = useState(true);
   const inviteToken = new URLSearchParams(window.location.search).get('invite');
+  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.search).get('reset'));
 
   useEffect(() => {
     if (!supabase) {
@@ -4104,6 +4182,12 @@ function App() {
 
   if (booting) return <main className="loading"><BrandMark /><div className="spinner"/></main>;
   if (inviteToken) return <InviteClaimScreen token={inviteToken} missingEnv={missingEnv} session={session} onClaimed={() => { window.history.replaceState({}, '', '/'); supabase.auth.getSession().then(({ data }) => setSession(data.session)); }} />;
+  // A mailed reset link wins over an open session: the person holding it wants a new password.
+  if (resetToken) return <ResetPasswordScreen token={resetToken} onDone={async () => {
+    window.history.replaceState({}, '', '/');
+    if (session) await supabase?.auth.signOut();
+    setResetToken(null);
+  }} />;
   if (!session) return <LoginScreen missingEnv={missingEnv} onLogin={setSession} />;
   return <Dashboard session={session} onLogout={logout} />;
 }

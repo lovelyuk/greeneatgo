@@ -130,6 +130,11 @@ class SupabaseHttpClient:
         })
         return AuthUser(id=data["id"], email=data.get("email"), metadata=data.get("user_metadata") or {})
 
+    def auth_admin_set_password(self, user_id: str, password: str) -> None:
+        """Set a new password with the service role (forgotten-password flow)."""
+        self._request("PUT", f"/auth/v1/admin/users/{quote(user_id, safe='')}",
+                      key=self.settings.supabase_service_role_key, body={"password": password})
+
     def auth_admin_delete_user(self, user_id: str) -> None:
         try:
             self._request("DELETE", f"/auth/v1/admin/users/{quote(user_id, safe='')}", key=self.settings.supabase_service_role_key)

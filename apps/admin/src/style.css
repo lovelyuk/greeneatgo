@@ -366,6 +366,8 @@ select:focus { border-color: #2FB865; box-shadow: 0 0 0 5px rgba(47, 184, 101, .
 .bulk-step p { margin: 0; color: #5c7a66; font-weight: 750; }
 .bulk-step .ghost { width: fit-content; }
 .bulk-template-choices { display: grid; gap: 8px; }
+.login-forgot { justify-self: center; background: none; border: 0; padding: 6px 8px; font: inherit; font-size: 14px; color: inherit; opacity: .75; text-decoration: underline; cursor: pointer; }
+.login-forgot:hover, .login-forgot:focus-visible { opacity: 1; }
 .company-row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .company-row-ended td { color: #8a938d; }
 .company-ended-badge { margin-left: 8px; background: #f1e9e6; color: #9a4a35; }

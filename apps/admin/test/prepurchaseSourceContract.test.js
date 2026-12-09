@@ -5,9 +5,11 @@ import { readFile } from 'node:fs/promises';
 const mainUrl = new URL('../src/main.jsx', import.meta.url);
 const styleUrl = new URL('../src/style.css', import.meta.url);
 
-test('prepurchase is the company-info tab after 업체 추가 and is not a sidebar screen', async () => {
+test('prepurchase is the company-info tab after 업체 목록 and is not a sidebar screen', async () => {
   const source = await readFile(mainUrl, 'utf8');
-  assert.match(source, /\['companies', '업체 추가'\],\s*\['prepurchase', '선구매'\]/);
+  assert.match(source, /\['company-list', '업체 목록'\],\s*\['prepurchase', '선구매'\]/);
+  // 업체 추가 is no longer a tab: its form and the invitation buttons live in 업체 목록.
+  assert.doesNotMatch(source, /\['companies', '업체 추가'\]/);
   assert.doesNotMatch(source, /\['prepurchase', '선구매 관리'/);
   assert.doesNotMatch(source, /MerchantPrepurchaseMock/);
 });

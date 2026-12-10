@@ -78,7 +78,7 @@ def list_merchant_companies(merchant_id: UUID, token: str = Depends(bearer_token
     try:
         _platform_admin(repo, token)
         links = repo.client.rest_get("merchant_companies", {
-            "select": "company_id,status,subsidy_enabled,unit_price,company_subsidy_amount",
+            "select": "company_id,status,subsidy_enabled,prepurchase_enabled,unit_price,company_subsidy_amount",
             "merchant_id": f"eq.{merchant_id}", "limit": "1000"})
         ids = [str(link["company_id"]) for link in links]
         if not ids:
@@ -108,6 +108,7 @@ def list_merchant_companies(merchant_id: UUID, token: str = Depends(bearer_token
                 "sub_biz_no": company.get("sub_biz_no"), "company_status": company.get("status"),
                 "contact_email": company.get("contact_email"), "link_status": link.get("status"),
                 "subsidy_enabled": bool(link.get("subsidy_enabled")),
+                "prepurchase_enabled": bool(link.get("prepurchase_enabled")),
                 "employee_count": employees.get(cid, 0), "staged_count": staged.get(cid, 0), "admin_count": admins.get(cid, 0),
             })
         items.sort(key=lambda item: (not item["subsidy_enabled"], item["name"] or "", item["sub_biz_no"] or ""))

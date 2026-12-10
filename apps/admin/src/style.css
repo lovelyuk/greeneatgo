@@ -985,6 +985,10 @@ tbody td:last-child { border-right: 1px solid var(--border); border-radius: 0 12
   color: var(--badge-blue-fg) !important;
   background: var(--badge-blue-bg);
 }
+.payment-type-badge.prepurchase {
+  color: var(--badge-orange-fg, #9A5B00) !important;
+  background: var(--badge-orange-bg, #FFF1D6);
+}
 .payment-type-badge.ledger, .settlement-status.입금완료 {
   color: var(--badge-green-fg) !important;
   background: var(--badge-green-bg);

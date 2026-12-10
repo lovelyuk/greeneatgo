@@ -158,7 +158,7 @@ def test_platform_lists_a_restaurants_companies_with_staff_counts(harness):
     client, state = harness
     items = client.get(f"/v1/admin/platform/merchants/{MERCHANT}/companies", headers=AUTH).json()["data"]["items"]
     assert items == [{"company_id": COMPANY, "name": "합성상사", "biz_reg_no": None, "sub_biz_no": None, "company_status": "invited",
-                      "contact_email": None, "link_status": "active", "subsidy_enabled": True,
+                      "contact_email": None, "link_status": "active", "subsidy_enabled": True, "prepurchase_enabled": False,
                       "employee_count": 2, "staged_count": 1, "admin_count": 0}]
     state["profile"] = _profile("merchant_admin")
     assert client.get(f"/v1/admin/platform/merchants/{MERCHANT}/companies", headers=AUTH).status_code == 403

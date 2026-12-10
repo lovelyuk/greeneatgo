@@ -143,7 +143,7 @@ function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany }) {
         verticalAlign="middle"
         columns={[
           { key: 'name', header: '업체', width: proportional(2), renderCell: (c) => <VStack gap={0}><Text weight="semibold">{c.name}</Text><Text color="secondary" size="sm">{c.biz_reg_no ?? '-'}{c.sub_biz_no ? ` (종사업장 ${c.sub_biz_no})` : ''}</Text></VStack> },
-          { key: 'type', header: '계약', width: pixel(124), renderCell: (c) => <Badge variant={c.subsidy_enabled ? 'success' : 'neutral'} label={c.subsidy_enabled ? '보조금' : '후불'} /> },
+          { key: 'type', header: '계약', width: pixel(124), renderCell: (c) => <Badge variant={c.subsidy_enabled ? 'success' : c.prepurchase_enabled ? 'warning' : 'neutral'} label={c.subsidy_enabled ? '보조금' : c.prepurchase_enabled ? '선구매' : '후불'} /> },
           { key: 'staff', header: '사원', width: proportional(2), renderCell: (c) => <Text>{`가입 ${c.employee_count}명 · 등록 대기 ${c.staged_count}명`}</Text> },
           { key: 'admin', header: '업체 관리자', width: pixel(136), renderCell: (c) => <Badge variant={c.admin_count > 0 ? 'success' : 'neutral'} label={c.admin_count > 0 ? '있음' : '없음'} /> },
           { key: 'open', header: '관리', width: pixel(186), renderCell: (c) => <Button variant="secondary" label={opening === c.company_id ? '여는 중…' : '업체 화면 열기'} onClick={() => open(c)} isDisabled={busy || !!opening || c.link_status !== 'active'} /> },

@@ -2325,7 +2325,7 @@ function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy, inv
       const invited = companyInviteState(item);
       const mail = company.contact_email ?? item.invite?.email;
       const link = invite?.linkOf?.(item.invite);
-      return <tr key={item.id} className={ended ? 'company-row-ended' : ''}><td><strong>{company.name ?? '-'}</strong>{ended && <span className="badge company-ended-badge">{item.ended_at ? '계약 해지' : '이용 중지'}</span>}</td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : 'ledger'}`}>{subsidy ? '보조금' : '후불'}</span></td><td>{mail ?? '-'}</td><td>{company.contact_phone ?? '-'}</td><td><div className="company-row-actions company-invite-cell">
+      return <tr key={item.id} className={ended ? 'company-row-ended' : ''}><td><strong>{company.name ?? '-'}</strong>{ended && <span className="badge company-ended-badge">{item.ended_at ? '계약 해지' : '이용 중지'}</span>}</td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : item.contract?.prepurchase_enabled ? 'prepurchase' : 'ledger'}`}>{subsidy ? '보조금' : item.contract?.prepurchase_enabled ? '선구매' : '후불'}</span></td><td>{mail ?? '-'}</td><td>{company.contact_phone ?? '-'}</td><td><div className="company-row-actions company-invite-cell">
         <span className={`badge company-invite-badge ${invited.key}`}>{invited.label}</span>
         {!ended && invited.key === 'none' && (mail
           ? <button type="button" className="ghost" disabled={busy} onClick={() => { if (window.confirm(`${company.name ?? '이 업체'} 담당자(${mail})에게 초대 이메일을 보낼까요?\n\n확인을 누르면 메일이 바로 나가요.`)) invite?.onSend(item.company_id); }}>초대 보내기</button>

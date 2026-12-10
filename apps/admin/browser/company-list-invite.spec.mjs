@@ -86,3 +86,17 @@ test('업체 추가 opens the form in the list and creates the company with an i
   expect(call.body).toEqual({ name: '새 거래처', contact_email: 'new@example.invalid', contact_phone: null });
   await expect(page.getByRole('form', { name: '업체 추가' })).toHaveCount(0); // closes after success
 });
+
+test('계약 유형 shows 보조금, 선구매 or 후불', async ({ page, context }) => {
+  const typed = { items: [
+    company('p', '선구매 업체', { contract: { ...base.contract, prepurchase_enabled: true } }),
+    company('s', '보조금 업체', { contract: { ...base.contract, subsidy_enabled: true } }),
+    company('l', '후불 업체'),
+  ] };
+  await adminLogin(page, context, { overrides: { '/admin/merchant/companies': typed } });
+  await page.getByRole('navigation', { name: '식당 관리자 메뉴' }).getByRole('button', { name: '업체 정보', exact: true }).click();
+  for (const [name, label] of [['선구매 업체', '선구매'], ['보조금 업체', '보조금'], ['후불 업체', '후불']]) {
+    await expect(page.getByRole('row').filter({ hasText: name }).locator('.payment-type-badge')).toHaveText(label);
+  }
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/contract-type.png` });
+});

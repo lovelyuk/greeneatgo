@@ -7,7 +7,7 @@ const styles = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8'
 
 test('keeps one evidence menu with tax invoice issue and completed evidence tabs', () => {
   assert.match(source, /\['tax-invoices', '증빙 내역', FileText\]/);
-  assert.match(source, /\['company-tax-invoices', '증빙 내역', FileText\]/);
+  assert.match(source, /\['company-tax-invoices', '세금계산서', FileText\]/);
   assert.doesNotMatch(source, /\['settlement-evidence', '증빙 내역'/);
   assert.doesNotMatch(source, /\['tax-invoices', '세금계산서'/);
   assert.match(source, />발행 관리<\/button>/);
@@ -29,7 +29,7 @@ test('connects VAT and settlement document buttons to file APIs without placehol
 
 test('separates settlement evidence date, time, department, and employee number columns', () => {
   assert.match(source, /function formatKoreanDateTimeParts\(value\)/);
-  assert.match(source, /<th>거래 날짜<\/th><th>거래 시간<\/th><th>이름<\/th><th>부서<\/th><th>사번<\/th>/);
+  assert.match(source, /<th>거래 날짜<\/th><th>거래 시간<\/th><th>이름<\/th><th>부서<\/th><th>팀<\/th><th>사번<\/th>/);
   assert.match(source, /transactionDateTime\.date/);
   assert.match(source, /transactionDateTime\.time/);
   assert.doesNotMatch(source, /\[row\.department, row\.employee_no\]\.filter\(Boolean\)\.join\(' \/ '\)/);

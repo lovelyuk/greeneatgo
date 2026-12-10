@@ -1874,6 +1874,18 @@ code { font-size: 12px; }
 
 .company-usage-period { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 18px; }
 .company-usage-period input[type="month"] { min-height: 40px; padding: 8px 12px; }
+.company-usage-range label { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; }
+.usage-range-note { margin: -8px 0 14px; text-align: right; }
+.usage-month-table th[scope="row"] { text-align: left; white-space: nowrap; }
+.usage-month-table th.money, .usage-month-table td.money { white-space: nowrap; }
+.usage-bar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+.usage-bars { display: flex; align-items: stretch; gap: 6px; height: 240px; padding-top: 4px; }
+.usage-bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.usage-bar-value { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.usage-bar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--border-strong); }
+.usage-bar { width: min(44px, 70%); min-height: 2px; border-radius: 6px 6px 0 0; background: var(--accent); }
+.usage-bar-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+@media (max-width: 900px) { .usage-bar-grid { grid-template-columns: 1fr; } }
 .employee-status-badge { display: inline-flex; padding: 5px 9px; border-radius: 999px; color: var(--badge-gray-fg); background: var(--badge-gray-bg); font-size: 12px; }
 .employee-status-badge.status-active { color: var(--badge-green-fg); background: var(--badge-green-bg); }
 .employee-status-badge.status-suspended { color: var(--badge-red-fg); background: var(--badge-red-bg); }

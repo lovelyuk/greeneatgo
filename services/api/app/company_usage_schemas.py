@@ -19,6 +19,7 @@ class CompanyUsageAmounts(_StableModel):
     gross_spend_amount: int
     company_charge_amount: int
     employee_paid_amount: int
+    usage_amount: int
     transaction_count: int
     spend_count: int
     reversal_count: int
@@ -46,6 +47,7 @@ class CompanyEmployeeUsage(_StableModel):
     gross_spend_amount: int
     company_charge_amount: int
     employee_paid_amount: int
+    usage_amount: int
     transaction_count: int
     spend_count: int
     reversal_count: int

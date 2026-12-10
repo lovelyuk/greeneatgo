@@ -23,6 +23,7 @@ def usage_payload():
             "gross_spend_amount": 1000,
             "company_charge_amount": 700,
             "employee_paid_amount": 300,
+            "usage_amount": 650,
             "transaction_count": 1,
             "spend_count": 1,
             "reversal_count": 0,
@@ -38,6 +39,7 @@ def usage_payload():
             "gross_spend_amount": 1000,
             "company_charge_amount": 700,
             "employee_paid_amount": 300,
+            "usage_amount": 650,
             "transaction_count": 1,
             "spend_count": 1,
             "reversal_count": 0,
@@ -52,6 +54,7 @@ def usage_payload():
             "gross_spend_amount": 1000,
             "company_charge_amount": 700,
             "employee_paid_amount": 300,
+            "usage_amount": 650,
             "transaction_count": 1,
             "spend_count": 1,
             "reversal_count": 0,
@@ -160,3 +163,21 @@ def test_company_usage_maps_database_actor_mismatch_to_forbidden(usage_client):
     response = client.get("/v1/admin/company-usage?ym=2026-07")
     assert response.status_code == 403
     assert response.json()["detail"]["code"] == "FORBIDDEN"
+
+
+def test_company_usage_passes_usage_amount_through(usage_client):
+    client, _ = usage_client
+    data = client.get("/v1/admin/company-usage?ym=2026-07").json()["data"]
+    assert (data["summary"]["usage_amount"], data["daily"][0]["usage_amount"], data["employees"][0]["usage_amount"]) == (650, 650, 650)
+
+
+def test_company_usage_before_migration_0088_falls_back_to_the_charged_amount(usage_client):
+    client, repo = usage_client
+    old = usage_payload()
+    for row in (old["summary"], old["daily"][0], old["employees"][0]):
+        del row["usage_amount"]
+    repo.monthly_usage = lambda *args: old
+    response = client.get("/v1/admin/company-usage?ym=2026-07")
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert (data["summary"]["usage_amount"], data["daily"][0]["usage_amount"], data["employees"][0]["usage_amount"]) == (700, 700, 700)

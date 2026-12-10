@@ -40,6 +40,18 @@ def _database_error(exc: SupabaseHttpError) -> HTTPException:
     return _error(502, "SUPABASE_ERROR", "회사 이용 내역을 조회하지 못했어요")
 
 
+def _with_usage_amount(data: object) -> object:
+    """Until migration 0088 is applied the database has no usage_amount: show the
+    company-charged amount instead (identical for ledger companies)."""
+    if not isinstance(data, dict):
+        return data
+    rows = [data.get("summary"), *(data.get("daily") or []), *(data.get("employees") or [])]
+    for row in rows:
+        if isinstance(row, dict) and "usage_amount" not in row and "company_charge_amount" in row:
+            row["usage_amount"] = row["company_charge_amount"]
+    return data
+
+
 @router.get("", response_model=CompanyMonthlyUsageResponse)
 def company_monthly_usage(
     ym: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
@@ -56,7 +68,7 @@ def company_monthly_usage(
     try:
         actor = repo.actor(token)
         assert actor.company_id is not None
-        data = repo.monthly_usage(actor.id, actor.company_id, ym)
+        data = _with_usage_amount(repo.monthly_usage(actor.id, actor.company_id, ym))
     except JoinFlowError as exc:
         raise _error(403, "FORBIDDEN", exc.message) from exc
     except SupabaseHttpError as exc:

@@ -2,7 +2,7 @@ const YM_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/;
 
 const AMOUNT_KEYS = [
-  'gross_spend_amount', 'company_charge_amount', 'employee_paid_amount',
+  'gross_spend_amount', 'company_charge_amount', 'employee_paid_amount', 'usage_amount',
   'transaction_count', 'spend_count', 'reversal_count', 'unique_users',
 ];
 const SUMMARY_KEYS = [
@@ -11,7 +11,7 @@ const SUMMARY_KEYS = [
 ];
 const EMPLOYEE_KEYS = [
   'user_id', 'display_name', 'employee_no', 'department', 'status',
-  'gross_spend_amount', 'company_charge_amount', 'employee_paid_amount',
+  'gross_spend_amount', 'company_charge_amount', 'employee_paid_amount', 'usage_amount',
   'transaction_count', 'spend_count', 'reversal_count', 'usage_days',
 ];
 const SETTLEMENT_KEYS = ['count', 'total_amount', 'confirmed_payment_amount', 'outstanding_amount'];
@@ -74,6 +74,30 @@ export function changePercent(current, previous) {
   return ((current - previous) / previous) * 100;
 }
 
+// 사용수량: meals paid minus meals cancelled (4 paid, 1 cancelled -> 3).
+const usedCount = (row) => row.spend_count - row.reversal_count;
+
+// The team has no column of its own: it is stored with the department as "부서 / 팀".
+const TEAM_SEPARATOR = ' / ';
+export function departmentParts(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  const at = text.indexOf(TEAM_SEPARATOR);
+  if (at < 0) return { departmentName: text, teamName: '' };
+  return { departmentName: text.slice(0, at).trim(), teamName: text.slice(at + TEAM_SEPARATOR.length).trim() };
+}
+export function joinDepartment(department, team) {
+  return [department, team].map((part) => String(part ?? '').trim()).filter(Boolean).join(TEAM_SEPARATOR);
+}
+
+// Every month from `from` to `to` (YYYY-MM, inclusive), oldest first; at most `limit` months, newest kept.
+export function monthRange(from, to, limit = 12) {
+  if (!YM_PATTERN.test(from) || !YM_PATTERN.test(to)) return [];
+  const [start, end] = from <= to ? [from, to] : [to, from];
+  const months = [];
+  for (let ym = end; ym >= start && months.length < limit; ym = shiftPeriodYm(ym, -1)) months.unshift(ym);
+  return months;
+}
+
 function validateAmounts(value, path) {
   AMOUNT_KEYS.forEach((key) => integerAt(value[key], `${path}.${key}`));
 }
@@ -105,6 +129,8 @@ export function mapCompanyUsage(payload, requestedYm) {
       grossSpendAmount: row.gross_spend_amount,
       companyChargeAmount: row.company_charge_amount,
       employeePaidAmount: row.employee_paid_amount,
+      usageAmount: row.usage_amount,
+      usedCount: usedCount(row),
       transactionCount: row.transaction_count,
       spendCount: row.spend_count,
       reversalCount: row.reversal_count,
@@ -121,12 +147,13 @@ export function mapCompanyUsage(payload, requestedYm) {
     const status = stringAt(row.status, `${path}.status`);
     nullableStringAt(row.employee_no, `${path}.employee_no`);
     nullableStringAt(row.department, `${path}.department`);
-    ['gross_spend_amount', 'company_charge_amount', 'employee_paid_amount', 'transaction_count', 'spend_count', 'reversal_count', 'usage_days']
+    ['gross_spend_amount', 'company_charge_amount', 'employee_paid_amount', 'usage_amount', 'transaction_count', 'spend_count', 'reversal_count', 'usage_days']
       .forEach((key) => integerAt(row[key], `${path}.${key}`));
     return {
       id: userId, name: displayName, employeeNo: row.employee_no, department: row.department,
       status, grossSpendAmount: row.gross_spend_amount, companyChargeAmount: row.company_charge_amount,
       employeePaidAmount: row.employee_paid_amount, transactionCount: row.transaction_count,
+      usageAmount: row.usage_amount, usedCount: usedCount(row), ...departmentParts(row.department),
       spendCount: row.spend_count, reversalCount: row.reversal_count, usageDays: row.usage_days,
     };
   });
@@ -142,6 +169,8 @@ export function mapCompanyUsage(payload, requestedYm) {
       grossSpendAmount: payload.summary.gross_spend_amount,
       companyChargeAmount: payload.summary.company_charge_amount,
       employeePaidAmount: payload.summary.employee_paid_amount,
+      usageAmount: payload.summary.usage_amount,
+      usedCount: usedCount(payload.summary),
       transactionCount: payload.summary.transaction_count,
       spendCount: payload.summary.spend_count,
       reversalCount: payload.summary.reversal_count,

@@ -52,7 +52,7 @@ test('pick a restaurant and a company, then manage its staff and profile; other 
   await expect(page.getByRole('status').filter({ hasText: '대신 관리하고 있어요' })).toContainText('합성테크');
   // Only the two screens the server allows.
   for (const name of ['회사 정보', '사원 관리']) await expect(nav.getByRole('button', { name })).toBeVisible();
-  for (const name of ['대시보드', '이용 식당', '청구 내역', '증빙 내역', '이용 내역']) await expect(nav.getByRole('button', { name })).toHaveCount(0);
+  for (const name of ['대시보드', '식당 관리', '청구 내역', '세금계산서', '사용 내역']) await expect(nav.getByRole('button', { name })).toHaveCount(0);
   // Staff list of that company; no join approvals, and every call from here names the company.
   await expect(page.locator('.employee-panel').getByRole('cell', { name: '김하늘', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '가입 요청 승인' })).toHaveCount(0);

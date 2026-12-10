@@ -19,7 +19,7 @@ const PlatformAdminScreen = React.lazy(() => import('./PlatformAdminScreen.jsx')
 import { contractFormFromItem, subsidyContractInvalid } from './contractForm.js';
 import { PREPURCHASE_MAX_QUANTITY, PREPURCHASE_MAX_UNIT_PRICE, prepurchaseChargeInvalid, prepurchaseChargePayload, prepurchaseChargeTotal, prepurchaseItems } from './prepurchase.js';
 import { captureGeneration, generationIsCurrent } from './generationGuard.js';
-import { currentPeriodYm, formatPeriodYm, mapCompanyUsage, shiftPeriodYm } from './companyUsage.js';
+import { currentPeriodYm, departmentParts, formatPeriodYm, joinDepartment, mapCompanyUsage, monthRange, shiftPeriodYm } from './companyUsage.js';
 import { filterMerchantTransactions, merchantMealPaymentIds, merchantRecentKpis, reconcileMerchantPaymentFeed } from './merchantPaymentFeed.js';
 import { BANNER_PLACEMENTS, apiItems, bannerCtr, bannerFormFromItem, bannerListQuery, bannerStatsContract, bannerStatus, imageRatioStatus, isHttpsUrl, normalizeBannerPayload, utcIsoToLocalDateTime } from './partnerBanner.js';
 import {
@@ -746,8 +746,8 @@ function VendorTransactionModal({ txModal, token, onClose }) {
       const lines = [
         `${txModal.companyName} ${format === 'xlsx' ? '거래내역' : '청구서'}`,
         `총액,${summary.total},건수,${summary.count},미정산,${summary.unsettled}`,
-        '날짜,시간,부서,이름,사번,메뉴/내역,금액',
-        ...rows.map((row) => `${String(row.created_at ?? '').slice(0, 10)},${row.time},${row.department ?? '-'},${row.employee_name},${row.employee_no},${row.menu},${row.amount}`),
+        '날짜,시간,부서,팀,이름,사번,메뉴/내역,금액',
+        ...rows.map((row) => `${String(row.created_at ?? '').slice(0, 10)},${row.time},${departmentParts(row.department).departmentName || '-'},${departmentParts(row.department).teamName},${row.employee_name},${row.employee_no},${row.menu},${row.amount}`),
       ];
       const blob = new Blob([lines.join('\n')], { type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = URL.createObjectURL(blob);
@@ -831,7 +831,7 @@ function VendorTransactionModal({ txModal, token, onClose }) {
               <article><span>선택 정산 기간</span><strong><CalendarDays size={18}/>{summary.selectedPeriod}</strong></article>
             </section>
             {restaurantContribution !== 0 && <div className="restaurant-contribution"><span>선택 기간 식당 부담금 (정산 제외)</span><strong>{krw(restaurantContribution)}</strong></div>}
-            {rows.length === 0 ? <p className="vendor-empty">📒 선택한 기간에 거래가 없습니다</p> : <div className="table-wrap"><table><thead><tr><th>날짜</th><th>시간</th><th>부서</th><th>이름</th><th>사번</th><th>메뉴/내역</th><th>구분</th><th>회사 청구액</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id} className={row.status === 'refund' ? 'refund-row' : ''}><td>{String(row.created_at ?? '').slice(0, 10)}</td><td>{row.time}</td><td>{row.department ?? '-'}</td><td>{row.employee_name}</td><td>{row.employee_no}</td><td>{row.menu} {row.status === 'refund' && <span className="refund-tag">환불</span>}</td><td><span className={`pay-type-badge ${row.pay_type === '보조금' ? 'subsidized' : ''}`}>{row.pay_type}</span></td><td className="money">{krw(row.amount)}{row.pay_type === '보조금' && <small className="subsidy-breakdown">총 {krw(Number(row.employee_paid_amount ?? 0) + Number(row.company_subsidy_amount ?? 0) + Number(row.restaurant_subsidy_amount ?? 0))} · 직원 {krw(row.employee_paid_amount ?? 0)} · 식당 {krw(row.restaurant_subsidy_amount ?? 0)}</small>}</td></tr>)}</tbody></table></div>}
+            {rows.length === 0 ? <p className="vendor-empty">📒 선택한 기간에 거래가 없습니다</p> : <div className="table-wrap"><table><thead><tr><th>날짜</th><th>시간</th><th>부서</th><th>이름</th><th>사번</th><th>메뉴/내역</th><th>구분</th><th>회사 청구액</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id} className={row.status === 'refund' ? 'refund-row' : ''}><td>{String(row.created_at ?? '').slice(0, 10)}</td><td>{row.time}</td><td>{departmentParts(row.department).departmentName || '-'}</td><td>{departmentParts(row.department).teamName}</td><td>{row.employee_name}</td><td>{row.employee_no}</td><td>{row.menu} {row.status === 'refund' && <span className="refund-tag">환불</span>}</td><td><span className={`pay-type-badge ${row.pay_type === '보조금' ? 'subsidized' : ''}`}>{row.pay_type}</span></td><td className="money">{krw(row.amount)}{row.pay_type === '보조금' && <small className="subsidy-breakdown">총 {krw(Number(row.employee_paid_amount ?? 0) + Number(row.company_subsidy_amount ?? 0) + Number(row.restaurant_subsidy_amount ?? 0))} · 직원 {krw(row.employee_paid_amount ?? 0)} · 식당 {krw(row.restaurant_subsidy_amount ?? 0)}</small>}</td></tr>)}</tbody></table></div>}
           </>}
         </div>
         <footer className="vendor-modal-footer"><button className="primary export-button" onClick={createSettlement} disabled={exporting || invalidRange}>선택 기간 정산 생성</button><button className="primary export-button" onClick={() => download('xlsx')} disabled={exporting || invalidRange}><Download size={17}/> 엑셀 다운로드</button><button className="primary export-button" onClick={() => download('pdf')} disabled={exporting || invalidRange}><FileText size={17}/> PDF 청구서</button><button className="ghost" onClick={onClose} disabled={exporting}>닫기</button></footer>
@@ -1102,7 +1102,7 @@ function NotificationPanel({ token, history, migrationRequired, onSent, setMessa
 }
 
 // Add one employee by hand (same rules as one row of the bulk file).
-const EMPTY_EMPLOYEE_INVITE = { name: '', phone: '', department: '', employee_no: '' };
+const EMPTY_EMPLOYEE_INVITE = { name: '', phone: '', department: '', team: '', employee_no: '' };
 function EmployeeAddModal({ token, onClose, onAdded }) {
   const [form, setForm] = useState(EMPTY_EMPLOYEE_INVITE);
   const [busy, setBusy] = useState(false);
@@ -1122,7 +1122,7 @@ function EmployeeAddModal({ token, onClose, onAdded }) {
     if (problem) { setError(problem); return; }
     setBusy(true); setError('');
     try {
-      const body = { name: form.name.trim(), phone: digits, department: form.department.trim() || null, employee_no: form.employee_no.trim() || null };
+      const body = { name: form.name.trim(), phone: digits, department: joinDepartment(form.department, form.team) || null, employee_no: form.employee_no.trim() || null };
       await apiFetch('/admin/employees/invites', token, { method: 'POST', body: JSON.stringify(body) });
       await onAdded(body.name, keepOpen);
       if (keepOpen) { setAdded((current) => [...current, body.name]); setForm(EMPTY_EMPLOYEE_INVITE); nameRef.current?.focus(); }
@@ -1134,7 +1134,8 @@ function EmployeeAddModal({ token, onClose, onAdded }) {
       <form className="bulk-body employee-add-form" onSubmit={(event) => { event.preventDefault(); save(false); }}>
         <label>이름<input ref={nameRef} {...field('name')} maxLength={80} autoComplete="off" required /></label>
         <label>전화번호<input {...field('phone')} inputMode="tel" maxLength={20} placeholder="010-1234-5678" autoComplete="off" required /></label>
-        <label>부서 <span className="muted">(선택)</span><input {...field('department')} maxLength={120} autoComplete="off" /></label>
+        <label>부서 <span className="muted">(선택)</span><input {...field('department')} maxLength={60} autoComplete="off" /></label>
+        <label>팀 <span className="muted">(선택)</span><input {...field('team')} maxLength={50} autoComplete="off" /></label>
         <label>사번 <span className="muted">(선택 · 비우면 자동으로 정해져요)</span><input {...field('employee_no')} maxLength={40} autoComplete="off" /></label>
         {error && <p className="employee-add-error" role="alert">{error}</p>}
         {added.length > 0 && <p className="employee-add-done" role="status">{added.length}명 추가했어요: {added.join(', ')}</p>}
@@ -1220,7 +1221,7 @@ function EmployeeBulkModal({ token, onClose, onConfirmed }) {
         </section>
       </div> : <div className="bulk-body preview-body">
         <div className="bulk-counts"><strong className="valid-count">✅ 정상 {preview.valid.length}건</strong><strong className="error-count">⚠️ 에러 {preview.errors.length}건</strong></div>
-        <section><h3>정상 {preview.valid.length}건</h3>{preview.valid.length === 0 ? <p className="empty-state">등록 가능한 행이 없어요.</p> : <div className="table-wrap bulk-valid-table"><table><thead><tr><th>부서</th><th>이름</th><th>사번</th><th>전화번호</th></tr></thead><tbody>{preview.valid.map((row) => <tr key={row.row}><td>{row.department || '-'}</td><td>{row.name}</td><td>{row.employee_no}{row.auto_generated && <small> 자동</small>}</td><td>{row.phone}</td></tr>)}</tbody></table></div>}</section>
+        <section><h3>정상 {preview.valid.length}건</h3>{preview.valid.length === 0 ? <p className="empty-state">등록 가능한 행이 없어요.</p> : <div className="table-wrap bulk-valid-table"><table><thead><tr><th>부서</th><th>팀</th><th>이름</th><th>사번</th><th>전화번호</th></tr></thead><tbody>{preview.valid.map((row) => <tr key={row.row}><td>{departmentParts(row.department).departmentName || '-'}</td><td>{departmentParts(row.department).teamName}</td><td>{row.name}</td><td>{row.employee_no}{row.auto_generated && <small> 자동</small>}</td><td>{row.phone}</td></tr>)}</tbody></table></div>}</section>
         {preview.errors.length > 0 && <section className="bulk-errors"><div className="bulk-error-title"><h3>에러 {preview.errors.length}건</h3><button className="ghost" onClick={downloadErrors}><Download size={16}/> 에러 목록 다운로드</button></div>{preview.errors.map((row) => <div className="bulk-error-row" key={`${row.row}-${row.reason}`}><strong>{row.row}행: {row.reason}</strong><span>{row.name || '이름 없음'} · {row.phone || '전화번호 없음'}</span></div>)}</section>}
       </div>}
       {error && <div className="alert error bulk-alert">{error}</div>}
@@ -2036,7 +2037,7 @@ function SettlementV2Screen({ viewer, token, companyProfile = null, onCompanyInf
       {selected.tax_invoice_status === 'failed' && <div className="settlement-v2-overview-row"><span>실패 사유</span><strong className="settlement-v2-error-text">{selected.invoice?.failed_reason || '확인 필요'}</strong></div>}
     </article>
     <div className="settlement-v2-tabs" role="tablist" aria-label="정산서 상세"><button id="settlement-evidence-tab" type="button" role="tab" aria-selected={detailTab === 'evidence'} aria-controls="settlement-evidence-panel" className={detailTab === 'evidence' ? 'active' : ''} onClick={() => setDetailTab('evidence')}>증빙 내역</button><button id="settlement-deposits-tab" type="button" role="tab" aria-selected={detailTab === 'deposits'} aria-controls="settlement-deposits-panel" className={detailTab === 'deposits' ? 'active' : ''} onClick={() => setDetailTab('deposits')}>입금/이체 내역</button></div>
-    {detailTab === 'evidence' && <article id="settlement-evidence-panel" aria-labelledby="settlement-evidence-tab" role="tabpanel" className="panel"><div className="panel-title"><div><h3>해당 정산 기간 사용 내역</h3><p className="panel-note">{evidenceLoading ? '사용 내역을 불러오는 중입니다.' : `${selected.period_start} ~ ${selected.period_end} · ${evidenceRows.length}건 · 합계 ${krw(evidenceTotal)}`}</p></div></div><div className="table-wrap"><table className="settlement-v2-evidence-table"><thead><tr>{merchantCanEditTransactions && <th>관리</th>}<th>거래 날짜</th><th>거래 시간</th><th>이름</th><th>부서</th><th>사번</th><th>구분</th><th>내역</th><th className="money">공급가액</th><th className="money">부가세</th><th className="money">합계</th><th className="transaction-code">거래번호</th></tr></thead><tbody>{evidenceRows.map((row) => { const transactionDateTime = formatKoreanDateTimeParts(row.created_at); return <tr key={row.id} className={row.cancelled || row.kind !== 'spend' ? 'settlement-v2-cancelled-row' : undefined}>{merchantCanEditTransactions && <td>{canMerchantCancelTransaction(selected, row) ? <button type="button" className="ghost" disabled={Boolean(pendingAction)} aria-label={`${row.employee_name} ${transactionDateTime.date} 거래 취소`} onClick={() => { setCancelTarget(row); setCancelReason(''); setActionError(''); setDialog('cancel-transaction'); }}>거래 취소</button> : <span className="muted">{row.cancelled ? '취소됨' : '-'}</span>}</td>}<td>{transactionDateTime.date}</td><td>{transactionDateTime.time}</td><td>{row.employee_name}</td><td>{row.department || '-'}</td><td>{row.employee_no || '-'}</td><td>{row.kind === 'spend' ? `${row.pay_type === 'subsidized' ? '보조금' : '장부'}${row.cancelled ? ' (취소됨)' : ''}` : row.kind === 'refund' ? '환불' : '취소'}</td><td>{row.item}{row.kind !== 'spend' && row.cancel_reason ? ` · 사유: ${row.cancel_reason}` : ''}</td><td className="money">{krw(row.supply_amount)}</td><td className="money">{krw(row.vat_amount)}</td><td className="money">{krw(row.total_amount)}</td><td className="transaction-code">{row.tx_code || '-'}</td></tr>; })}</tbody></table></div>{evidenceRows.length === 0 && <SettlementV2Empty text={evidenceLoading ? '사용 내역을 불러오는 중입니다' : '해당 정산 기간의 사용 내역이 없습니다'} />}</article>}
+    {detailTab === 'evidence' && <article id="settlement-evidence-panel" aria-labelledby="settlement-evidence-tab" role="tabpanel" className="panel"><div className="panel-title"><div><h3>해당 정산 기간 사용 내역</h3><p className="panel-note">{evidenceLoading ? '사용 내역을 불러오는 중입니다.' : `${selected.period_start} ~ ${selected.period_end} · ${evidenceRows.length}건 · 합계 ${krw(evidenceTotal)}`}</p></div></div><div className="table-wrap"><table className="settlement-v2-evidence-table"><thead><tr>{merchantCanEditTransactions && <th>관리</th>}<th>거래 날짜</th><th>거래 시간</th><th>이름</th><th>부서</th><th>팀</th><th>사번</th><th>구분</th><th>내역</th><th className="money">공급가액</th><th className="money">부가세</th><th className="money">합계</th><th className="transaction-code">거래번호</th></tr></thead><tbody>{evidenceRows.map((row) => { const transactionDateTime = formatKoreanDateTimeParts(row.created_at); return <tr key={row.id} className={row.cancelled || row.kind !== 'spend' ? 'settlement-v2-cancelled-row' : undefined}>{merchantCanEditTransactions && <td>{canMerchantCancelTransaction(selected, row) ? <button type="button" className="ghost" disabled={Boolean(pendingAction)} aria-label={`${row.employee_name} ${transactionDateTime.date} 거래 취소`} onClick={() => { setCancelTarget(row); setCancelReason(''); setActionError(''); setDialog('cancel-transaction'); }}>거래 취소</button> : <span className="muted">{row.cancelled ? '취소됨' : '-'}</span>}</td>}<td>{transactionDateTime.date}</td><td>{transactionDateTime.time}</td><td>{row.employee_name}</td><td>{departmentParts(row.department).departmentName || '-'}</td><td>{departmentParts(row.department).teamName}</td><td>{row.employee_no || '-'}</td><td>{row.kind === 'spend' ? `${row.pay_type === 'subsidized' ? '보조금' : '장부'}${row.cancelled ? ' (취소됨)' : ''}` : row.kind === 'refund' ? '환불' : '취소'}</td><td>{row.item}{row.kind !== 'spend' && row.cancel_reason ? ` · 사유: ${row.cancel_reason}` : ''}</td><td className="money">{krw(row.supply_amount)}</td><td className="money">{krw(row.vat_amount)}</td><td className="money">{krw(row.total_amount)}</td><td className="transaction-code">{row.tx_code || '-'}</td></tr>; })}</tbody></table></div>{evidenceRows.length === 0 && <SettlementV2Empty text={evidenceLoading ? '사용 내역을 불러오는 중입니다' : '해당 정산 기간의 사용 내역이 없습니다'} />}</article>}
     {detailTab === 'deposits' && <article id="settlement-deposits-panel" aria-labelledby="settlement-deposits-tab" role="tabpanel" className="panel"><div className="panel-title"><div><h3>입금 내역 (금액: {krw(depositedAmount)})</h3><p className="panel-note">입금 계좌와 이체 내역입니다.{!isMerchant && ' 회사 관리자는 조회만 할 수 있습니다.'}</p></div></div><div className="settlement-v2-account"><span>은행 <strong>{selected.payment.bank_name || '미설정/확인 필요'}</strong></span><span>계좌번호 <strong>{selected.payment.account_number || '미설정/확인 필요'}</strong></span><span>예금주 <strong>{selected.payment.account_holder || '미설정/확인 필요'}</strong></span><span>입금 예정일 <strong>{selected.due_date || '확인 필요'}</strong></span></div><div className="table-wrap"><table><thead><tr><th>거래 일시</th><th className="money">입금액(원)</th><th>적요</th></tr></thead><tbody>{depositRows.map((row, index) => <tr key={`${row[0]}-${index}`}><td>{row[0]}</td><td className="money">{krw(row[1])}</td><td>{row[2]}</td></tr>)}</tbody></table></div>{depositRows.length === 0 && <SettlementV2Empty />}</article>}
     {dialog === 'cancel-transaction' && cancelTarget && <div className="modal-backdrop" onClick={closeDialog}><section ref={dialogRef} className="invite-modal mock-tax-modal" role="dialog" aria-modal="true" aria-labelledby="settlement-cancel-dialog-title" onClick={(event) => event.stopPropagation()} onKeyDown={handleDialogKeyDown}><div className="modal-head"><div><span className="eyebrow">CANCEL</span><h2 id="settlement-cancel-dialog-title">거래 취소</h2></div><button type="button" className="ghost" aria-label="닫기" onClick={closeDialog} disabled={Boolean(pendingAction)}><X size={18}/></button></div><p className="panel-note">{cancelTarget.employee_name} · {formatKoreanTimestamp(cancelTarget.created_at)} · {cancelTarget.item} · {krw(cancelTarget.total_amount)}</p><p className="panel-note">취소하면 이 거래가 정산 금액에서 빠지고 직원의 식대 한도도 되돌아갑니다. 취소한 거래는 되살릴 수 없으니 확인 후 진행해 주세요.</p>{actionError && <div className="alert error" role="alert">{actionError}</div>}<form className="form" onSubmit={cancelSettlementTransaction}><label>취소 사유<textarea rows="3" maxLength="300" value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} disabled={Boolean(pendingAction)} required autoFocus/></label><div className="actions"><button type="button" className="ghost" onClick={closeDialog} disabled={Boolean(pendingAction)}>닫기</button><button type="submit" className="primary" disabled={!cancelReason.trim() || Boolean(pendingAction)}>{pendingAction === 'cancel-transaction' ? '취소 처리 중...' : '이 거래 취소'}</button></div></form></section></div>}
     {dialog === 'dispute' && <div className="modal-backdrop" onClick={closeDialog}><section ref={dialogRef} className="invite-modal mock-tax-modal" role="dialog" aria-modal="true" aria-labelledby="settlement-dispute-dialog-title" onClick={(event) => event.stopPropagation()} onKeyDown={handleDialogKeyDown}><div className="modal-head"><div><span className="eyebrow">DISPUTE</span><h2 id="settlement-dispute-dialog-title">정산 내용 이의 제기</h2></div><button type="button" className="ghost" aria-label="닫기" onClick={closeDialog} disabled={Boolean(pendingAction)}><X size={18}/></button></div><p className="panel-note">업체가 확인하고 수정할 수 있도록 금액 또는 내역의 문제를 구체적으로 입력해 주세요.</p>{actionError && <div className="alert error" role="alert">{actionError}</div>}<form className="form" onSubmit={disputeSettlement}><label>이의 제기 사유<textarea rows="5" maxLength="1000" value={disputeReason} onChange={(event) => setDisputeReason(event.target.value)} disabled={Boolean(pendingAction)} required autoFocus/></label><div className="actions"><button type="button" className="ghost" onClick={closeDialog} disabled={Boolean(pendingAction)}>취소</button><button type="submit" className="primary" disabled={!disputeReason.trim() || Boolean(pendingAction)}>{pendingAction === 'dispute' ? '제출 중...' : '정산 내용 이의 제기'}</button></div></form></section></div>}
@@ -2913,20 +2914,84 @@ function CompanyDashboard({ token, scopeId }) {
   return <DashboardView kind="company" token={token} scopeId={scopeId}/>;
 }
 
-function CompanyMonthlyUsage({ usage, ym, onYmChange, loading, error, retry }) {
-  const totals = (usage?.daily ?? []).reduce((sum, row) => ({ spends: sum.spends + row.spendCount, reversals: sum.reversals + row.reversalCount, amount: sum.amount + row.grossSpendAmount }), { spends: 0, reversals: 0, amount: 0 });
-  return <AdminPage title={null} description="우리 회사의 일별 식대 이용 현황을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
+const usageCount = (value) => `${value.toLocaleString('ko-KR')}건`;
+
+function CompanyDailyUsage({ usage, ym, onYmChange, loading, error, retry }) {
+  const totals = (usage?.daily ?? []).reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
+  return <AdminPage title={null} description="날짜별 사용수량과 사용금액을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
     <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}/>
     <CompanyUsageState loading={loading} error={error} retry={retry}/>
-    {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">일별 이용 사원수와 결제·취소를 분리한 집계입니다.</p></div></div>{usage.daily.length === 0 ? <p className="empty-state">선택한 달의 이용 내역이 없습니다.</p> : <div className="table-wrap"><table><thead><tr><th>날짜</th><th className="money">이용 사원수</th><th className="money">결제</th><th className="money">취소</th><th className="money">사용액 (취소 반영)</th></tr></thead><tbody>{usage.daily.map((row) => <tr key={row.id}><td>{row.date}</td><td className="money">{row.uniqueUsers.toLocaleString('ko-KR')}명</td><td className="money">{row.spendCount.toLocaleString('ko-KR')}건</td><td className="money">{row.reversalCount.toLocaleString('ko-KR')}건</td><td className="money">{krw(row.grossSpendAmount)}</td></tr>)}<tr className="usage-total-row"><td>합계</td><td className="money">-</td><td className="money">{totals.spends.toLocaleString('ko-KR')}건</td><td className="money">{totals.reversals.toLocaleString('ko-KR')}건</td><td className="money">{krw(totals.amount)}</td></tr></tbody></table></div>}</article>}
+    {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>{usage.daily.length === 0 ? <p className="empty-state">선택한 달의 사용 내역이 없습니다.</p> : <div className="table-wrap"><table><thead><tr><th>날짜</th><th className="money">사원수</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead><tbody>{usage.daily.map((row) => <tr key={row.id}><td>{row.date}</td><td className="money">{row.uniqueUsers.toLocaleString('ko-KR')}명</td><td className="money">{usageCount(row.usedCount)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}<tr className="usage-total-row"><td>합계</td><td className="money">-</td><td className="money">{usageCount(totals.count)}</td><td className="money">{krw(totals.amount)}</td></tr></tbody></table></div>}</article>}
   </AdminPage>;
 }
 
 function CompanyEmployeeUsage({ usage, ym, onYmChange, loading, error, retry }) {
-  return <AdminPage title={null} description="사원별 결제·취소와 사용액을 비교합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
+  return <AdminPage title={null} description="사원별 사용수량과 사용금액을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
     <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}/>
     <CompanyUsageState loading={loading} error={error} retry={retry}/>
-    {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">활동 이력이 있는 사원의 결제·취소 집계입니다.</p></div></div>{usage.employees.length === 0 ? <p className="empty-state">선택한 달의 사원별 이용 내역이 없습니다.</p> : <div className="table-wrap"><table><thead><tr><th>사원명</th><th>상태</th><th>부서</th><th>사번</th><th className="money">결제</th><th className="money">취소</th><th className="money">사용일</th><th className="money">사용액 (취소 반영)</th><th className="money">자부담액</th></tr></thead><tbody>{usage.employees.map((row) => <tr key={row.id}><td><strong>{row.name}</strong></td><td><span className={`employee-status-badge status-${row.status}`}>{({ active: '활성', inactive: '비활성', paused: '일시중지', suspended: '정지', disabled: '비활성', former: '이관', unknown: '확인 필요' })[row.status] ?? row.status}</span></td><td>{row.department || '-'}</td><td>{row.employeeNo || '-'}</td><td className="money">{row.spendCount.toLocaleString('ko-KR')}건</td><td className="money">{row.reversalCount.toLocaleString('ko-KR')}건</td><td className="money">{row.usageDays.toLocaleString('ko-KR')}일</td><td className="money">{krw(row.grossSpendAmount)}</td><td className="money">{krw(row.employeePaidAmount)}</td></tr>)}</tbody></table></div>}</article>}
+    {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>{usage.employees.length === 0 ? <p className="empty-state">선택한 달의 사원별 사용 내역이 없습니다.</p> : <div className="table-wrap"><table><thead><tr><th>사원명</th><th>부서</th><th>팀</th><th>사번</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead><tbody>{usage.employees.map((row) => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.departmentName || '-'}</td><td>{row.teamName}</td><td>{row.employeeNo || '-'}</td><td className="money">{usageCount(row.usedCount)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}</tbody></table></div>}</article>}
+  </AdminPage>;
+}
+
+// One bar per month; the tallest bar fills the plot.
+function UsageBarChart({ title, rows, valueKey, format }) {
+  const max = Math.max(...rows.map((row) => row[valueKey]), 0);
+  return <article className="panel usage-bar-panel"><div className="panel-title"><h3>{title}</h3></div>
+    <div className="usage-bars" role="img" aria-label={`${title} 그래프: ${rows.map((row) => `${formatPeriodYm(row.ym)} ${format(row[valueKey])}`).join(', ')}`}>
+      {rows.map((row) => <div className="usage-bar-col" key={row.ym}>
+        <span className="usage-bar-value">{format(row[valueKey])}</span>
+        <div className="usage-bar-track"><div className="usage-bar" style={{ height: `${max > 0 ? Math.max(0, (row[valueKey] / max) * 100) : 0}%` }}/></div>
+        <span className="usage-bar-label">{row.ym.replace('-', '.')}</span>
+      </div>)}
+    </div>
+  </article>;
+}
+
+const USAGE_MONTH_LIMIT = 12;
+function CompanyMonthlyUsage({ token }) {
+  const maxYm = currentPeriodYm();
+  const [from, setFrom] = useState(() => shiftPeriodYm(maxYm, -5));
+  const [to, setTo] = useState(maxYm);
+  const [rows, setRows] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const months = monthRange(from, to, USAGE_MONTH_LIMIT);
+  const monthsKey = months.join(',');
+  const trimmed = monthRange(from, to, 1200).length > months.length;
+  useEffect(() => {
+    if (!months.length) return undefined;
+    const controller = new AbortController();
+    setLoading(true); setError(''); setRows(null);
+    Promise.all(months.map((ym) => apiFetch(`/admin/company-usage?ym=${encodeURIComponent(ym)}`, token, { signal: controller.signal })
+      .then((payload) => { const usage = mapCompanyUsage(payload, ym); return { ym, usedCount: usage.summary.usedCount, usageAmount: usage.summary.usageAmount }; })))
+      .then((loaded) => { if (!controller.signal.aborted) setRows(loaded); })
+      .catch((loadError) => { if (!controller.signal.aborted) setError(loadError.message || '사용 내역을 불러오지 못했어요.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [token, monthsKey, reload]);
+  const pick = (setter) => (event) => { if (event.target.value) setter(event.target.value > maxYm ? maxYm : event.target.value); };
+  const total = (rows ?? []).reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
+  return <AdminPage title={null} description="기간을 골라 월별 사용수량과 사용금액을 비교합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
+    <div className="company-usage-period company-usage-range" aria-label="조회 기간 선택">
+      <label>시작 월<input type="month" aria-label="시작 월" value={from} max={maxYm} onChange={pick(setFrom)} disabled={loading}/></label>
+      <span aria-hidden="true">~</span>
+      <label>끝 월<input type="month" aria-label="끝 월" value={to} max={maxYm} onChange={pick(setTo)} disabled={loading}/></label>
+    </div>
+    {trimmed && <p className="panel-note usage-range-note" role="status">한 번에 {USAGE_MONTH_LIMIT}개월까지 볼 수 있어요. 끝 월부터 {USAGE_MONTH_LIMIT}개월만 표시했어요.</p>}
+    <CompanyUsageState loading={loading} error={error} retry={() => setReload((value) => value + 1)}/>
+    {rows && <>
+      <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(rows[0].ym)} ~ {formatPeriodYm(rows.at(-1).ym)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>
+        <div className="table-wrap"><table className="usage-month-table"><thead><tr><th>구분</th>{rows.map((row) => <th key={row.ym} className="money">{formatPeriodYm(row.ym)}</th>)}<th className="money">합계</th></tr></thead><tbody>
+          <tr><th scope="row">사용수량</th>{rows.map((row) => <td key={row.ym} className="money">{usageCount(row.usedCount)}</td>)}<td className="money"><strong>{usageCount(total.count)}</strong></td></tr>
+          <tr><th scope="row">사용금액</th>{rows.map((row) => <td key={row.ym} className="money">{krw(row.usageAmount)}</td>)}<td className="money"><strong>{krw(total.amount)}</strong></td></tr>
+        </tbody></table></div>
+      </article>
+      <section className="usage-bar-grid">
+        <UsageBarChart title="월별 사용수량" rows={rows} valueKey="usedCount" format={usageCount}/>
+        <UsageBarChart title="월별 사용금액" rows={rows} valueKey="usageAmount" format={krw}/>
+      </section>
+    </>}
   </AdminPage>;
 }
 function CompanyTaxInvoiceScreen({ token }) {
@@ -3047,7 +3112,7 @@ function CompanyMerchantsScreen({ token }) {
 }
 
 function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCompanyInfo, token, scopeId }) {
-  const usageSection = ['monthly-usage', 'employee-usage'].includes(section);
+  const usageSection = ['daily-usage', 'employee-usage'].includes(section);
   const [usageYm, setUsageYm] = useState(currentPeriodYm);
   const [usage, setUsage] = useState(null);
   const [usageLoading, setUsageLoading] = useState(false);
@@ -3078,6 +3143,7 @@ function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCo
   if (section === 'company-merchants') return <CompanyMerchantsScreen token={token} />;
   const screens = {
     'company-dashboard': CompanyDashboard,
+    'daily-usage': CompanyDailyUsage,
     'monthly-usage': CompanyMonthlyUsage,
     'employee-usage': CompanyEmployeeUsage,
   };
@@ -3450,7 +3516,7 @@ function Dashboard({ session, onLogout }) {
 
   function openEmployeeManage(employee) {
     setEmployeeManageModal(employee);
-    setEmployeeManageForm({ department: employee.department ?? '', display_name: employee.display_name ?? '', employee_no: employee.employee_no ?? '', phone: employee.phone ?? '', charge_amount: '', target_balance: '' });
+    setEmployeeManageForm({ department: departmentParts(employee.department).departmentName, team: departmentParts(employee.department).teamName, display_name: employee.display_name ?? '', employee_no: employee.employee_no ?? '', phone: employee.phone ?? '', charge_amount: '', target_balance: '' });
   }
 
   // Remove a registered-but-not-joined row (typo, person who will not join).
@@ -3486,7 +3552,7 @@ function Dashboard({ session, onLogout }) {
     if (targetBalance !== null && (!Number.isInteger(targetBalance) || targetBalance < 0)) { setError('목표 잔액을 올바르게 입력해 주세요.'); return; }
     setBusy(true); setError(''); setMessage('');
     try {
-      await apiFetch(`/admin/employees/${employeeManageModal.id}`, token, { method: 'PATCH', body: JSON.stringify({ department: employeeManageForm.department.trim() || null, display_name: employeeManageForm.display_name.trim(), employee_no: employeeManageForm.employee_no.trim() || null, phone: employeeManageForm.phone.trim() || null }) });
+      await apiFetch(`/admin/employees/${employeeManageModal.id}`, token, { method: 'PATCH', body: JSON.stringify({ department: joinDepartment(employeeManageForm.department, employeeManageForm.team) || null, display_name: employeeManageForm.display_name.trim(), employee_no: employeeManageForm.employee_no.trim() || null, phone: employeeManageForm.phone.trim() || null }) });
       if (!acting && chargeAmount !== null) await apiFetch(`/admin/employees/${employeeManageModal.id}/points/charge`, token, { method: 'POST', body: JSON.stringify({ amount: chargeAmount }) });
       if (!acting && targetBalance !== null) await apiFetch(`/admin/employees/${employeeManageModal.id}/points/adjust`, token, { method: 'POST', body: JSON.stringify({ target_balance: targetBalance }) });
       setEmployeeManageModal(null);
@@ -3908,11 +3974,11 @@ function Dashboard({ session, onLogout }) {
     ['partner-banners', '배너 광고 설정'],
   ];
   const companyNavGroups = [
-    [['company-dashboard', '대시보드', Home], ['company-merchants', '이용 식당', Coffee]],
-    [['company-billing', '청구 내역', WalletCards], ['company-tax-invoices', '증빙 내역', FileText], ['company-info', '회사 정보', Settings]],
-    [['legacy-employees', '사원 관리', Users], ['company-usage', '이용 내역', BarChart3]],
+    [['company-dashboard', '대시보드', Home], ['company-merchants', '식당 관리', Coffee]],
+    [['company-billing', '청구 내역', WalletCards], ['company-tax-invoices', '세금계산서', FileText], ['company-info', '회사 정보', Settings]],
+    [['legacy-employees', '사원 관리', Users], ['company-usage', '사용 내역', BarChart3]],
   ];
-  const companyUsageTabs = [['employee-usage', '사원별 사용'], ['monthly-usage', '월별 이용']];
+  const companyUsageTabs = [['employee-usage', '사원별 사용내역'], ['daily-usage', '일자별 사용내역'], ['monthly-usage', '월별 사용내역']];
   const shownCompanyNavGroups = acting ? [[['company-info', '회사 정보', Settings], ['legacy-employees', '사원 관리', Users]]] : companyNavGroups;
   const shownCompanyNavTitles = acting ? ['업체 대신 관리'] : companyNavGroupTitles;
 
@@ -3968,7 +4034,7 @@ function Dashboard({ session, onLogout }) {
     </nav>}
 
     <div className={isMerchantAdmin ? `merchant-content${merchantSection === 'main' || merchantSection === 'payment-history' || ['vouchers', 'coupons', 'payment-qr', 'announcements', 'reviews'].includes(merchantContentSection) ? ' merchant-regular-weight' : ''}` : isCompanyAdmin ? 'company-content merchant-regular-weight' : undefined}>
-    {isCompanyAdmin && companySection === 'company-usage' && <nav className="merchant-section-tabs" aria-label="이용 내역 페이지">
+    {isCompanyAdmin && companySection === 'company-usage' && <nav className="merchant-section-tabs" aria-label="사용 내역 페이지">
       {companyUsageTabs.map(([id, label]) => <button key={id} type="button" className={companyUsageTab === id ? 'active' : ''} onClick={() => setCompanyUsageTab(id)} aria-current={companyUsageTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}
     {isMerchantAdmin && merchantSection === 'companies' && <nav className="merchant-section-tabs" aria-label="업체 정보 페이지">
@@ -4082,7 +4148,8 @@ function Dashboard({ session, onLogout }) {
       <section className="invite-modal contract-modal" onClick={(event) => event.stopPropagation()}>
         <div className="panel-title"><div><h2>직원 관리</h2><p className="panel-note">직원 정보와 포인트를 한 번에 변경합니다.</p></div><button className="ghost icon-button" onClick={() => setEmployeeManageModal(null)} aria-label="닫기"><X size={20}/></button></div>
         <form className="contract-form" onSubmit={saveEmployeeManage}>
-          <label>부서<input value={employeeManageForm.department} maxLength="120" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, department: event.target.value }))} /></label>
+          <label>부서<input value={employeeManageForm.department} maxLength="60" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, department: event.target.value }))} /></label>
+          <label>팀<input value={employeeManageForm.team ?? ''} maxLength="50" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, team: event.target.value }))} /></label>
           <label>이름<input value={employeeManageForm.display_name} maxLength="80" required onChange={(event) => setEmployeeManageForm((form) => ({ ...form, display_name: event.target.value }))} /></label>
           <label>사번<input value={employeeManageForm.employee_no} maxLength="40" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, employee_no: event.target.value }))} /></label>
           <label>전화번호<input value={employeeManageForm.phone} maxLength="40" onChange={(event) => setEmployeeManageForm((form) => ({ ...form, phone: event.target.value }))} /></label>
@@ -4141,7 +4208,7 @@ function Dashboard({ session, onLogout }) {
         <div className="employee-panel-actions"><button type="button" className="primary" onClick={() => setEmployeeAddOpen(true)} disabled={employees?.bulk_migration_required}>+ 직원 추가</button><button className="ghost bulk-open-button" onClick={() => setEmployeeBulkOpen(true)} disabled={employees?.bulk_migration_required}>직원 일괄등록</button><span className="badge">{employees?.items?.length ?? 0}명</span></div>
       </div>
       {employees?.bulk_migration_required && <div className="alert error">0017_employee_bulk_invites.sql 적용 후 직원 일괄등록을 사용할 수 있어요.</div>}
-      {(employees?.items?.length ?? 0) === 0 ? <p className="empty-state">등록된 직원이 없어요. 직원을 추가하거나 일괄등록하면 앱에 가입할 때 바로 연결되고, 명단에 없는 직원은 초대코드로 가입하면 여기에 표시됩니다.</p> : <div className="table-wrap"><table><thead><tr><th>상태</th><th>부서</th><th>이름</th><th>사번</th><th>전화번호</th><th>포인트 잔액</th><th>관리</th></tr></thead><tbody>{employees.items.map((employee) => <tr key={employee.id}><td><span className={`badge${employee.is_staged && employee.status === 'declined' ? ' badge-declined' : ''}`}>{employee.is_staged ? (employee.status === 'declined' ? '직원 거절' : '초대대기') : employee.status === 'active' ? '사용중' : employee.status}</span></td><td>{employee.department || '-'}</td><td><strong>{employee.display_name || '이름 없음'}</strong></td><td>{employee.employee_no || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.is_staged ? '-' : `${Number(employee.point_balance ?? 0).toLocaleString()} P`}</td><td>{employee.is_staged ? (employee.status === 'declined'
+      {(employees?.items?.length ?? 0) === 0 ? <p className="empty-state">등록된 직원이 없어요. 직원을 추가하거나 일괄등록하면 앱에 가입할 때 바로 연결되고, 명단에 없는 직원은 초대코드로 가입하면 여기에 표시됩니다.</p> : <div className="table-wrap"><table><thead><tr><th>상태</th><th>부서</th><th>팀</th><th>이름</th><th>사번</th><th>전화번호</th><th>포인트 잔액</th><th>관리</th></tr></thead><tbody>{employees.items.map((employee) => <tr key={employee.id}><td><span className={`badge${employee.is_staged && employee.status === 'declined' ? ' badge-declined' : ''}`}>{employee.is_staged ? (employee.status === 'declined' ? '직원 거절' : '초대대기') : employee.status === 'active' ? '사용중' : employee.status}</span></td><td>{departmentParts(employee.department).departmentName || '-'}</td><td>{departmentParts(employee.department).teamName}</td><td><strong>{employee.display_name || '이름 없음'}</strong></td><td>{employee.employee_no || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.is_staged ? '-' : `${Number(employee.point_balance ?? 0).toLocaleString()} P`}</td><td>{employee.is_staged ? (employee.status === 'declined'
         ? <span className="staged-declined"><span className="muted">직원이 전환을 거절했어요{employee.declined_at ? ` (${new Date(employee.declined_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })})` : ''}</span><button type="button" className="ghost" disabled={busy} onClick={() => reinviteEmployee(employee)}>다시 초대</button><button type="button" className="ghost danger-text" disabled={busy} onClick={() => deleteStagedEmployee(employee)} aria-label={`${employee.display_name ?? '직원'} 등록 삭제`}>삭제</button></span>
         : <span className="staged-declined"><span className="muted">최초 가입 대기</span><button type="button" className="ghost danger-text" disabled={busy} onClick={() => deleteStagedEmployee(employee)} aria-label={`${employee.display_name ?? '직원'} 등록 삭제`}>삭제</button></span>) : <button className="ghost icon-button" disabled={busy} onClick={() => openEmployeeManage(employee)} aria-label={`${employee.display_name ?? '직원'} 관리`} title="직원 관리"><Settings size={18}/></button>}</td></tr>)}</tbody></table></div>}
     </section>}

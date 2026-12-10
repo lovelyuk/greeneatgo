@@ -1876,6 +1876,10 @@ code { font-size: 12px; }
 .company-usage-period input[type="month"] { min-height: 40px; padding: 8px 12px; }
 .company-usage-range label { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; }
 .usage-range-note { margin: -8px 0 14px; text-align: right; }
+/* Every column the same width, so the headers sit at even steps across the table. */
+.usage-even-table { table-layout: fixed; }
+.usage-even-table th, .usage-even-table td { overflow: hidden; text-overflow: ellipsis; }
+.usage-even-table th.money, .usage-even-table td.money { text-align: right; }
 .usage-month-table th[scope="row"] { text-align: left; white-space: nowrap; }
 .usage-month-table th.money, .usage-month-table td.money { white-space: nowrap; }
 .usage-bar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }

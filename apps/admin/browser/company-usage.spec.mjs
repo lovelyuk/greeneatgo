@@ -52,8 +52,11 @@ test('사원별 사용내역 shows only the six columns, with cancelled meals ta
   const used = Number(thisMonth().slice(5)) + 2;
   const first = table.locator('tbody tr').nth(0).locator('td');
   await expect(first).toHaveText(['합성 김하늘', '개발본부', '플랫폼팀', 'E001', `${used}건`, `₩${(used * 1500).toLocaleString('ko-KR')}`]);
-  // No team registered: the cell stays empty.
-  await expect(table.locator('tbody tr').nth(1).locator('td')).toHaveText(['합성 이바다', '운영', '', '-', '0건', '₩0']);
+  // No team registered: a dash, like the other empty cells.
+  await expect(table.locator('tbody tr').nth(1).locator('td')).toHaveText(['합성 이바다', '운영', '-', '-', '0건', '₩0']);
+  // Columns are evenly spaced: every header is the same width.
+  const widths = await table.locator('thead th').evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().width)));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(2);
   await expect(page.locator('.company-usage-page')).not.toContainText('자부담');
   await expect(page.locator('.company-usage-page')).not.toContainText('취소 반영');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/usage-employee.png` });
@@ -118,7 +121,7 @@ test('사원 관리 lists 부서 and 팀 separately and saves them back together
   await expect(table.locator('tbody tr').nth(0).locator('td').nth(1)).toHaveText('개발본부');
   await expect(table.locator('tbody tr').nth(0).locator('td').nth(2)).toHaveText('플랫폼팀');
   await expect(table.locator('tbody tr').nth(1).locator('td').nth(1)).toHaveText('운영');
-  await expect(table.locator('tbody tr').nth(1).locator('td').nth(2)).toHaveText('');
+  await expect(table.locator('tbody tr').nth(1).locator('td').nth(2)).toHaveText('-');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/usage-employees-team.png` });
   await table.locator('tbody tr').nth(0).getByRole('button', { name: '관리' }).click();
   await expect(page.getByLabel('부서', { exact: true })).toHaveValue('개발본부');

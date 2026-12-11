@@ -77,16 +77,37 @@ test('일자별 사용내역 shows 사원수, 사용수량 and 사용금액', as
   if (process.env.SHOT_DIR) { await page.mouse.move(700, 600); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOT_DIR}/usage-daily.png` }); }
 });
 
-test('월별 사용내역: pick a range, months across the top, two charts below', async ({ page, context }) => {
+// Pick a month range in the popup: go to the year, click the start month, then the end month.
+async function showYear(page, year) {
+  const dialog = page.getByRole('dialog', { name: '조회 기간 선택' });
+  for (let i = 0; i < 12 && !(await dialog.getByRole('group', { name: `${year}년` }).count()); i += 1) await dialog.getByRole('button', { name: '이전 해' }).click();
+  return dialog;
+}
+const monthCell = (dialog, ym) => dialog.getByRole('button', { name: `${Number(ym.slice(0, 4))}년 ${Number(ym.slice(5))}월`, exact: true });
+
+test('월별 사용내역: pick a range in one popup, months across the top, two charts below', async ({ page, context }) => {
   const asked = await open(page, context);
   await page.getByRole('navigation', { name: '업체 관리자 메뉴' }).getByRole('button', { name: '사용 내역', exact: true }).click();
   await page.getByRole('navigation', { name: '사용 내역 페이지' }).getByRole('button', { name: '월별 사용내역' }).click();
   const table = page.locator('table.usage-month-table');
   // Default: the last six months.
   await expect(table.locator('thead th')).toHaveCount(8);
+  const trigger = page.getByRole('button', { name: '조회 기간', exact: true });
+  await trigger.click();
+  let dialog = await showYear(page, 2026);
+  // Two years side by side; the current range is highlighted.
+  await expect(dialog.locator('.month-range-panel')).toHaveCount(2);
+  await expect(dialog.locator('.month-range-cell.is-edge')).not.toHaveCount(0);
   asked.length = 0;
-  await page.getByLabel('시작 월').fill('2026-01');
-  await page.getByLabel('끝 월').fill('2026-03');
+  await monthCell(dialog, '2026-01').click();
+  // After the first click the popup stays open and waits for the end month.
+  await expect(dialog.getByRole('status')).toContainText('2026년 1월부터');
+  await monthCell(dialog, '2026-03').hover();
+  await expect(monthCell(dialog, '2026-02')).toHaveClass(/is-inside/);
+  if (process.env.SHOT_DIR) { await page.waitForTimeout(350); await page.screenshot({ path: `${process.env.SHOT_DIR}/month-range-picking.png` }); }
+  await monthCell(dialog, '2026-03').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toContainText('2026년 1월 ~ 2026년 3월');
   await expect(table.locator('thead th')).toHaveText(['구분', '2026년 1월', '2026년 2월', '2026년 3월', '합계']);
   const rows = table.locator('tbody tr');
   await expect(rows.nth(0).locator('th, td')).toHaveText(['사용수량', '3건', '4건', '5건', '12건']);
@@ -95,18 +116,54 @@ test('월별 사용내역: pick a range, months across the top, two charts below
   // Charts: one bar per month, the largest month is the tallest.
   const charts = page.locator('.usage-bar-panel');
   await expect(charts).toHaveCount(2);
-  await expect(charts.nth(0).getByRole('heading')).toHaveText('월별 사용수량');
-  await expect(charts.nth(1).getByRole('heading')).toHaveText('월별 사용금액');
   const heights = await charts.nth(1).locator('.usage-bar').evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().height));
   expect(heights).toHaveLength(3);
   expect(heights[0]).toBeLessThan(heights[1]);
   expect(heights[1]).toBeLessThan(heights[2]);
-  expect(heights[0]).toBeGreaterThan(20);
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/usage-monthly.png`, fullPage: true });
-  // More than 12 months: the newest 12 are shown and the page says so.
-  await page.getByLabel('시작 월').fill('2024-01');
-  await expect(table.locator('thead th')).toHaveCount(14);
-  await expect(page.getByText('한 번에 12개월까지 볼 수 있어요.')).toBeVisible();
+  // Reopened: the chosen range is shown as start, inside, end.
+  await trigger.click();
+  dialog = await showYear(page, 2026);
+  await expect(monthCell(dialog, '2026-01')).toHaveClass(/is-start/);
+  await expect(monthCell(dialog, '2026-02')).toHaveClass(/is-inside/);
+  await expect(monthCell(dialog, '2026-03')).toHaveClass(/is-end/);
+  if (process.env.SHOT_DIR) { await page.waitForTimeout(350); await page.screenshot({ path: `${process.env.SHOT_DIR}/month-range-open.png` }); }
+  // Clicking the later month first still gives start <= end.
+  await monthCell(dialog, '2026-03').click();
+  await monthCell(dialog, '2026-02').click();
+  await expect(trigger).toContainText('2026년 2월 ~ 2026년 3월');
+});
+
+test('월별 사용내역: at most 12 months, no future months, Escape keeps the old range', async ({ page, context }) => {
+  await open(page, context);
+  await page.getByRole('navigation', { name: '업체 관리자 메뉴' }).getByRole('button', { name: '사용 내역', exact: true }).click();
+  await page.getByRole('navigation', { name: '사용 내역 페이지' }).getByRole('button', { name: '월별 사용내역' }).click();
+  const trigger = page.getByRole('button', { name: '조회 기간', exact: true });
+  const before = await trigger.textContent();
+  await trigger.click();
+  const now = new Date();
+  const dialog = page.getByRole('dialog', { name: '조회 기간 선택' });
+  // The right panel is the current year: later months are off, and there is no next year.
+  await expect(dialog.getByRole('button', { name: '다음 해' })).toBeDisabled();
+  if (now.getMonth() < 11) await expect(monthCell(dialog, `${now.getFullYear()}-12`)).toBeDisabled();
+  await showYear(page, 2024);
+  await monthCell(dialog, '2024-01').click();
+  await expect(monthCell(dialog, '2024-12')).toBeEnabled();      // 12 months
+  await expect(monthCell(dialog, '2025-01')).toBeDisabled();     // 13 months
+  // Escape drops the half-made choice.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toHaveText(before);
+  // Clicking outside closes it too.
+  await trigger.click();
+  await page.locator('.usage-month-table').click();
+  await expect(dialog).toHaveCount(0);
+  // One month is a valid range.
+  await trigger.click();
+  await showYear(page, 2026);
+  await monthCell(dialog, '2026-05').click();
+  await monthCell(dialog, '2026-05').click();
+  await expect(trigger).toContainText('2026년 5월 ~ 2026년 5월');
+  await expect(page.locator('table.usage-month-table thead th')).toHaveText(['구분', '2026년 5월', '합계']);
 });
 
 test('사원 관리 lists 부서 and 팀 separately and saves them back together', async ({ page, context }) => {

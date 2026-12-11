@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   changePercent, CompanyUsageContractError, currentPeriodYm, departmentParts, formatPeriodYm,
-  joinDepartment, mapCompanyUsage, monthRange, shiftPeriodYm,
+  joinDepartment, mapCompanyUsage, monthDistance, monthRange, shiftPeriodYm,
 } from '../src/companyUsage.js';
 
 function payload(overrides = {}) {
@@ -116,4 +116,13 @@ test('monthRange lists months oldest first, swaps a reversed range and keeps the
   assert.equal(capped[0], '2025-04');
   assert.equal(capped.at(-1), '2026-03');
   assert.deepEqual(monthRange('bad', '2026-03'), []);
+});
+
+test('monthDistance counts whole months across years', () => {
+  assert.equal(monthDistance('2026-01', '2026-01'), 0);
+  assert.equal(monthDistance('2025-11', '2026-02'), 3);
+  assert.equal(monthDistance('2026-02', '2025-11'), -3);
+  assert.equal(monthDistance('2024-01', '2024-12'), 11);
+  assert.equal(monthDistance('2024-01', '2025-01'), 12);
+  assert.ok(Number.isNaN(monthDistance('bad', '2026-01')));
 });

@@ -48,6 +48,7 @@ test('사원별 사용내역 shows only the six columns, with cancelled meals ta
   await open(page, context);
   await page.getByRole('navigation', { name: '업체 관리자 메뉴' }).getByRole('button', { name: '사용 내역', exact: true }).click();
   const table = page.locator('.company-usage-page table');
+  await expect(table.locator('thead th')).toHaveCount(6);   // wait for the load; allTextContents does not
   expect(await headers(table)).toEqual(['사원명', '부서', '팀', '사번', '사용수량', '사용금액']);
   const used = Number(thisMonth().slice(5)) + 2;
   const first = table.locator('tbody tr').nth(0).locator('td');

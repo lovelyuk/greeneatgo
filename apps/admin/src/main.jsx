@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AlertTriangle, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, ChevronDown, Coffee, CreditCard, Download, FileSpreadsheet, FileText, Home, LogOut, QrCode, RefreshCw, Search, Send, Settings, Users, WalletCards, X, XCircle } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, ChevronDown, Coffee, CreditCard, Download, FileSpreadsheet, FileText, Home, LogOut, Printer, QrCode, RefreshCw, Search, Send, Settings, Users, WalletCards, X, XCircle } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import Cropper from 'react-easy-crop';
 import './style.css';
@@ -20,6 +20,8 @@ import { contractFormFromItem, subsidyContractInvalid } from './contractForm.js'
 import { PREPURCHASE_MAX_QUANTITY, PREPURCHASE_MAX_UNIT_PRICE, prepurchaseChargeInvalid, prepurchaseChargePayload, prepurchaseChargeTotal, prepurchaseItems } from './prepurchase.js';
 import { captureGeneration, generationIsCurrent } from './generationGuard.js';
 import { currentPeriodYm, departmentParts, formatPeriodYm, joinDepartment, mapCompanyUsage, monthDistance, monthRange, shiftPeriodYm } from './companyUsage.js';
+import { dailyUsageSheet, displayCell, employeeUsageSheet, monthlyUsageSheet, usageSheetPrintHtml, usageSheetXlsx } from './usageExport.js';
+import { XLSX_MIME } from './simpleXlsx.js';
 import { filterMerchantTransactions, merchantMealPaymentIds, merchantRecentKpis, reconcileMerchantPaymentFeed } from './merchantPaymentFeed.js';
 import { BANNER_PLACEMENTS, apiItems, bannerCtr, bannerFormFromItem, bannerListQuery, bannerStatsContract, bannerStatus, imageRatioStatus, isHttpsUrl, normalizeBannerPayload, utcIsoToLocalDateTime } from './partnerBanner.js';
 import {
@@ -2470,13 +2472,14 @@ function MerchantScreen({ section, companyItems, onCompanyDetail, onCompanyActio
   return Screen ? <Screen token={token} /> : null;
 }
 
-function CompanyUsagePeriod({ value, onChange, disabled }) {
+function CompanyUsagePeriod({ value, onChange, disabled, children }) {
   const maxYm = currentPeriodYm();
   const nextDisabled = disabled || value >= maxYm;
   return <div className="company-usage-period" aria-label="조회 월 선택">
     <button type="button" className="ghost" onClick={() => onChange(shiftPeriodYm(value, -1))} disabled={disabled} aria-label="이전 달">이전 달</button>
     <label><span className="sr-only">조회 월</span><input type="month" value={value} max={maxYm} onChange={(event) => event.target.value && onChange(event.target.value > maxYm ? maxYm : event.target.value)} disabled={disabled}/></label>
     <button type="button" className="ghost" onClick={() => onChange(shiftPeriodYm(value, 1))} disabled={nextDisabled} aria-label="다음 달">다음 달</button>
+    {children}
   </div>;
 }
 
@@ -2916,18 +2919,79 @@ function CompanyDashboard({ token, scopeId }) {
 
 const usageCount = (value) => `${value.toLocaleString('ko-KR')}건`;
 
-function CompanyDailyUsage({ usage, ym, onYmChange, loading, error, retry }) {
+// 엑셀 저장: a preview popup first; the same rows go to the Excel file and to the printer.
+function UsageExportDialog({ sheet, onClose }) {
+  const [message, setMessage] = useState('');
+  const closeRef = useRef(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (event) => { if (event.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const saveExcel = () => {
+    try {
+      saveBlob(new Blob([usageSheetXlsx(sheet)], { type: XLSX_MIME }), sheet.filename);
+      setMessage(`${sheet.filename} 파일을 저장했습니다.`);
+    } catch (saveError) { setMessage(saveError.message || '엑셀 파일을 만들지 못했어요.'); }
+  };
+  const print = () => {
+    document.querySelectorAll('iframe.usage-print-frame').forEach((frame) => frame.remove());
+    const frame = document.createElement('iframe');
+    frame.className = 'usage-print-frame';
+    frame.setAttribute('aria-hidden', 'true');
+    frame.title = `${sheet.title} 출력`;
+    frame.onload = () => {
+      const target = frame.contentWindow;
+      if (!target) return;
+      target.onafterprint = () => window.setTimeout(() => frame.remove(), 500);
+      target.focus();
+      target.print();
+      // Printing moves keyboard focus into the hidden page; bring it back so Escape still closes the popup.
+      window.focus();
+      closeRef.current?.focus();
+    };
+    frame.srcdoc = usageSheetPrintHtml(sheet);
+    document.body.appendChild(frame);
+  };
+  const empty = sheet.rows.length === 0;
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="invite-modal usage-export-modal" role="dialog" aria-modal="true" aria-labelledby="usage-export-title">
+      <div className="modal-head"><div><span className="eyebrow">미리보기</span><h2 id="usage-export-title">{sheet.title}</h2><p className="panel-note">{sheet.companyName ? `${sheet.companyName} · ` : ''}{sheet.period}</p></div><button ref={closeRef} type="button" className="ghost" aria-label="닫기" onClick={onClose}><X size={18}/></button></div>
+      <div className="usage-export-preview" tabIndex={0} aria-label={`${sheet.title} 미리보기 표`}>
+        {empty ? <p className="empty-state">저장할 사용 내역이 없습니다.</p> : <table><thead><tr>{sheet.columns.map((column, index) => <th key={index} className={column.kind ? 'money' : undefined}>{column.label}</th>)}</tr></thead><tbody>
+          {sheet.rows.map((cells, rowIndex) => <tr key={rowIndex}>{cells.map((cell, index) => <td key={index} className={cell !== null && typeof cell === 'object' ? 'money' : undefined}>{displayCell(cell)}</td>)}</tr>)}
+          {sheet.total && <tr className="usage-total-row">{sheet.total.map((cell, index) => <td key={index} className={cell !== null && typeof cell === 'object' ? 'money' : undefined}>{cell === '' ? '' : displayCell(cell)}</td>)}</tr>}
+        </tbody></table>}
+      </div>
+      <p className="panel-note usage-export-note">{sheet.note}</p>
+      {message && <p className="usage-export-message" role="status">{message}</p>}
+      <div className="usage-export-actions"><button type="button" className="ghost" onClick={onClose}>닫기</button><button type="button" className="ghost" onClick={print} disabled={empty}><Printer size={16}/> 출력</button><button type="button" className="primary" onClick={saveExcel} disabled={empty}><FileSpreadsheet size={16}/> 엑셀 저장</button></div>
+    </section>
+  </div>;
+}
+
+function UsageExportButton({ build, disabled }) {
+  const [sheet, setSheet] = useState(null);
+  const close = useCallback(() => setSheet(null), []);
+  return <>
+    <button type="button" className="ghost usage-export-button" onClick={() => setSheet(build())} disabled={disabled}><FileSpreadsheet size={16}/> 엑셀 저장</button>
+    {sheet && <UsageExportDialog sheet={sheet} onClose={close}/>}
+  </>;
+}
+
+function CompanyDailyUsage({ usage, ym, onYmChange, loading, error, retry, companyName }) {
   const totals = (usage?.daily ?? []).reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
   return <AdminPage title={null} description="날짜별 사용수량과 사용금액을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
-    <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}/>
+    <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}><UsageExportButton disabled={loading || !usage} build={() => dailyUsageSheet(usage, companyName)}/></CompanyUsagePeriod>
     <CompanyUsageState loading={loading} error={error} retry={retry}/>
     {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>{usage.daily.length === 0 ? <p className="empty-state">선택한 달의 사용 내역이 없습니다.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>날짜</th><th className="money">사원수</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead><tbody>{usage.daily.map((row) => <tr key={row.id}><td>{row.date}</td><td className="money">{row.uniqueUsers.toLocaleString('ko-KR')}명</td><td className="money">{usageCount(row.usedCount)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}<tr className="usage-total-row"><td>합계</td><td className="money">-</td><td className="money">{usageCount(totals.count)}</td><td className="money">{krw(totals.amount)}</td></tr></tbody></table></div>}</article>}
   </AdminPage>;
 }
 
-function CompanyEmployeeUsage({ usage, ym, onYmChange, loading, error, retry }) {
+function CompanyEmployeeUsage({ usage, ym, onYmChange, loading, error, retry, companyName }) {
   return <AdminPage title={null} description="사원별 사용수량과 사용금액을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
-    <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}/>
+    <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}><UsageExportButton disabled={loading || !usage} build={() => employeeUsageSheet(usage, companyName)}/></CompanyUsagePeriod>
     <CompanyUsageState loading={loading} error={error} retry={retry}/>
     {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>{usage.employees.length === 0 ? <p className="empty-state">선택한 달의 사원별 사용 내역이 없습니다.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>사원명</th><th>부서</th><th>팀</th><th>사번</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead><tbody>{usage.employees.map((row) => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.departmentName || '-'}</td><td>{row.teamName || '-'}</td><td>{row.employeeNo || '-'}</td><td className="money">{usageCount(row.usedCount)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}</tbody></table></div>}</article>}
   </AdminPage>;
@@ -3003,7 +3067,7 @@ function MonthRangePicker({ from, to, max, limit, disabled, onChange }) {
 }
 
 const USAGE_MONTH_LIMIT = 12;
-function CompanyMonthlyUsage({ token }) {
+function CompanyMonthlyUsage({ token, companyName }) {
   const maxYm = currentPeriodYm();
   const [from, setFrom] = useState(() => shiftPeriodYm(maxYm, -5));
   const [to, setTo] = useState(maxYm);
@@ -3028,6 +3092,7 @@ function CompanyMonthlyUsage({ token }) {
   return <AdminPage title={null} description="기간을 골라 월별 사용수량과 사용금액을 비교합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
     <div className="company-usage-period company-usage-range">
       <MonthRangePicker from={from} to={to} max={maxYm} limit={USAGE_MONTH_LIMIT} disabled={loading} onChange={(first, last) => { setFrom(first); setTo(last); }}/>
+      <UsageExportButton disabled={loading || !rows?.length} build={() => monthlyUsageSheet(rows, companyName)}/>
     </div>
     <CompanyUsageState loading={loading} error={error} retry={() => setReload((value) => value + 1)}/>
     {rows && <>
@@ -3241,7 +3306,7 @@ function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCo
     'employee-usage': CompanyEmployeeUsage,
   };
   const Screen = screens[section];
-  return Screen ? <Screen token={token} scopeId={scopeId} usage={usage} ym={usageYm} onYmChange={setUsageYm} loading={usageLoading} error={usageError} retry={() => setUsageReload((value) => value + 1)} /> : null;
+  return Screen ? <Screen token={token} scopeId={scopeId} companyName={company?.name} usage={usage} ym={usageYm} onYmChange={setUsageYm} loading={usageLoading} error={usageError} retry={() => setUsageReload((value) => value + 1)} /> : null;
 }
 
 function Dashboard({ session, onLogout }) {

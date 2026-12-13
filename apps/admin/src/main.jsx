@@ -19,7 +19,7 @@ const PlatformAdminScreen = React.lazy(() => import('./PlatformAdminScreen.jsx')
 import { contractFormFromItem, subsidyContractInvalid } from './contractForm.js';
 import { PREPURCHASE_MAX_QUANTITY, PREPURCHASE_MAX_UNIT_PRICE, prepurchaseChargeInvalid, prepurchaseChargePayload, prepurchaseChargeTotal, prepurchaseItems } from './prepurchase.js';
 import { captureGeneration, generationIsCurrent } from './generationGuard.js';
-import { currentPeriodYm, departmentParts, formatPeriodYm, joinDepartment, mapCompanyUsage, monthRange, shiftPeriodYm } from './companyUsage.js';
+import { currentPeriodYm, departmentParts, formatPeriodYm, joinDepartment, mapCompanyUsage, monthDistance, monthRange, shiftPeriodYm } from './companyUsage.js';
 import { filterMerchantTransactions, merchantMealPaymentIds, merchantRecentKpis, reconcileMerchantPaymentFeed } from './merchantPaymentFeed.js';
 import { BANNER_PLACEMENTS, apiItems, bannerCtr, bannerFormFromItem, bannerListQuery, bannerStatsContract, bannerStatus, imageRatioStatus, isHttpsUrl, normalizeBannerPayload, utcIsoToLocalDateTime } from './partnerBanner.js';
 import {
@@ -2947,6 +2947,61 @@ function UsageBarChart({ title, rows, valueKey, format }) {
   </article>;
 }
 
+// Month range picker: two years side by side. First click is the start, second click the end.
+function MonthRangePicker({ from, to, max, limit, disabled, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [leftYear, setLeftYear] = useState(() => Number(to.slice(0, 4)) - 1);
+  const [anchor, setAnchor] = useState(null);   // first click of a new range
+  const [hover, setHover] = useState(null);
+  const rootRef = useRef(null);
+  const maxYear = Number(max.slice(0, 4));
+  const close = () => { setOpen(false); setAnchor(null); setHover(null); };
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (event) => { if (rootRef.current && !rootRef.current.contains(event.target)) close(); };
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  const toggle = () => { if (open) { close(); return; } setLeftYear(Math.min(Number(to.slice(0, 4)), maxYear) - 1); setOpen(true); };
+  // While the end is being chosen, the range follows the pointer.
+  const other = anchor ? (hover ?? anchor) : null;
+  const [start, end] = anchor ? (anchor <= other ? [anchor, other] : [other, anchor]) : [from, to];
+  function pick(ym) {
+    if (!anchor) { setAnchor(ym); setHover(null); return; }
+    const [first, last] = anchor <= ym ? [anchor, ym] : [ym, anchor];
+    close();
+    onChange(first, last);
+  }
+  const panel = (year) => <div className="month-range-panel" key={year} role="group" aria-label={`${year}년`}>
+    <div className="month-range-grid">{Array.from({ length: 12 }, (_, index) => {
+      const ym = `${year}-${String(index + 1).padStart(2, '0')}`;
+      const tooFar = anchor !== null && Math.abs(monthDistance(anchor, ym)) >= limit;
+      const blocked = ym > max || tooFar;
+      const edge = ym === start || ym === end;
+      const inside = ym > start && ym < end;
+      return <button type="button" key={ym} className={`month-range-cell${edge ? ' is-edge' : ''}${inside ? ' is-inside' : ''}${ym === start ? ' is-start' : ''}${ym === end ? ' is-end' : ''}`}
+        disabled={blocked} aria-label={`${year}년 ${index + 1}월`} aria-pressed={edge || inside}
+        onClick={() => pick(ym)} onMouseEnter={() => anchor && !blocked && setHover(ym)}>{index + 1}월</button>;
+    })}</div>
+  </div>;
+  return <div className="month-range" ref={rootRef}>
+    <button type="button" className="month-range-trigger" aria-label="조회 기간" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={toggle}>
+      <CalendarDays size={17} aria-hidden="true"/><span>{formatPeriodYm(from)} ~ {formatPeriodYm(to)}</span>
+    </button>
+    {open && <div className="month-range-popover" role="dialog" aria-label="조회 기간 선택">
+      <div className="month-range-head">
+        <button type="button" className="month-range-nav" aria-label="이전 해" onClick={() => setLeftYear((year) => year - 1)}>‹</button>
+        <strong>{leftYear}년</strong><strong>{leftYear + 1}년</strong>
+        <button type="button" className="month-range-nav" aria-label="다음 해" disabled={leftYear + 1 >= maxYear} onClick={() => setLeftYear((year) => year + 1)}>›</button>
+      </div>
+      <div className="month-range-panels">{panel(leftYear)}{panel(leftYear + 1)}</div>
+      <p className="month-range-hint" role="status">{anchor ? `${formatPeriodYm(anchor)}부터 — 끝 월을 눌러 주세요. (최대 ${limit}개월)` : `시작 월을 누른 다음 끝 월을 눌러 주세요. (최대 ${limit}개월)`}</p>
+    </div>}
+  </div>;
+}
+
 const USAGE_MONTH_LIMIT = 12;
 function CompanyMonthlyUsage({ token }) {
   const maxYm = currentPeriodYm();
@@ -2958,7 +3013,6 @@ function CompanyMonthlyUsage({ token }) {
   const [reload, setReload] = useState(0);
   const months = monthRange(from, to, USAGE_MONTH_LIMIT);
   const monthsKey = months.join(',');
-  const trimmed = monthRange(from, to, 1200).length > months.length;
   useEffect(() => {
     if (!months.length) return undefined;
     const controller = new AbortController();
@@ -2970,15 +3024,11 @@ function CompanyMonthlyUsage({ token }) {
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [token, monthsKey, reload]);
-  const pick = (setter) => (event) => { if (event.target.value) setter(event.target.value > maxYm ? maxYm : event.target.value); };
   const total = (rows ?? []).reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
   return <AdminPage title={null} description="기간을 골라 월별 사용수량과 사용금액을 비교합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
-    <div className="company-usage-period company-usage-range" aria-label="조회 기간 선택">
-      <label>시작 월<input type="month" aria-label="시작 월" value={from} max={maxYm} onChange={pick(setFrom)} disabled={loading}/></label>
-      <span aria-hidden="true">~</span>
-      <label>끝 월<input type="month" aria-label="끝 월" value={to} max={maxYm} onChange={pick(setTo)} disabled={loading}/></label>
+    <div className="company-usage-period company-usage-range">
+      <MonthRangePicker from={from} to={to} max={maxYm} limit={USAGE_MONTH_LIMIT} disabled={loading} onChange={(first, last) => { setFrom(first); setTo(last); }}/>
     </div>
-    {trimmed && <p className="panel-note usage-range-note" role="status">한 번에 {USAGE_MONTH_LIMIT}개월까지 볼 수 있어요. 끝 월부터 {USAGE_MONTH_LIMIT}개월만 표시했어요.</p>}
     <CompanyUsageState loading={loading} error={error} retry={() => setReload((value) => value + 1)}/>
     {rows && <>
       <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(rows[0].ym)} ~ {formatPeriodYm(rows.at(-1).ym)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>

@@ -89,6 +89,13 @@ export function joinDepartment(department, team) {
   return [department, team].map((part) => String(part ?? '').trim()).filter(Boolean).join(TEAM_SEPARATOR);
 }
 
+// Whole months from `from` to `to` (negative when `to` is earlier). NaN for a malformed month.
+export function monthDistance(from, to) {
+  if (!YM_PATTERN.test(from) || !YM_PATTERN.test(to)) return Number.NaN;
+  const index = (ym) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5)) - 1;
+  return index(to) - index(from);
+}
+
 // Every month from `from` to `to` (YYYY-MM, inclusive), oldest first; at most `limit` months, newest kept.
 export function monthRange(from, to, limit = 12) {
   if (!YM_PATTERN.test(from) || !YM_PATTERN.test(to)) return [];

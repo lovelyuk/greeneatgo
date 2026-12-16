@@ -4,10 +4,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { mapRevenueDetail, mapRevenueSummary, partyByName, won } from './revenueBasis.js';
 import './revenueBasis.css';
 
-function Card({ tone, label, value, lines }) {
+function Card({ tone, label, value, quantity, lines }) {
   return <article className={`dash-card revenue-basis-card revenue-basis-${tone}`}>
     <span className="revenue-basis-label">{label}</span>
-    <strong className="revenue-basis-value">{won(value)}</strong>
+    <div className="revenue-basis-figure"><strong className="revenue-basis-value">{won(value)}</strong>{quantity && <span className="revenue-basis-quantity">{quantity}</span>}</div>
     {lines.map((line) => <small key={line}>{line}</small>)}
   </article>;
 }
@@ -105,13 +105,13 @@ export default function RevenueBasisPanel({ period, fetcher, openName = '', onOp
   const { paid, usage, unbilled, parties } = summary;
   return <section className="revenue-basis-section" aria-label="매출 기준별 현황">
     <div className="revenue-basis">
-      <Card tone="paid" label="매출 (결제·발행 기준)" value={paid.revenue} lines={[
-        `식권 결제 ${won(paid.payment)} − 환불 ${won(paid.refund)}`,
+      <Card tone="paid" label="매출 (결제·발행 기준)" value={paid.revenue} quantity={`결제 ${paid.paymentCount.toLocaleString('ko-KR')}건`} lines={[
+        `식권 결제 ${won(paid.payment)} (${paid.paymentCount.toLocaleString('ko-KR')}건) − 환불 ${won(paid.refund)}${paid.refundCount ? ` (${paid.refundCount.toLocaleString('ko-KR')}건)` : ''}`,
         ...(paid.subsidy || paid.subsidyCount ? [`회사 보조금 ${won(paid.subsidy)} (${paid.subsidyCount.toLocaleString('ko-KR')}장 · 식권 구매일 기준)`] : []),
         `세금계산서 발행 ${won(paid.invoice)} (${paid.invoiceCount}건)`,
         ...(paid.point ? [`포인트 사용 ${won(paid.point)}은 제외 (회사 청구 시 매출)`] : []),
       ]}/>
-      <Card tone="usage" label="식사 제공 (사용 기준)" value={usage.amount} lines={[`${usage.count.toLocaleString('ko-KR')}끼 · 식사한 날 기준`, '아래 그래프와 순위표는 이 기준입니다']}/>
+      <Card tone="usage" label="식사 제공 (사용 기준)" value={usage.amount} quantity={`${usage.count.toLocaleString('ko-KR')}끼`} lines={[`사용 수량 ${usage.count.toLocaleString('ko-KR')}끼 · 식사한 날 기준`, '아래 그래프와 순위표는 이 기준입니다']}/>
       <Card tone="unbilled" label="미청구 장부 금액" value={unbilled.amount} lines={[unbilled.count ? `세금계산서 발행 전 정산 ${unbilled.count}건` : '세금계산서 발행 전 금액 없음', '조회 기간과 관계없는 현재 잔액']}/>
     </div>
     <article className="dash-card dash-detail-card revenue-basis-table">

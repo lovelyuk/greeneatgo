@@ -9,6 +9,9 @@
 .revenue-basis-unbilled { border-left-color: #e0a038; }
 .revenue-basis-label { color: var(--text-muted, #6c7a70); font-size: 13px; }
 .revenue-basis-value { color: var(--text-primary, #14351f); font-size: 26px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.revenue-basis-figure { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.revenue-basis-quantity { color: var(--text-primary, #14351f); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.revenue-basis-quantity::before { content: '·'; margin-right: 10px; color: var(--text-muted, #849087); font-weight: 400; }
 .revenue-basis-card small { color: var(--text-muted, #849087); font-size: 12px; line-height: 1.5; }
 .revenue-basis-table td small { color: var(--text-muted, #849087); font-size: 12px; }
 .revenue-basis-table th:not(:first-child), .revenue-basis-table td:not(:first-child) { text-align: right; }

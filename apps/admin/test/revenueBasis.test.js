@@ -12,11 +12,11 @@ test('summary maps both bases and tolerates missing fields', () => {
       { name: '키 없음' },
     ],
   });
-  assert.deepEqual(summary.paid, { revenue: 262000, payment: 94000, refund: 8000, netPayment: 86000, invoice: 176000, invoiceCount: 1, subsidy: 5000, subsidyCount: 5, paymentCount: 3, point: 1000 });
+  assert.deepEqual(summary.paid, { revenue: 262000, payment: 94000, refund: 8000, netPayment: 86000, invoice: 176000, invoiceCount: 1, subsidy: 5000, subsidyCount: 5, paymentCount: 3, refundCount: 0, point: 1000 });
   assert.deepEqual(summary.usage, { amount: 19800, count: 3 });
   assert.deepEqual(summary.unbilled, { amount: 19800, count: 2 });
   assert.deepEqual(summary.parties.map((party) => [party.key, party.unbilled_amount, party.invoice_amount]), [['c1', 8800, 176000], ['personal', 0, 0]]);
-  assert.deepEqual(mapRevenueSummary(undefined), { paid: { revenue: 0, payment: 0, refund: 0, netPayment: 0, invoice: 0, invoiceCount: 0, subsidy: 0, subsidyCount: 0, paymentCount: 0, point: 0 }, usage: { amount: 0, count: 0 }, unbilled: { amount: 0, count: 0 }, parties: [] });
+  assert.deepEqual(mapRevenueSummary(undefined), { paid: { revenue: 0, payment: 0, refund: 0, netPayment: 0, invoice: 0, invoiceCount: 0, subsidy: 0, subsidyCount: 0, paymentCount: 0, refundCount: 0, point: 0 }, usage: { amount: 0, count: 0 }, unbilled: { amount: 0, count: 0 }, parties: [] });
   assert.equal(partyByName(summary.parties, ' 합성테크 ').key, 'c1');
   assert.equal(partyByName(summary.parties, '기타'), null);
   assert.equal(partyByName(summary.parties, ''), null);

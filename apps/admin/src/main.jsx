@@ -17,6 +17,8 @@ const PurchaseApp = React.lazy(() => import('./PurchaseApp.jsx'));
 const CounterScanApp = React.lazy(() => import('./CounterScanApp.jsx'));
 const PlatformAdminScreen = React.lazy(() => import('./PlatformAdminScreen.jsx'));
 import { contractFormFromItem, subsidyContractInvalid } from './contractForm.js';
+import { PrepurchaseBuy } from './CompanyPrepurchaseBuy.jsx';
+import { paidByLabel, purchasableItems } from './companyPrepurchase.js';
 import { PREPURCHASE_MAX_QUANTITY, PREPURCHASE_MAX_UNIT_PRICE, prepurchaseChargeInvalid, prepurchaseChargePayload, prepurchaseChargeTotal, prepurchaseItems } from './prepurchase.js';
 import { captureGeneration, generationIsCurrent } from './generationGuard.js';
 import { currentPeriodYm, departmentParts, formatPeriodYm, joinDepartment, mapCompanyUsage, monthDistance, monthRange, shiftPeriodYm } from './companyUsage.js';
@@ -3349,7 +3351,7 @@ function MerchantVoucherCharge({ request }) {
     </section></div>}
   </AdminPage>;
 }
-// 선구매 현황: what the company bought in advance and how much is left. Read-only.
+// 선구매 현황: what the company bought in advance and how much is left, and 식권구매 through the payment provider.
 function CompanyPrepurchaseScreen({ token }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -3368,22 +3370,26 @@ function CompanyPrepurchaseScreen({ token }) {
   const low = data?.low_remaining ?? 10;
   const items = data?.items ?? [];
   const several = items.length > 1;
+  const canBuy = purchasableItems(data).length > 0;
+  const [bought, setBought] = useState('');
   return <AdminPage title={null} description="미리 구매한 식권의 남은 수량과 구매 이력을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-prepurchase-page">
     {loading && <p className="empty-state" role="status">선구매 현황을 불러오는 중입니다.</p>}
     {error && <div className="alert error" role="alert">{error} <button type="button" className="ghost" onClick={() => setReload((value) => value + 1)}>다시 시도</button></div>}
+    {bought && <div className="alert success" role="status" aria-live="polite">{bought}</div>}
+    {data && !error && canBuy && <div className="prepurchase-buy-bar"><PrepurchaseBuy data={data} apiBaseUrl={apiBaseUrl} request={(path, options) => apiFetch(path, token, options)} onPaid={(status) => { setBought(`식권 ${Number(status?.quantity ?? 0).toLocaleString('ko-KR')}식을 구매했어요.`); setReload((value) => value + 1); }}/></div>}
     {data && !loading && !error && <>
       {data.total_remaining === 0
-        ? <div className="alert error" role="alert">남은 식권이 없어요. 지금은 회사 식권으로 결제할 수 없으니 식당에 추가 구매를 요청해 주세요.</div>
-        : data.total_remaining <= low && <div className="alert warning" role="status">남은 식권이 {count(data.total_remaining)}이에요. 곧 소진되니 식당에 추가 구매를 요청해 주세요.</div>}
+        ? <div className="alert error" role="alert">남은 식권이 없어요. 지금은 회사 식권으로 결제할 수 없으니 {canBuy ? '식권구매로 충전해 주세요.' : '식당에 추가 구매를 요청해 주세요.'}</div>
+        : data.total_remaining <= low && <div className="alert warning" role="status">남은 식권이 {count(data.total_remaining)}이에요. 곧 소진되니 {canBuy ? '식권구매로 충전해 주세요.' : '식당에 추가 구매를 요청해 주세요.'}</div>}
       <section className="prepurchase-summary" aria-label="선구매 요약">
         <article className="panel"><span>남은 수량</span><strong>{count(data.total_remaining)}</strong></article>
         <article className="panel"><span>사용한 수량</span><strong>{count(data.total_purchased - data.total_remaining)}</strong></article>
         <article className="panel"><span>구매한 수량</span><strong>{count(data.total_purchased)}</strong></article>
       </section>
       {items.map((item) => <article className="panel" key={item.merchant_id}>
-        <div className="panel-title"><div><h3>{several ? `${item.merchant_name ?? '식당'} 구매 이력` : '구매 이력'}</h3><p className="panel-note">{several ? `남은 수량 ${count(item.remaining_quantity)} · ` : ''}먼저 구매한 식권부터 차례로 사용돼요. 구매 등록은 식당에서 합니다.</p></div></div>
-        {item.batches.length === 0 ? <p className="empty-state">아직 구매 이력이 없어요.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>구매일</th><th className="money">구매 수량</th><th className="money">단가</th><th className="money">구매 금액</th><th className="money">사용</th><th className="money">남음</th></tr></thead><tbody>
-          {item.batches.map((batch) => <tr key={batch.id}><td>{String(batch.purchased_at ?? '').slice(0, 10)}</td><td className="money">{count(batch.purchase_quantity)}</td><td className="money">{krw(batch.unit_price)}</td><td className="money">{krw(batch.total_amount)}</td><td className="money">{count(batch.used_quantity)}</td><td className="money">{count(batch.remaining_quantity)}</td></tr>)}
+        <div className="panel-title"><div><h3>{several ? `${item.merchant_name ?? '식당'} 구매 이력` : '구매 이력'}</h3><p className="panel-note">{several ? `남은 수량 ${count(item.remaining_quantity)} · ` : ''}먼저 구매한 식권부터 차례로 사용돼요. {canBuy ? '위 식권구매로 직접 구매하거나 식당에 등록을 요청할 수 있어요.' : '구매 등록은 식당에서 합니다.'}</p></div></div>
+        {item.batches.length === 0 ? <p className="empty-state">아직 구매 이력이 없어요.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>구매일</th><th className="money">구매 수량</th><th className="money">단가</th><th className="money">구매 금액</th><th className="money">사용</th><th className="money">남음</th><th>결제 방법</th></tr></thead><tbody>
+          {item.batches.map((batch) => <tr key={batch.id}><td>{String(batch.purchased_at ?? '').slice(0, 10)}</td><td className="money">{count(batch.purchase_quantity)}</td><td className="money">{krw(batch.unit_price)}</td><td className="money">{krw(batch.total_amount)}</td><td className="money">{count(batch.used_quantity)}</td><td className="money">{count(batch.remaining_quantity)}</td><td>{paidByLabel(batch.paid_by)}</td></tr>)}
         </tbody></table></div>}
       </article>)}
       <p className="panel-note">누가 언제 사용했는지는 '사용 내역'에서 볼 수 있어요.</p>

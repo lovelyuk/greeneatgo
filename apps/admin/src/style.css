@@ -2383,3 +2383,22 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
   .voucher-charge-form { grid-template-columns: 1fr; }
   .voucher-charge-search input { min-width: 0; width: 100%; }
 }
+
+/* 선구매 현황 → 식권구매 */
+.prepurchase-buy-bar { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+.prepurchase-buy-button { min-height: 44px; padding: 0 26px; font-size: 16px; }
+.prepurchase-buy-modal { width: min(460px, calc(100vw - 32px)); }
+.prepurchase-buy-form { display: grid; gap: 14px; }
+.prepurchase-buy-form > label { display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.prepurchase-buy-form input[type="number"], .prepurchase-buy-form select { min-height: 44px; padding: 8px 12px; font-size: 16px; }
+.prepurchase-buy-line { display: flex; justify-content: space-between; align-items: baseline; margin: 0; font-size: 14px; color: var(--text-secondary); }
+.prepurchase-buy-line strong { font-size: 16px; color: var(--text-primary); }
+.prepurchase-buy-methods { display: flex; gap: 10px; margin: 0; padding: 0; border: 0; }
+.prepurchase-buy-methods legend { padding: 0; margin-bottom: 6px; font-size: 13px; color: var(--text-secondary); }
+.prepurchase-buy-methods label { flex: 1; display: flex; align-items: center; gap: 8px; padding: 11px 14px; border: 1px solid var(--border-strong, #cfd8d2); border-radius: 10px; cursor: pointer; font-weight: 600; color: var(--text-primary); }
+.prepurchase-buy-methods label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.prepurchase-buy-methods input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.prepurchase-buy-total { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg-subtle, #f6f9f7); font-size: 15px; color: var(--text-primary); display: flex; justify-content: space-between; align-items: baseline; }
+.prepurchase-buy-total strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.prepurchase-buy-state { display: grid; gap: 8px; }
+.prepurchase-buy-state p { margin: 0; color: var(--text-primary); line-height: 1.5; }

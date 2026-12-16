@@ -20,10 +20,17 @@ PAYABLE_ROUTES = {
     ("GET", "/v1/payments/checkout/{checkout_token}", "checkout"),
     ("POST", "/v1/payments/checkout/{checkout_token}/sdk", "checkout_sdk"),
 }
+# A company's prepaid-ticket order is created through an RPC (not a table insert), so it is listed by hand.
+COMPANY_PAYABLE_ROUTES = {
+    ("POST", "/v1/admin/company-prepurchase/orders"),
+    ("POST", "/v1/admin/company-prepurchase/orders/{order_id}/sdk"),
+}
 BLOCKED_PATHS = [
     "/v1/vouchers/purchase", "/v1/vouchers/purchase-subsidized",
     "/v1/payments/checkout/offline-fixture",
     "/v1/payments/checkout/offline-fixture/sdk",
+    "/v1/admin/company-prepurchase/orders",
+    "/v1/admin/company-prepurchase/orders/GE-P-offline/sdk",
 ]
 
 
@@ -119,8 +126,9 @@ def test_options_transparent(path):
 
 
 def test_every_other_actual_route_passes_through(real_app):
-    payable = {(method, path) for method, path, _ in PAYABLE_ROUTES}
+    payable = {(method, path) for method, path, _ in PAYABLE_ROUTES} | COMPANY_PAYABLE_ROUTES
     inventory = route_inventory(real_app)
+    assert COMPANY_PAYABLE_ROUTES <= {(method, path) for method, path, _ in inventory}
     assert len(inventory) > 100  # Never let lazy routing turn coverage into a no-op.
     for method, template, _ in inventory:
         if (method, template) in payable:

@@ -1292,6 +1292,8 @@ def refund_purchase_order(payload: MerchantRefundRequest, token: str = Depends(b
         })
         if not rows:
             raise _error(404, "ORDER_NOT_FOUND", "해당 고객의 구매 주문을 찾을 수 없어요")
+        if rows[0].get("pay_type") == "prepurchase":
+            raise _error(409, "PREPURCHASE_ORDER", "업체가 결제한 선구매 식권은 이 화면에서 환불할 수 없어요. 고객센터로 문의해 주세요")
         if str(rows[0].get("payment_method") or "").upper() in ("MANUAL_PAID", "MANUAL_FREE"):
             # A manual charge never went through the payment provider: it is taken back in 식권충전.
             raise _error(409, "MANUAL_CHARGE", "수기로 넣은 식권은 식권충전 메뉴의 충전 내역에서 회수해 주세요")

@@ -243,7 +243,11 @@ def checkout_sdk(checkout_token: str, token: str = Depends(bearer_token),
         raise _error(502, "SUPABASE_ERROR", "결제 주문을 불러오지 못했어요") from exc
     if not rows:
         raise _error(404, "ORDER_NOT_FOUND", "결제할 주문이 없거나 이미 처리됐어요")
-    order = rows[0]
+    return sdk_checkout_response(repo, settings, rows[0], success_url, fail_url, close_url)
+
+
+def sdk_checkout_response(repo: JoinRepository, settings, order: dict, success_url: str, fail_url: str, close_url: str) -> JSONResponse:
+    """The one-shot PC TOTAL payload of a ready order the caller has already proved to own."""
     pay_method = str(order.get("requested_payment_method") or "TOTAL")
     if pay_method == "BANK":
         raise _error(409, "SDK_PAYMENT_METHOD_UNSUPPORTED", "계좌이체 전용 주문은 기존 결제창을 이용해 주세요")

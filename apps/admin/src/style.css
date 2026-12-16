@@ -2348,3 +2348,38 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
   .billing-filter-divider { display: none; }
   .billing-search { margin-left: 0; width: 100%; justify-content: center; }
 }
+
+/* 식권충전 (manual voucher charge) */
+.voucher-charge-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 16px; }
+.voucher-charge-search label, .voucher-charge-form > label { display: grid; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.voucher-charge-search input { min-height: 42px; min-width: 240px; padding: 8px 12px; font-size: 16px; }
+.voucher-charge-search button { min-height: 42px; padding: 0 22px; }
+.voucher-charge-member { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--border, #e6ebe7); border-radius: 12px; background: var(--bg-subtle, #f6f9f7); }
+.voucher-charge-member dt { font-size: 12px; color: var(--text-secondary); }
+.voucher-charge-member dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; color: var(--text-primary); }
+.voucher-charge-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: end; }
+.voucher-charge-form input, .voucher-charge-form select { min-height: 42px; padding: 8px 12px; width: 100%; }
+.voucher-charge-kind { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; border: 0; }
+.voucher-charge-kind legend { padding: 0; margin-bottom: 6px; font-size: 12px; color: var(--text-secondary); }
+.voucher-charge-kind label { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--border-strong, #cfd8d2); border-radius: 10px; cursor: pointer; font-weight: 600; color: var(--text-primary); }
+.voucher-charge-kind label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.voucher-charge-kind small { font-weight: 400; color: var(--text-secondary); }
+.voucher-charge-form .voucher-charge-kind input[type="radio"] { flex: none; width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
+.voucher-charge-kind label > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.voucher-charge-memo { grid-column: 1 / -1; }
+.voucher-charge-submit { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
+.voucher-charge-submit span { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+.voucher-charge-submit button { min-height: 44px; min-width: 120px; }
+.voucher-charge-table td small { color: var(--text-secondary); }
+.voucher-charge-table th.money, .voucher-charge-table td.money { text-align: right; white-space: nowrap; }
+.voucher-charge-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.voucher-charge-badge.paid { color: #fff; background: var(--accent); }
+.voucher-charge-badge.free { color: #315A91; background: #E7F0FF; }
+.voucher-charge-badge.revoked { color: #A52D25; background: #FDE8E5; }
+.voucher-charge-revoked td { color: var(--text-muted, #9aa49d); }
+.merchant-tabs .merchant-voucher-charge-nav { margin-top: 2px; }
+@media (max-width: 900px) {
+  .voucher-charge-member { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .voucher-charge-form { grid-template-columns: 1fr; }
+  .voucher-charge-search input { min-width: 0; width: 100%; }
+}

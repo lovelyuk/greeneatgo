@@ -771,3 +771,15 @@ def test_payment_history_receipt_hides_other_merchant_entries(repo_class):
     assert isinstance(raised.value.detail, dict)
     assert raised.value.detail["code"] == "RECEIPT_NOT_FOUND"
     assert repo.client.rest_get.call_args.args[1]["merchant_id"] == "eq.merchant-1"
+
+
+@pytest.mark.parametrize("method,amount", [("MANUAL_PAID", 24000), ("MANUAL_FREE", 0), ("manual_free", 0)])
+def test_a_manual_voucher_charge_is_never_refunded_through_the_payment_provider(method, amount):
+    with patch("app.routers.merchant_admin.JoinRepository") as repo_class:
+        repo = repo_class.return_value
+        _configure_card_refund_repo(repo, order_id="GE-M-00000000000000000001")
+        repo.client.rest_get.return_value[0].update({"payment_method": method, "amount": amount, "provider_payment_key": None})
+        with pytest.raises(HTTPException) as refused:
+            refund_purchase_order(MerchantRefundRequest(account_id="account-123", order_id="GE-M-00000000000000000001"), token="fixture")
+    assert refused.value.status_code == 409 and refused.value.detail["code"] == "MANUAL_CHARGE"
+    repo.client.rpc.assert_not_called()          # no refund claim, nothing sent anywhere

@@ -35,7 +35,7 @@ PERSONAL = "personal"
 PERSONAL_NAME = "개인 고객"
 # A tax invoice counts once it is issued; later NTS transmission keeps it issued.
 _ISSUED_SETTLEMENT_STATES = ("issued", "nts_sending", "nts_accepted")
-_METHOD_LABELS = {"CARD": "카드", "BANK": "계좌이체", "NAVERPAY": "네이버페이", "KAKAOPAY": "카카오페이"}
+_METHOD_LABELS = {"CARD": "카드", "BANK": "계좌이체", "NAVERPAY": "네이버페이", "KAKAOPAY": "카카오페이", "MANUAL_PAID": "수기 충전"}
 
 
 def _bounds(period_from: date, period_to: date) -> tuple[str, str]:
@@ -136,6 +136,8 @@ def _load(repo: JoinRepository, merchant_id: str, start_iso: str, end_iso: str) 
         "merchant_id": f"eq.{merchant_id}", "status": "in.(done,refunded)",
         "and": f"(approved_at.gte.{start_iso},approved_at.lt.{end_iso})", "order": "approved_at.desc",
     })
+    # A free manual charge (식권충전, 무료) is not a payment: nothing was paid for it.
+    payments = [row for row in payments if str(row.get("payment_method") or "").upper() != "MANUAL_FREE"]
     refunds = _paged_get(repo, "refund_requests", {
         "select": "id,order_id,user_id,refund_amount,point_amount,status,created_at,completed_at",
         "merchant_id": f"eq.{merchant_id}", "status": "eq.completed",

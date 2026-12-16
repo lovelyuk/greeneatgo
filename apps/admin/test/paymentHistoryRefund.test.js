@@ -44,3 +44,11 @@ test('keeps refund entry point out of the dashboard and next to each receipt', a
   assert.equal(feature.includes('refund_account'), false);
   assert.equal(feature.includes('e.status === 422'), false);
 });
+
+test('vouchers put in by hand are labelled as such and are never refundable from the payment list', () => {
+  assert.equal(paymentMethodLabel({ payment_method: 'MANUAL_PAID', amount: 24000 }), '수기 충전');
+  assert.equal(paymentMethodLabel({ payment_method: 'MANUAL_FREE', amount: 0 }), '무료 지급');
+  assert.deepEqual(refundButtonState({ ...payment, payment_method: 'MANUAL_PAID' }), { completed: false, disabled: true, label: '환불' });
+  assert.deepEqual(refundButtonState({ ...payment, payment_method: 'manual_free' }), { completed: false, disabled: true, label: '환불' });
+  assert.equal(refundButtonState({ ...payment, payment_method: 'CARD' }).disabled, false);
+});

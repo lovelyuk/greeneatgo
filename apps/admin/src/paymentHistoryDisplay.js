@@ -18,7 +18,9 @@ export function refundButtonState(item = {}) {
     || Number(item.refund_amount ?? 0) > 0;
   // Vouchers put in by hand are taken back in 식권충전, never refunded through the payment provider.
   const manual = String(item.payment_method ?? '').toUpperCase().startsWith('MANUAL_');
-  const actionable = !completed && !manual
+  // A company's prepaid purchase turned into tickets the company may already be using: no refund from this list.
+  const prepaid = item.pay_type === 'prepurchase';
+  const actionable = !completed && !manual && !prepaid
     && String(item.status ?? '').toLowerCase() === 'done'
     && Boolean(item.order_id)
     && Boolean(item.user_id);

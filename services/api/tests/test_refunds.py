@@ -783,3 +783,14 @@ def test_a_manual_voucher_charge_is_never_refunded_through_the_payment_provider(
             refund_purchase_order(MerchantRefundRequest(account_id="account-123", order_id="GE-M-00000000000000000001"), token="fixture")
     assert refused.value.status_code == 409 and refused.value.detail["code"] == "MANUAL_CHARGE"
     repo.client.rpc.assert_not_called()          # no refund claim, nothing sent anywhere
+
+
+def test_a_companys_prepaid_purchase_is_not_refunded_from_the_payment_list():
+    with patch("app.routers.merchant_admin.JoinRepository") as repo_class:
+        repo = repo_class.return_value
+        _configure_card_refund_repo(repo, order_id="GE-P-" + "a" * 32)
+        repo.client.rest_get.return_value[0].update({"pay_type": "prepurchase", "payment_method": "CARD"})
+        with pytest.raises(HTTPException) as refused:
+            refund_purchase_order(MerchantRefundRequest(account_id="account-123", order_id="GE-P-" + "a" * 32), token="fixture")
+    assert refused.value.status_code == 409 and refused.value.detail["code"] == "PREPURCHASE_ORDER"
+    repo.client.rpc.assert_not_called()

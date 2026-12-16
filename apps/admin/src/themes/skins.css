@@ -562,3 +562,11 @@
 :root[data-skin="forest"] .receipt-modal-body,
 :root[data-skin="compact"] .receipt-modal-body { background: var(--bg-surface); }
 
+
+/* ---------- settlement list totals (company 청구 내역, restaurant 매출 정산) ---------- */
+:root[data-skin="ticket"] .billing-totals { background: var(--t-warn-bg); border-color: var(--t-warn-fg); }
+:root[data-skin="ticket"] .billing-total + .billing-total { border-color: var(--border-strong); }
+:root[data-skin="ticket"] .billing-total > svg, :root[data-skin="ticket"] .billing-total-all strong { color: var(--t-warn-fg); }
+:root[data-skin="ticket"] .billing-total span, :root[data-skin="ticket"] .billing-total strong { color: var(--text-primary); }
+:root[data-skin="ticket"] .billing-total small { color: var(--text-secondary); }
+:root[data-skin="ticket"] .billing-total-unpaid strong, :root[data-skin="ticket"] .billing-table td.billing-unpaid.is-owed { color: var(--badge-red-fg); }

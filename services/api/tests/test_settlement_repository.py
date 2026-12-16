@@ -275,7 +275,7 @@ class ListNameClient:
                 },
             }]
         if table == "settlement_payments" and params.get("select") == "settlement_id,amount":
-            # The company list adds up amounts only: never who paid, when, or the memo.
+            # The lists add up amounts only: never who paid, when, or the memo.
             return [{"settlement_id": "settlement-1", "amount": 1000}]
         raise AssertionError(f"unexpected table: {table}")
 
@@ -288,8 +288,10 @@ def test_lists_attach_only_safe_party_names_without_deposit_information():
 
     assert company_rows[0]["supplier_information"] == {"name": "그린 식당"}
     assert company_rows[0]["paid_amount"] == 1000
-    assert "paid_amount" not in merchant_rows[0]
-    assert all(table != "settlement_payments" for table, _ in merchant_client.calls)
+    # The restaurant list reports what was received too, from the same amounts-only read.
+    assert merchant_rows[0]["paid_amount"] == 1000
+    assert [params for table, params in merchant_client.calls if table == "settlement_payments"] == [
+        {"select": "settlement_id,amount", "settlement_id": "in.(settlement-1)"}]
     assert merchant_rows[0]["business_information"] == {"name": "그린 업체"}
     assert merchant_rows[0]["tax_invoices"] == [{
         "document_type": "original", "write_date": "2026-07-31",

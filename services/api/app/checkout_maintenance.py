@@ -14,8 +14,10 @@ CHECKOUT_MAINTENANCE_ENABLED = False
 # Match the payable inventory including the owner-bound PC SDK route and
 # slash redirects. ASGI path is already decoded; never unquote it again.
 # Do not inspect query strings. Checkout tokens are exactly one route segment.
+# A company's prepaid-ticket order (create, PC card window) is payable too; its status read is not.
 _PAYABLE_PATH = re.compile(
-    r"/v1/(?:vouchers/(?:purchase|purchase-subsidized)|payments/checkout/[^/]+(?:/sdk)?)/?"
+    r"/v1/(?:vouchers/(?:purchase|purchase-subsidized)|payments/checkout/[^/]+(?:/sdk)?"
+    r"|admin/company-prepurchase/orders(?:/[^/]+/sdk)?)/?"
 )
 
 

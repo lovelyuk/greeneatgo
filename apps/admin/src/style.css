@@ -2417,3 +2417,8 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 .prepurchase-refund-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .prepurchase-refund-cell, .prepurchase-refund-cell + small, .company-prepurchase-page td small.panel-note { white-space: nowrap; }
 .company-prepurchase-page .usage-even-table { min-width: 860px; }
+
+/* 업체 전환 (한 계정으로 여러 업체) */
+.company-switcher select { font-weight: 700; }
+.company-switcher-problem { display: block; margin-top: 4px; color: #A52D25; }
+.invite-existing-note { margin: 0 0 4px; }

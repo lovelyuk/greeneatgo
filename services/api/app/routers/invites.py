@@ -122,6 +122,21 @@ def claim_invite(token: str, payload: InviteClaimRequest, access_token: str = De
             "rejected_at": None,
         }
         existing = repo.get_profile(auth_user.id)
+        if existing and role == "company_admin" and existing.role == "company_admin" and existing.status == "active" and invite.get("company_id"):
+            # One login for several companies (0094): the invited company joins this login's list.
+            if not invite.get("email"):
+                raise _error(403, "INVITE_EMAIL_MISMATCH", "이메일로 받은 초대만 기존 계정에 추가할 수 있어요")
+            try:
+                joined = repo.client.rpc("company_admin_join_company", {"p_user_id": auth_user.id, "p_invite_id": invite["id"]})
+            except SupabaseHttpError as exc:
+                body = exc.body or ""
+                if "PGRST202" in body or "Could not find" in body:
+                    raise _error(503, "MIGRATION_REQUIRED", "기존 계정에 업체를 추가하려면 DB 설정(0094)이 필요해요") from exc
+                if "INVITE_NOT_PENDING" in body or "INVITE_EXPIRED" in body:
+                    raise _error(400, "INVITE_NOT_PENDING", "이미 사용되었거나 만료된 초대예요") from exc
+                raise
+            return {"ok": True, "data": {"user": {"id": auth_user.id, "role": role}, "invite_status": "accepted",
+                                         "added_company_id": joined.get("company_id")}, "error": None}
         if existing:
             raise _error(409, "USER_PROFILE_EXISTS", "이미 운영자/직원 프로필이 있는 계정이에요. 초대 수락은 새 이메일 계정으로 진행해 주세요")
         user = repo.client.rest_post("app_users", values)[0]

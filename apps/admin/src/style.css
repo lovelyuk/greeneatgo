@@ -2409,3 +2409,11 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 .prepurchase-invoice-table td { vertical-align: middle; }
 .prepurchase-invoice-actions { display: inline-flex; gap: 6px; }
 .prepurchase-invoice-reason { display: block; margin-top: 2px; color: #A52D25; font-size: 12px; }
+
+/* 선구매 환불 */
+.prepurchase-refund-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.prepurchase-refund-note { display: block; width: 100%; color: #A52D25; font-size: 12px; }
+.prepurchase-refund-panel { margin-top: 16px; }
+.prepurchase-refund-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.prepurchase-refund-cell, .prepurchase-refund-cell + small, .company-prepurchase-page td small.panel-note { white-space: nowrap; }
+.company-prepurchase-page .usage-even-table { min-width: 860px; }

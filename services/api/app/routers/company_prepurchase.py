@@ -39,8 +39,14 @@ _RPC_ERRORS = {
     "PREPURCHASE_PRICE_NOT_SET": (409, "식당에서 1식 단가를 아직 정하지 않았어요. 식당에 문의해 주세요"),
     "TAX_TYPE_UNCLASSIFIED": (409, "식당의 과세 유형이 설정되지 않아 결제할 수 없어요. 식당에 문의해 주세요"),
     "AMOUNT_TOO_LARGE": (422, "한 번에 결제할 수 있는 금액을 넘었어요. 수량을 줄여 주세요"),
+    "REASON_REQUIRED": (422, "환불 사유를 입력해 주세요"),
+    "ORDER_NOT_FOUND": (404, "구매 주문을 찾을 수 없어요"),
+    "ORDER_NOT_REFUNDABLE": (409, "환불할 수 있는 구매가 아니에요"),
+    "PREPURCHASE_ALREADY_USED": (409, "이미 사용한 식권이 있는 구매는 환불할 수 없어요"),
+    "TAX_INVOICE_EXISTS": (409, "세금계산서를 요청했거나 발행한 구매는 환불할 수 없어요"),
+    "REFUND_IN_PROGRESS": (409, "환불이 처리 중이라 바꿀 수 없어요"),
 }
-_MIGRATION_MESSAGE = "식권구매를 쓰려면 DB 설정(0091)이 필요해요"
+_MIGRATION_MESSAGE = "이 기능을 쓰려면 DB 설정(0091·0093)이 필요해요"
 
 
 def _empty() -> dict:
@@ -52,7 +58,7 @@ def _empty() -> dict:
 def _migration_missing(exc: SupabaseHttpError) -> bool:
     body = exc.body or ""
     return (("PGRST202" in body or "PGRST205" in body or "Could not find" in body or "42P01" in body)
-            and "company_prepurchase_order" in body)
+            and ("company_prepurchase_order" in body or "prepurchase_refund" in body))
 
 
 def _rpc_error(exc: SupabaseHttpError) -> HTTPException:
@@ -64,15 +70,54 @@ def _rpc_error(exc: SupabaseHttpError) -> HTTPException:
     return _error(502, "SUPABASE_ERROR", "식권구매를 처리하지 못했어요")
 
 
-def _paid_batches(client, company: str) -> tuple[bool, dict[str, dict]]:
-    """Batches the company paid for itself, by batch id. (False, {}) on a database without 0091."""
+_REFUND_COLUMNS = "refund_requested_at,refund_reason,refund_rejected_at,refund_rejected_reason,refund_hold_at"
+
+
+def _paid_batches(client, company: str) -> tuple[bool, bool, dict[str, dict]]:
+    """Batches the company paid for itself, by batch id: (purchasing available, refunds available, rows).
+
+    (False, False, {}) on a database without 0091; refunds are off on one without 0093.
+    """
+    base = {"company_id": company, "batch_id": "not.is.null", "limit": "500"}
     try:
         rows = client.rest_get("company_prepurchase_orders", {
-            "select": "batch_id,payment_orders(order_id,payment_method)", "company_id": company,
-            "batch_id": "not.is.null", "limit": "500"})
+            "select": f"batch_id,{_REFUND_COLUMNS},payment_orders(order_id,payment_method,status)", **base})
+        refunds = True
     except SupabaseHttpError:
-        return False, {}
-    return True, {str(row["batch_id"]): (row.get("payment_orders") or {}) for row in rows}
+        try:
+            rows = client.rest_get("company_prepurchase_orders", {
+                "select": "batch_id,payment_orders(order_id,payment_method)", **base})
+        except SupabaseHttpError:
+            return False, False, {}
+        refunds = False
+    return True, refunds, {str(row["batch_id"]): {**(row.get("payment_orders") or {}), **{
+        key: row.get(key) for key in _REFUND_COLUMNS.split(",")}} for row in rows}
+
+
+def _refund_state(order: dict | None, batch: dict, has_invoice: bool, refunds: bool) -> dict | None:
+    """What the company can do about a refund of this purchase (None when it never paid through the provider)."""
+    if order is None or not refunds:
+        return None
+    status = ("processing" if order.get("refund_hold_at") or order.get("status") == "refund_processing"
+              else "requested" if order.get("refund_requested_at") else "rejected" if order.get("refund_rejected_at") else None)
+    unused = int(batch["remaining_quantity"]) == int(batch["purchase_quantity"])
+    blocked = "used" if not unused and status != "processing" else "tax_invoice" if has_invoice else None
+    return {"status": status, "requested_at": order.get("refund_requested_at"), "reason": order.get("refund_reason"),
+            "rejected_reason": order.get("refund_rejected_reason") if status == "rejected" else None,
+            "can_request": status in (None, "rejected") and blocked is None, "can_withdraw": status == "requested",
+            "blocked": blocked if status in (None, "rejected") else None}
+
+
+def _refunded(client, company: str, names: dict[str, str | None]) -> list[dict]:
+    try:
+        rows = client.rest_get("company_prepurchase_orders", {
+            "select": "merchant_id,quantity,unit_price,refunded_at,refund_reason", "company_id": company,
+            "refunded_at": "not.is.null", "order": "refunded_at.desc", "limit": "100"})
+    except SupabaseHttpError:
+        return []
+    return [{"merchant_name": names.get(str(row["merchant_id"])), "quantity": int(row["quantity"]),
+             "amount": int(row["quantity"]) * int(row["unit_price"]), "refunded_at": row["refunded_at"],
+             "reason": row.get("refund_reason")} for row in rows]
 
 
 def _paid_by(order: dict | None) -> str | None:
@@ -110,7 +155,14 @@ def company_prepurchase(
         ids = sorted({str(link["merchant_id"]) for link in prepaid})
         names = {str(row["id"]): row.get("name") for row in client.rest_get(
             "merchants", {"select": "id,name", "id": f"in.({','.join(ids)})", "limit": "200"})}
-        purchase_available, paid = _paid_batches(client, company)
+        purchase_available, refunds_available, paid = _paid_batches(client, company)
+        invoiced: set[str] = set()
+        if refunds_available and paid:
+            try:
+                invoiced = {str(row["batch_id"]) for row in client.rest_get("prepurchase_tax_invoices", {
+                    "select": "batch_id", "company_id": company, "limit": "500"})}
+            except SupabaseHttpError:
+                invoiced = set()
         items = []
         for link in prepaid:
             merchant_id = str(link["merchant_id"])
@@ -131,6 +183,8 @@ def company_prepurchase(
                     "used_quantity": int(batch["purchase_quantity"]) - int(batch["remaining_quantity"]),
                     # card / bank when the company paid here, None when the restaurant registered it.
                     "paid_by": _paid_by(paid.get(str(batch["id"]))),
+                    "order_id": (paid.get(str(batch["id"])) or {}).get("order_id"),
+                    "refund": _refund_state(paid.get(str(batch["id"])), batch, str(batch["id"]) in invoiced, refunds_available),
                 } for batch in own],
             })
         items.sort(key=lambda item: item["merchant_name"] or "")
@@ -145,6 +199,7 @@ def company_prepurchase(
         return {"ok": True, "data": {
             "enabled": True, "prepurchase_only": prepurchase_only, "low_remaining": LOW_REMAINING,
             "purchase_available": purchase_available, "max_purchase_quantity": MAX_PURCHASE_QUANTITY,
+            "refunded": _refunded(client, company, names) if refunds_available else [],
             "total_purchased": sum(item["purchased_quantity"] for item in items),
             "total_remaining": sum(item["remaining_quantity"] for item in items),
             "items": items,
@@ -246,4 +301,39 @@ def prepaid_order_sdk(
         actor = repo.actor(token)
         order = _own_order(repo, actor, order_id, ORDER_SELECT, user_id=f"eq.{actor.id}", status="eq.ready")
         return sdk_checkout_response(repo.join_repo, settings, order, success_url, fail_url, close_url)
+    return _guard(run)
+
+
+class RefundRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=2, max_length=200)
+
+
+@router.post("/orders/{order_id}/refund-request")
+def prepaid_refund_request(
+    order_id: str, payload: RefundRequest, token: str = Depends(bearer_token),
+    repo: CompanyUsageRepository = Depends(get_company_prepurchase_repository),
+):
+    """Ask the restaurant to refund a purchase with every ticket unused. Nothing is refunded here."""
+    def run():
+        actor = repo.actor(token)
+        if not _ORDER_ID.fullmatch(order_id):
+            raise _error(404, "ORDER_NOT_FOUND", _RPC_ERRORS["ORDER_NOT_FOUND"][1])
+        result = repo.client.rpc("company_request_prepurchase_refund", {
+            "p_actor_id": actor.id, "p_order_id": order_id, "p_reason": payload.reason.strip()})
+        return {"ok": True, "data": {"order_id": order_id, "requested_at": result.get("requested_at")}, "error": None}
+    return _guard(run)
+
+
+@router.delete("/orders/{order_id}/refund-request")
+def prepaid_refund_withdraw(
+    order_id: str, token: str = Depends(bearer_token),
+    repo: CompanyUsageRepository = Depends(get_company_prepurchase_repository),
+):
+    def run():
+        actor = repo.actor(token)
+        if not _ORDER_ID.fullmatch(order_id):
+            raise _error(404, "ORDER_NOT_FOUND", _RPC_ERRORS["ORDER_NOT_FOUND"][1])
+        result = repo.client.rpc("company_withdraw_prepurchase_refund", {"p_actor_id": actor.id, "p_order_id": order_id})
+        return {"ok": True, "data": {"order_id": order_id, "withdrawn": bool(result.get("withdrawn"))}, "error": None}
     return _guard(run)

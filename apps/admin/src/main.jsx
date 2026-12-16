@@ -18,6 +18,7 @@ const CounterScanApp = React.lazy(() => import('./CounterScanApp.jsx'));
 const PlatformAdminScreen = React.lazy(() => import('./PlatformAdminScreen.jsx'));
 import { contractFormFromItem, subsidyContractInvalid } from './contractForm.js';
 import { PrepurchaseBuy } from './CompanyPrepurchaseBuy.jsx';
+import { MerchantPrepurchaseRefunds, PrepurchaseRefundCell, PrepurchaseRefundDialog } from './PrepurchaseRefunds.jsx';
 import { CompanyPrepurchaseTaxInvoices, MerchantPrepurchaseTaxInvoices } from './PrepurchaseTaxInvoices.jsx';
 import { paidByLabel, purchasableItems } from './companyPrepurchase.js';
 import { PREPURCHASE_MAX_QUANTITY, PREPURCHASE_MAX_UNIT_PRICE, prepurchaseChargeInvalid, prepurchaseChargePayload, prepurchaseChargeTotal, prepurchaseItems } from './prepurchase.js';
@@ -2293,6 +2294,7 @@ function MerchantPrepurchaseScreen({ token, onChanged, refreshVersion }) {
       {notice && <div className="alert success" role="status">{notice}</div>}
       {loadState === 'loading' ? <p className="empty-state" role="status">선구매 내역을 불러오는 중입니다.</p> : loadState === 'loaded' && (items.length === 0 ? <p className="empty-state">선구매 계약이 설정된 업체가 없습니다.</p> : <div className="table-wrap prepurchase-table-wrap"><table><thead><tr><th>업체명</th><th>최근 구매일</th><th>구매 수량</th><th>단가</th><th>잔여량</th><th>충전 버튼</th></tr></thead><tbody>{items.map((item) => <tr key={item.merchant_company_id}><td><strong>{item.company_name}</strong></td><td>{displayDate(item.latest_purchase_at)}</td><td className="money">{displayNumber(item.purchase_quantity)}</td><td className="money">{item.unit_price == null ? '-' : krw(item.unit_price)}</td><td className="money">{displayNumber(item.remaining_quantity)}</td><td><button type="button" className="primary prepurchase-charge-button" onClick={(event) => openCharge(item, event.currentTarget)}>충전</button></td></tr>)}</tbody></table></div>)}
     </article>
+    <MerchantPrepurchaseRefunds request={(path, options) => apiFetch(path, token, options)} onChanged={() => { loadPrepurchaseItems(); onChanged?.(); }}/>
     {chargeItem && <div className="modal-backdrop prepurchase-modal-backdrop" onClick={closeCharge}>
       <section className="invite-modal prepurchase-charge-modal merchant-regular-weight" role="dialog" aria-modal="true" aria-labelledby="prepurchase-charge-title" aria-describedby="prepurchase-charge-description" onClick={(event) => event.stopPropagation()}>
         <div className="panel-title"><div><h2 id="prepurchase-charge-title">충전</h2><p id="prepurchase-charge-description" className="panel-note">{chargeItem.company_name}의 충전 수량과 단가를 입력해 주세요.</p></div><button type="button" className="ghost icon-button" aria-label="닫기" onClick={closeCharge} disabled={charging}><X size={20}/></button></div>
@@ -3374,10 +3376,23 @@ function CompanyPrepurchaseScreen({ token }) {
   const several = items.length > 1;
   const canBuy = purchasableItems(data).length > 0;
   const [bought, setBought] = useState('');
+  const [refundBatch, setRefundBatch] = useState(null);
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundError, setRefundError] = useState('');
+  const companyRequest = (path, options) => apiFetch(path, token, options);
+  const showRefund = items.some((item) => item.batches.some((batch) => batch.refund));
+  async function withdrawRefund(batch) {
+    if (refundBusy || !window.confirm('환불 요청을 취소할까요?')) return;
+    setRefundBusy(true); setRefundError('');
+    try { await companyRequest(`/admin/company-prepurchase/orders/${encodeURIComponent(batch.order_id)}/refund-request`, { method: 'DELETE' }); setBought('환불 요청을 취소했어요.'); setReload((value) => value + 1); }
+    catch (withdrawError) { setBought(''); setRefundError(withdrawError.message || '환불 요청을 취소하지 못했어요.'); }
+    finally { setRefundBusy(false); }
+  }
   return <AdminPage title={null} description="미리 구매한 식권의 남은 수량과 구매 이력을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-prepurchase-page">
     {loading && <p className="empty-state" role="status">선구매 현황을 불러오는 중입니다.</p>}
     {error && <div className="alert error" role="alert">{error} <button type="button" className="ghost" onClick={() => setReload((value) => value + 1)}>다시 시도</button></div>}
     {bought && <div className="alert success" role="status" aria-live="polite">{bought}</div>}
+    {refundError && <div className="alert error" role="alert">{refundError}</div>}
     {data && !error && canBuy && <div className="prepurchase-buy-bar"><PrepurchaseBuy data={data} apiBaseUrl={apiBaseUrl} request={(path, options) => apiFetch(path, token, options)} onPaid={(status) => { setBought(`식권 ${Number(status?.quantity ?? 0).toLocaleString('ko-KR')}식을 구매했어요.`); setReload((value) => value + 1); }}/></div>}
     {data && !loading && !error && <>
       {data.total_remaining === 0
@@ -3390,10 +3405,12 @@ function CompanyPrepurchaseScreen({ token }) {
       </section>
       {items.map((item) => <article className="panel" key={item.merchant_id}>
         <div className="panel-title"><div><h3>{several ? `${item.merchant_name ?? '식당'} 구매 이력` : '구매 이력'}</h3><p className="panel-note">{several ? `남은 수량 ${count(item.remaining_quantity)} · ` : ''}먼저 구매한 식권부터 차례로 사용돼요. {canBuy ? '위 식권구매로 직접 구매하거나 식당에 등록을 요청할 수 있어요.' : '구매 등록은 식당에서 합니다.'}</p></div></div>
-        {item.batches.length === 0 ? <p className="empty-state">아직 구매 이력이 없어요.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>구매일</th><th className="money">구매 수량</th><th className="money">단가</th><th className="money">구매 금액</th><th className="money">사용</th><th className="money">남음</th><th>결제 방법</th></tr></thead><tbody>
-          {item.batches.map((batch) => <tr key={batch.id}><td>{String(batch.purchased_at ?? '').slice(0, 10)}</td><td className="money">{count(batch.purchase_quantity)}</td><td className="money">{krw(batch.unit_price)}</td><td className="money">{krw(batch.total_amount)}</td><td className="money">{count(batch.used_quantity)}</td><td className="money">{count(batch.remaining_quantity)}</td><td>{paidByLabel(batch.paid_by)}</td></tr>)}
+        {item.batches.length === 0 ? <p className="empty-state">아직 구매 이력이 없어요.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>구매일</th><th className="money">구매 수량</th><th className="money">단가</th><th className="money">구매 금액</th><th className="money">사용</th><th className="money">남음</th><th>결제 방법</th>{showRefund && <th>환불</th>}</tr></thead><tbody>
+          {item.batches.map((batch) => <tr key={batch.id}><td>{String(batch.purchased_at ?? '').slice(0, 10)}</td><td className="money">{count(batch.purchase_quantity)}</td><td className="money">{krw(batch.unit_price)}</td><td className="money">{krw(batch.total_amount)}</td><td className="money">{count(batch.used_quantity)}</td><td className="money">{count(batch.remaining_quantity)}</td><td>{paidByLabel(batch.paid_by)}</td>{showRefund && <td><PrepurchaseRefundCell batch={batch} busy={refundBusy} onRequest={setRefundBatch} onWithdraw={withdrawRefund}/></td>}</tr>)}
         </tbody></table></div>}
       </article>)}
+      {(data.refunded ?? []).length > 0 && <article className="panel"><div className="panel-title"><div><h3>환불 내역</h3><p className="panel-note">환불된 구매는 구매 이력과 수량 합계에서 빠집니다.</p></div></div><div className="table-wrap"><table className="usage-even-table"><thead><tr><th>환불일</th><th>식당</th><th className="money">수량</th><th className="money">환불 금액</th><th>사유</th></tr></thead><tbody>{data.refunded.map((row, index) => <tr key={`${row.refunded_at}-${index}`}><td>{new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(row.refunded_at))}</td><td>{row.merchant_name ?? '-'}</td><td className="money">{count(row.quantity)}</td><td className="money">{krw(row.amount)}</td><td>{row.reason || '-'}</td></tr>)}</tbody></table></div></article>}
+      {refundBatch && <PrepurchaseRefundDialog batch={refundBatch} request={companyRequest} onClose={() => setRefundBatch(null)} onDone={(message) => { setRefundBatch(null); setBought(message); setReload((value) => value + 1); }}/>}
       <p className="panel-note">누가 언제 사용했는지는 '사용 내역'에서 볼 수 있어요.</p>
     </>}
   </AdminPage>;

@@ -23,6 +23,7 @@ class FakeClient:
         ]
         self.billed = []
         self.paid, self.details, self.orders, self.rpc_calls, self.rpc_error = [], [], [], [], None
+        self.invoiced, self.refunded, self.refund_columns = [], [], True
         self.calls = []
         self.fail = None
 
@@ -43,15 +44,25 @@ class FakeClient:
                 raise SupabaseHttpError(404, '{"code":"PGRST205","message":"Could not find the table public.company_prepurchase_orders"}')
             if "order_id" in params:
                 return self.details
+            if "refunded_at" in params:
+                return self.refunded
+            if "refund_requested_at" in params["select"] and not self.refund_columns:      # a database without 0093
+                raise SupabaseHttpError(400, '{"code":"42703","message":"column company_prepurchase_orders.refund_requested_at does not exist"}')
             return self.paid
         if table == "payment_orders":
             return self.orders
+        if table == "prepurchase_tax_invoices":
+            return self.invoiced
         raise AssertionError(table)
 
     def rpc(self, name, args):
         self.rpc_calls.append((name, args))
         if self.rpc_error:
             raise SupabaseHttpError(400, self.rpc_error)
+        if name == "company_request_prepurchase_refund":
+            return {"order_id": args["p_order_id"], "requested_at": "2026-12-16T05:00:00+00:00", "idempotent": False}
+        if name == "company_withdraw_prepurchase_refund":
+            return {"order_id": args["p_order_id"], "withdrawn": True}
         return {"order_id": args["p_order_id"], "checkout_token": args["p_checkout_token"], "amount": args["p_quantity"] * 7500,
                 "quantity": args["p_quantity"], "unit_price": 7500, "payment_method": args["p_method"], "merchant_name": "합성식당"}
 
@@ -237,3 +248,61 @@ def test_card_window_is_issued_only_for_the_callers_own_ready_order(harness, mon
     repo.client.orders = []
     assert client.post(f"{ORDERS}/{ORDER}/sdk", headers=AUTH).status_code == 404
     assert len(seen) == 1
+
+
+def _paid(batch, **extra):
+    return {"batch_id": batch, "refund_requested_at": None, "refund_reason": None, "refund_rejected_at": None, "refund_rejected_reason": None,
+            "refund_hold_at": None, "payment_orders": {"order_id": ORDER, "payment_method": "CARD", "status": "done"}, **extra}
+
+
+def test_overview_says_what_can_be_refunded(harness):
+    client, repo = harness
+    refund = lambda: _get(client).json()["data"]["items"][0]["batches"]
+    repo.client.paid = [_paid("b2")]                                   # b2: 50 bought, 50 left (unused); b1: registered by the restaurant
+    b2, b1 = refund()
+    assert b2["order_id"] == ORDER and b2["refund"] == {"status": None, "requested_at": None, "reason": None, "rejected_reason": None,
+                                                        "can_request": True, "can_withdraw": False, "blocked": None}
+    assert b1["refund"] is None and b1["order_id"] is None           # never paid through the provider: nothing to refund here
+    repo.client.paid = [_paid("b2", refund_requested_at="2026-12-16T05:00:00+00:00", refund_reason="잘못 구매")]
+    assert (refund()[0]["refund"]["status"], refund()[0]["refund"]["can_request"], refund()[0]["refund"]["can_withdraw"]) == ("requested", False, True)
+    repo.client.paid = [_paid("b2", refund_hold_at="2026-12-16T05:01:00+00:00", refund_requested_at="2026-12-16T05:00:00+00:00")]
+    assert (refund()[0]["refund"]["status"], refund()[0]["refund"]["can_withdraw"]) == ("processing", False)
+    repo.client.paid = [_paid("b2", refund_rejected_at="2026-12-16T06:00:00+00:00", refund_rejected_reason="이미 준비")]
+    assert (refund()[0]["refund"]["status"], refund()[0]["refund"]["rejected_reason"], refund()[0]["refund"]["can_request"]) == ("rejected", "이미 준비", True)
+    # A tax invoice request or a used ticket blocks it.
+    repo.client.paid, repo.client.invoiced = [_paid("b2")], [{"batch_id": "b2"}]
+    assert (refund()[0]["refund"]["can_request"], refund()[0]["refund"]["blocked"]) == (False, "tax_invoice")
+    repo.client.paid, repo.client.invoiced = [_paid("b1")], []          # b1: 100 bought, 4 left
+    assert (refund()[1]["refund"]["can_request"], refund()[1]["refund"]["blocked"]) == (False, "used")
+    # Refunded purchases leave the list and are reported separately.
+    repo.client.refunded = [{"merchant_id": M1, "quantity": 10, "unit_price": 7500, "refunded_at": "2026-12-16T07:00:00+00:00", "refund_reason": "잘못 구매"}]
+    assert _get(client).json()["data"]["refunded"] == [{"merchant_name": "합성식당", "quantity": 10, "amount": 75000,
+                                                         "refunded_at": "2026-12-16T07:00:00+00:00", "reason": "잘못 구매"}]
+    # A database without 0093: buying still works, refunds are simply not offered.
+    repo.client.refund_columns = False
+    old = _get(client).json()["data"]
+    assert old["purchase_available"] is True and old["refunded"] == [] and all(b["refund"] is None for b in old["items"][0]["batches"])
+    assert old["items"][0]["batches"][1]["paid_by"] == "card"
+
+
+def test_refund_request_and_withdraw(harness):
+    client, repo = harness
+    made = client.post(f"{ORDERS}/{ORDER}/refund-request", json={"reason": " 수량을 잘못 입력 "}, headers=AUTH)
+    assert made.status_code == 200 and made.json()["data"] == {"order_id": ORDER, "requested_at": "2026-12-16T05:00:00+00:00"}
+    assert repo.client.rpc_calls[-1] == ("company_request_prepurchase_refund", {"p_actor_id": "admin", "p_order_id": ORDER, "p_reason": "수량을 잘못 입력"})
+    assert client.delete(f"{ORDERS}/{ORDER}/refund-request", headers=AUTH).json()["data"] == {"order_id": ORDER, "withdrawn": True}
+    assert repo.client.rpc_calls[-1] == ("company_withdraw_prepurchase_refund", {"p_actor_id": "admin", "p_order_id": ORDER})
+    sent = len(repo.client.rpc_calls)
+    assert client.post(f"{ORDERS}/{ORDER}/refund-request", json={"reason": "x"}, headers=AUTH).status_code == 422
+    assert client.post(f"{ORDERS}/{ORDER}/refund-request", json={"reason": "환불", "amount": 1}, headers=AUTH).status_code == 422
+    assert client.post(f"{ORDERS}/GE-V-other/refund-request", json={"reason": "환불"}, headers=AUTH).status_code == 404
+    assert client.delete(f"{ORDERS}/GE-V-other/refund-request", headers=AUTH).status_code == 404
+    assert len(repo.client.rpc_calls) == sent
+    for raised, status in (("PREPURCHASE_ALREADY_USED", 409), ("TAX_INVOICE_EXISTS", 409), ("ORDER_NOT_REFUNDABLE", 409), ("ORDER_NOT_FOUND", 404), ("REFUND_IN_PROGRESS", 409)):
+        repo.client.rpc_error = raised
+        response = client.post(f"{ORDERS}/{ORDER}/refund-request", json={"reason": "환불"}, headers=AUTH)
+        assert (response.status_code, response.json()["detail"]["code"]) == (status, raised)
+    repo.client.rpc_error = '{"code":"PGRST202","message":"Could not find the function public.company_request_prepurchase_refund"}'
+    assert client.post(f"{ORDERS}/{ORDER}/refund-request", json={"reason": "환불"}, headers=AUTH).json()["detail"]["code"] == "MIGRATION_REQUIRED"
+    repo.allowed = False
+    assert client.post(f"{ORDERS}/{ORDER}/refund-request", json={"reason": "환불"}, headers=AUTH).status_code == 403

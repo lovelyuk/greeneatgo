@@ -118,6 +118,8 @@ export function mapSettlement(row = {}) {
     settlement_status: text(source.settlement_status || source.status) || 'pending',
     tax_invoice_status: text(source.tax_invoice_status) || 'not_requested',
     payment_status: text(source.payment_status) || 'unpaid',
+    // The list sends `paid_amount`; a detail sends the payments themselves.
+    paid_amount: Array.isArray(source.payments) ? paidAmount : (source.paid_amount == null ? null : Number(source.paid_amount) || 0),
     due_date: source.due_date ?? null,
     created_at: source.created_at ?? null,
     updated_at: source.updated_at ?? null,
@@ -146,6 +148,27 @@ export function mapSettlement(row = {}) {
       memo: latestPayment?.memo ?? null,
     },
   };
+}
+
+/** What has been paid for a settlement and what is still owed (never negative). */
+export function settlementPaid(row) {
+  const total = Number(row?.total_amount) || 0;
+  const known = row?.paid_amount ?? (Number(row?.payment?.amount) || null);
+  const paid = known ?? (row?.payment_status === 'paid' ? total : 0);
+  return { paid, unpaid: Math.max(0, total - paid) };
+}
+
+/** 청구 내역 list: rows inside the month range and of the chosen supplier, with their totals. Demo rows are listed but not added up. */
+export function billingOverview(rows, { from, to, supplier = '' } = {}) {
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => {
+    const ym = String(row.period_start ?? '').slice(0, 7);
+    return (!from || ym >= from) && (!to || ym <= to) && (!supplier || row.supplier?.name === supplier);
+  });
+  const totals = list.filter((row) => !row.is_demo).reduce((sum, row) => {
+    const { paid, unpaid } = settlementPaid(row);
+    return { total: sum.total + (Number(row.total_amount) || 0), paid: sum.paid + paid, unpaid: sum.unpaid + unpaid };
+  }, { total: 0, paid: 0, unpaid: 0 });
+  return { rows: list, totals };
 }
 
 export function replaceSettlementDetail(rows, detail) {

@@ -274,6 +274,9 @@ class ListNameClient:
                     "tax_email": "private@example.test",
                 },
             }]
+        if table == "settlement_payments" and params.get("select") == "settlement_id,amount":
+            # The company list adds up amounts only: never who paid, when, or the memo.
+            return [{"settlement_id": "settlement-1", "amount": 1000}]
         raise AssertionError(f"unexpected table: {table}")
 
 
@@ -284,6 +287,9 @@ def test_lists_attach_only_safe_party_names_without_deposit_information():
     merchant_rows = repository_with(merchant_client).list_merchant("merchant-1", 20, 0)
 
     assert company_rows[0]["supplier_information"] == {"name": "그린 식당"}
+    assert company_rows[0]["paid_amount"] == 1000
+    assert "paid_amount" not in merchant_rows[0]
+    assert all(table != "settlement_payments" for table, _ in merchant_client.calls)
     assert merchant_rows[0]["business_information"] == {"name": "그린 업체"}
     assert merchant_rows[0]["tax_invoices"] == [{
         "document_type": "original", "write_date": "2026-07-31",
@@ -309,3 +315,26 @@ def test_lists_attach_only_safe_party_names_without_deposit_information():
         selected = set(client.calls[1][1]["select"].split(","))
         assert selected == {"id", "name"}
         assert selected.isdisjoint({"bank_name", "account_number", "account_holder"})
+
+
+def test_company_list_reports_what_was_paid_per_settlement():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def rest_get(self, table, params):
+            self.calls.append((table, params))
+            if table == "normal_settlements":
+                return [{"id": "s-1", "merchant_id": "m-1", "total_amount": 80000}, {"id": "s-2", "merchant_id": "m-1", "total_amount": 80000}]
+            if table == "merchants":
+                return [{"id": "m-1", "name": "합성식당"}]
+            if table == "settlement_payments":
+                return [{"settlement_id": "s-1", "amount": 30000}, {"settlement_id": "s-1", "amount": 20000}]
+            return []
+
+    client = Client()
+    rows = repository_with(client).list_company("company-own", 20, 0)
+    assert [(row["id"], row["paid_amount"], row["supplier_information"]["name"]) for row in rows] == [
+        ("s-1", 50000, "합성식당"), ("s-2", 0, "합성식당")]
+    payment_params = next(params for table, params in client.calls if table == "settlement_payments")
+    assert payment_params == {"select": "settlement_id,amount", "settlement_id": "in.(s-1,s-2)"}

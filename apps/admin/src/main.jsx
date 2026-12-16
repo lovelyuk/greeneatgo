@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AlertTriangle, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, ChevronDown, Coffee, CreditCard, Download, FileSpreadsheet, FileText, Home, LogOut, Printer, QrCode, RefreshCw, Search, Send, Settings, Users, WalletCards, X, XCircle } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, ChevronDown, Coffee, CreditCard, Download, FileSpreadsheet, FileText, Home, LogOut, Printer, QrCode, RefreshCw, Search, Send, Settings, Users, WalletCards, X, XCircle, Layers } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import Cropper from 'react-easy-crop';
 import './style.css';
@@ -29,7 +29,7 @@ import {
   canMerchantIssue, canMerchantMarkPaid, canMerchantSend, canRefreshInvoiceStatus,
   fetchAllSettlementSummaries, hasInvoiceDocument, isBusinessPartyComplete,
   mapSettlement, openDocumentInNewWindow, paymentFormForSettlement, PAYMENT_STATUS_LABELS,
-  replaceSettlementDetail, settlementApiRoot, bizNoWithBranch } from './settlementApi.js';
+  replaceSettlementDetail, settlementApiRoot, bizNoWithBranch, billingOverview, settlementPaid } from './settlementApi.js';
 import RevenueBasisPanel from './RevenueBasis.jsx';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -1680,6 +1680,9 @@ function SettlementV2Screen({ viewer, token, companyProfile = null, onCompanyInf
   const rows = loadedRows ?? [];
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [month, setMonth] = useState('all');
+  // 청구 내역 (company): the filters apply when 조회 is pressed.
+  const [billingDraft, setBillingDraft] = useState(() => ({ from: shiftPeriodYm(currentPeriodYm(), -11), to: currentPeriodYm(), supplier: '' }));
+  const [billingFilter, setBillingFilter] = useState(billingDraft);
   const [selectedId, setSelectedId] = useState(null);
   const [detailTab, setDetailTab] = useState('evidence');
   const [dialog, setDialog] = useState(null);
@@ -1992,6 +1995,28 @@ function SettlementV2Screen({ viewer, token, companyProfile = null, onCompanyInf
       previewWindow?.close();
       setActionError(documentError.message);
     } finally { setPendingAction(''); }
+  }
+
+  if (!selected && !isMerchant) {
+    const billing = billingOverview(rows, billingFilter);
+    const suppliers = [...new Set(rows.map((row) => row.supplier?.name).filter(Boolean))].sort();
+    return <AdminPage title="청구 내역" description="우리 회사의 월별 청구와 세금계산서 처리 현황을 확인합니다." showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table billing-page">
+      {loadError && <div className="alert error" role="alert">{loadError} <button type="button" className="ghost" onClick={reload} disabled={loading}>다시 시도</button></div>}
+      {loadWarning && <div className="alert warning" role="alert">{loadWarning} <button type="button" className="ghost" onClick={reload} disabled={loading}>다시 시도</button></div>}
+      {notice && <div className="alert success" role="status" aria-live="polite">{notice}</div>}
+      <form className="billing-filter" aria-label="청구 내역 조회 조건" onSubmit={(event) => { event.preventDefault(); setBillingFilter(billingDraft); }}>
+        <div className="billing-filter-field"><span>년/월 ~ 월</span><MonthRangePicker from={billingDraft.from} to={billingDraft.to} max={currentPeriodYm()} limit={24} onChange={(first, last) => setBillingDraft((current) => ({ ...current, from: first, to: last }))}/></div>
+        <span className="billing-filter-divider" aria-hidden="true"/>
+        <label className="billing-filter-field"><span>업체명</span><span className="billing-select"><Building2 size={18} aria-hidden="true"/><select aria-label="업체명" value={billingDraft.supplier} onChange={(event) => setBillingDraft((current) => ({ ...current, supplier: event.target.value }))}><option value="">전체</option>{suppliers.map((name) => <option key={name} value={name}>{name}</option>)}</select></span></label>
+        <button type="submit" className="primary billing-search" disabled={loading}><Search size={18} aria-hidden="true"/>조회</button>
+      </form>
+      <section className="billing-totals" aria-label="청구 요약">
+        <div className="billing-total billing-total-all"><Layers size={26} aria-hidden="true"/><div><span>총 정산금액</span><strong>{krw(billing.totals.total)}</strong><small>선택 기간의 정산 대상 금액의 총 합계입니다.</small></div></div>
+        <div className="billing-total billing-total-paid"><CreditCard size={26} aria-hidden="true"/><div><span>결제금액</span><strong>{krw(billing.totals.paid)}</strong><small>선택 기간에 결제 완료된 금액의 합계입니다.</small></div></div>
+        <div className="billing-total billing-total-unpaid"><FileText size={26} aria-hidden="true"/><div><span>미수금</span><strong>{krw(billing.totals.unpaid)}</strong><small>아직 수납되지 않은 금액의 합계입니다.</small></div></div>
+      </section>
+      <article className="panel settlement-v2-list-panel billing-list">{loadedRows === null ? <SettlementV2Empty text="정산 내역을 불러오는 중입니다"/> : <><div className="table-wrap"><table className="settlement-v2-table billing-table"><thead><tr><th>정산월</th><th>공급자</th><th className="money">정산금액</th><th>정산</th><th>세금계산서</th><th className="money">결제금액</th><th className="money">미수금</th><th>주요 액션</th></tr></thead><tbody>{billing.rows.map((row) => { const displayRecipient = recipientFor(row); const money = settlementPaid(row); return <tr key={row.id} className="settlement-v2-clickable-row" onClick={() => openSettlement(row)}><td><button type="button" className="settlement-v2-row-link" aria-label={`${row.period_start.slice(0, 7)} ${displayRecipient.name}${row.is_demo ? ' 시연' : ''} 정산서 상세 보기`} onClick={(event) => { event.stopPropagation(); openSettlement(row); }}>{row.period_start.slice(0, 7)}{row.is_demo ? ' · 시연' : ''}</button></td><td>{row.supplier.name || '확인 필요'}</td><td className="money">{krw(row.total_amount)}</td><td><SettlementV2Status type="settlement" value={row.settlement_status}/></td><td><SettlementV2Status type="invoice" value={row.tax_invoice_status}/></td><td className="money">{krw(money.paid)}</td><td className={`money billing-unpaid${money.unpaid > 0 ? ' is-owed' : ''}`}>{krw(money.unpaid)}</td><td><button type="button" className="ghost settlement-v2-inline-action" onClick={(event) => { event.stopPropagation(); openSettlement(row); }}>{row.is_demo ? '시연 상세 보기' : canConfirmAndRequest(row) ? '정산 내용 확인 및 세금계산서 발급 요청' : '상세 보기'}</button></td></tr>; })}</tbody></table></div>{billing.rows.length === 0 && <SettlementV2Empty text="조회한 조건의 청구 내역이 없습니다"/>}</>}</article>
+    </AdminPage>;
   }
 
   if (!selected) return <AdminPage title="매출 정산" description={isMerchant ? '업체별 월 정산과 증빙·입금 처리 현황을 확인합니다.' : '우리 회사의 월별 청구와 세금계산서 처리 현황을 확인합니다.'} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table">

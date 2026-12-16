@@ -2313,3 +2313,38 @@ code { font-size: 12px; }
 iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; visibility: hidden; }
 @media (max-width: 640px) { .usage-export-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; } .usage-export-actions button { min-width: 0; } }
 .usage-export-preview .empty-state { margin: 0; border: 0; background: transparent; }
+
+/* 청구 내역 (company): filter bar, totals, list */
+.billing-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; padding: 14px 18px; margin-bottom: 16px; background: var(--bg-surface, #fff); border: 1px solid var(--border, #e6ebe7); border-radius: 14px; box-shadow: 0 1px 2px rgba(20, 53, 31, .04); }
+.billing-filter-field { display: flex; align-items: center; gap: 12px; font-weight: 700; color: var(--text-primary); }
+.billing-filter-field > span:first-child { white-space: nowrap; }
+.billing-filter-divider { width: 1px; height: 28px; background: var(--border, #e6ebe7); }
+.billing-select { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 12px; border: 1px solid var(--border-strong, #cfd8d2); border-radius: 10px; background: var(--bg-surface, #fff); color: var(--text-secondary); }
+.billing-select select { min-width: 220px; min-height: 40px; border: 0; background: transparent; font: inherit; font-weight: 500; color: var(--text-primary); outline: none; }
+.billing-filter .month-range-trigger { min-height: 42px; font-weight: 500; }
+.billing-search { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; padding: 0 22px; }
+.billing-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; padding: 18px 8px; border: 2px dashed #f08a3c; border-radius: 14px; background: #fff6ee; }
+.billing-total { display: flex; gap: 14px; padding: 2px 24px; min-width: 0; }
+.billing-total + .billing-total { border-left: 1px solid #f3cfae; }
+.billing-total > svg { flex: none; margin-top: 2px; color: #e2680c; }
+.billing-total > div { display: grid; gap: 2px; min-width: 0; }
+.billing-total span { font-size: 16px; font-weight: 700; color: #1f2a1c; }
+.billing-total strong { font-size: 28px; line-height: 1.25; font-weight: 800; color: #14201a; font-variant-numeric: tabular-nums; }
+.billing-total small { font-size: 12.5px; color: #5d6a61; }
+.billing-total-all strong { color: #e2680c; }
+.billing-total-unpaid strong { color: #c81e1e; }
+.billing-table td.billing-unpaid { color: var(--text-muted, #9aa49d); font-variant-numeric: tabular-nums; }
+.billing-table td.billing-unpaid.is-owed { color: #c81e1e; font-weight: 700; }
+.billing-page .billing-filter-field > span:first-child { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+.billing-page .billing-total span { font-weight: 700; }
+.billing-page .billing-total strong { font-weight: 800; }
+.billing-page .billing-table { min-width: 860px; }
+.billing-page .billing-table th:last-child, .billing-page .billing-table td:last-child { text-align: center; padding-left: 20px; padding-right: 16px; }
+.billing-page .billing-table th, .billing-page .billing-table td { padding-left: 10px; padding-right: 10px; }
+.billing-page .billing-table th:first-child, .billing-page .billing-table td:first-child { padding-left: 20px; }
+@media (max-width: 900px) {
+  .billing-totals { grid-template-columns: 1fr; gap: 14px; }
+  .billing-total + .billing-total { border-left: 0; border-top: 1px solid #f3cfae; padding-top: 14px; }
+  .billing-filter-divider { display: none; }
+  .billing-search { margin-left: 0; width: 100%; justify-content: center; }
+}

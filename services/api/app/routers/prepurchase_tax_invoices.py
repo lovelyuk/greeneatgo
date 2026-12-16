@@ -34,6 +34,7 @@ _RPC_ERRORS = {
     "TAX_TYPE_UNCLASSIFIED": (409, "식당의 과세 유형이 설정되지 않았어요. 식당에 문의해 주세요"),
     "BUSINESS_PROFILE_INCOMPLETE": (422, "회사 정보의 사업자 정보(사업자번호·대표자·주소·업태·종목·세금계산서 이메일·담당자)를 먼저 입력해 주세요"),
     "SUPPLIER_PROFILE_INCOMPLETE": (422, "식당의 공급자 정보가 아직 입력되지 않았어요. 식당에 문의해 주세요"),
+    "REFUND_REQUESTED": (409, "환불을 요청한 구매는 세금계산서를 요청할 수 없어요"),
     "PREPURCHASE_AMOUNT_INVALID": (409, "이 구매 금액으로는 세금계산서를 만들 수 없어요"),
     "ISSUE_ATTEMPT_CONFLICT": (409, "다른 발행 처리가 진행 중이에요. 잠시 후 다시 시도해 주세요"),
 }

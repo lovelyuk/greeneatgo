@@ -122,3 +122,14 @@ def test_admin_accounts_are_refused_and_database_errors_are_mapped(harness):
     repo.client.rest_get.side_effect = SupabaseHttpError(500, "boom")
     assert client.get("/v1/payments/history", headers=AUTH).status_code == 502
     assert client.get("/v1/payments/history/GE-V-fixture-1", headers=AUTH).status_code == 502
+
+
+def test_vouchers_a_restaurant_put_in_by_hand_are_named_and_have_no_slip(harness):
+    client, repo = harness
+    repo.client.rest_get.return_value = [
+        order(order_id="GE-M-00000000000000000001", product_name="식권 수기 충전", amount=24000, payment_method="MANUAL_PAID"),
+        order(order_id="GE-M-00000000000000000002", product_name="식권 무료 지급", amount=0, payment_method="MANUAL_FREE"),
+    ]
+    items = client.get("/v1/payments/history", headers=AUTH).json()["data"]["items"]
+    assert [(item["method"], item["method_label"], item["has_receipt"], item["amount"]) for item in items] == [
+        ("MANUAL_PAID", "식당에서 충전", False, 24000), ("MANUAL_FREE", "무료 지급", False, 0)]

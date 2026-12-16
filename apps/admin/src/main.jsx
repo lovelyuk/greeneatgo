@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AlertTriangle, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, ChevronDown, Coffee, CreditCard, Download, FileSpreadsheet, FileText, Home, LogOut, Printer, QrCode, RefreshCw, Search, Send, Settings, Users, WalletCards, X, XCircle, Layers } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, ChevronDown, Coffee, CreditCard, Download, FileSpreadsheet, FileText, Home, LogOut, Printer, QrCode, RefreshCw, Search, Send, Settings, Users, WalletCards, X, XCircle, Layers, Ticket } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import Cropper from 'react-easy-crop';
 import './style.css';
@@ -3007,7 +3007,7 @@ function UsageExportButton({ build, disabled }) {
 
 function CompanyDailyUsage({ usage, ym, onYmChange, loading, error, retry, companyName }) {
   const totals = (usage?.daily ?? []).reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
-  return <AdminPage title={null} description="날짜별 사용수량과 사용금액을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
+  return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
     <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}><UsageExportButton disabled={loading || !usage} build={() => dailyUsageSheet(usage, companyName)}/></CompanyUsagePeriod>
     <CompanyUsageState loading={loading} error={error} retry={retry}/>
     {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>{usage.daily.length === 0 ? <p className="empty-state">선택한 달의 사용 내역이 없습니다.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>날짜</th><th className="money">사원수</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead><tbody>{usage.daily.map((row) => <tr key={row.id}><td>{row.date}</td><td className="money">{row.uniqueUsers.toLocaleString('ko-KR')}명</td><td className="money">{usageCount(row.usedCount)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}<tr className="usage-total-row"><td>합계</td><td className="money">-</td><td className="money">{usageCount(totals.count)}</td><td className="money">{krw(totals.amount)}</td></tr></tbody></table></div>}</article>}
@@ -3015,7 +3015,7 @@ function CompanyDailyUsage({ usage, ym, onYmChange, loading, error, retry, compa
 }
 
 function CompanyEmployeeUsage({ usage, ym, onYmChange, loading, error, retry, companyName }) {
-  return <AdminPage title={null} description="사원별 사용수량과 사용금액을 확인합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
+  return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
     <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}><UsageExportButton disabled={loading || !usage} build={() => employeeUsageSheet(usage, companyName)}/></CompanyUsagePeriod>
     <CompanyUsageState loading={loading} error={error} retry={retry}/>
     {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>{usage.employees.length === 0 ? <p className="empty-state">선택한 달의 사원별 사용 내역이 없습니다.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>사원명</th><th>부서</th><th>팀</th><th>사번</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead><tbody>{usage.employees.map((row) => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.departmentName || '-'}</td><td>{row.teamName || '-'}</td><td>{row.employeeNo || '-'}</td><td className="money">{usageCount(row.usedCount)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}</tbody></table></div>}</article>}
@@ -3124,7 +3124,7 @@ function CompanyMonthlyUsage({ token, companyName }) {
     return () => controller.abort();
   }, [token, monthsKey, reload]);
   const total = (rows ?? []).reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
-  return <AdminPage title={null} description="기간을 골라 월별 사용수량과 사용금액을 비교합니다." preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
+  return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
     <div className="company-usage-period company-usage-range">
       <MonthRangePicker from={from} to={to} max={maxYm} limit={USAGE_MONTH_LIMIT} disabled={loading} onChange={(first, last) => { setFrom(first); setTo(last); }}/>
       <UsageExportButton disabled={loading || !rows?.length} build={() => monthlyUsageSheet(rows, companyName)}/>
@@ -3182,7 +3182,7 @@ function MerchantCompanyUsage({ request }) {
     setNotice(''); setPeriod(draft);
   }
   const whole = !period.from;
-  return <AdminPage title={null} description="식사한 날짜와 거래처별 사용수량·사용금액입니다." preview={false} className="merchant-regular-weight merchant-open-table merchant-usage-page">
+  return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table merchant-usage-page">
     <form className="merchant-usage-filters" aria-label="회사별 사용내역 조회 조건" onSubmit={apply}>
       <MerchantUsageCompanySelect companies={data?.companies ?? []} value={company} onChange={setCompany} disabled={loading && !data}/>
       <label className="merchant-usage-field"><span>시작일</span><input type="date" aria-label="시작일" value={draft.from} max={merchantUsageDay(kstDateParts())} onChange={(event) => setDraft({ ...draft, from: event.target.value })}/></label>
@@ -3212,7 +3212,7 @@ function MerchantMonthlyUsage({ request }) {
   const { data, loading, error, retry } = useMerchantUsage(request, query);
   const rows = (Array.isArray(data?.monthly) ? data.monthly : []).map((row) => ({ ym: row.ym, usedCount: Number(row.count ?? 0), usageAmount: Number(row.amount ?? 0) }));
   const total = rows.reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
-  return <AdminPage title={null} description="기간을 골라 월별 사용수량과 사용금액을 비교합니다." preview={false} className="merchant-regular-weight merchant-open-table merchant-usage-page company-usage-page">
+  return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table merchant-usage-page company-usage-page">
     <div className="merchant-usage-filters" role="group" aria-label="월별 사용내역 조회 조건">
       <MerchantUsageCompanySelect companies={data?.companies ?? []} value={company} onChange={setCompany} disabled={loading && !data}/>
       <div className="merchant-usage-field"><span>기간 선택</span><MonthRangePicker from={from} to={to} max={maxYm} limit={USAGE_MONTH_LIMIT} disabled={loading} onChange={(first, last) => { setFrom(first); setTo(last); }}/></div>
@@ -3230,6 +3230,136 @@ function MerchantMonthlyUsage({ request }) {
         <UsageLineChart title="월별 사용금액" rows={rows} valueKey="usageAmount" format={krw}/>
       </section>
     </>}
+  </AdminPage>;
+}
+// 식권충전: the restaurant admin puts vouchers into a member's wallet by hand (paid or free) and can take an unused charge back.
+function MerchantVoucherCharge({ request }) {
+  const [overview, setOverview] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [phone, setPhone] = useState('');
+  const [member, setMember] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [form, setForm] = useState({ kind: 'paid', quantity: '1', unitPrice: '', productId: '', memo: '' });
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [notice, setNotice] = useState('');
+  const [revoking, setRevoking] = useState(null);       // charge being taken back
+  const [revokeReason, setRevokeReason] = useState('');
+  const keyRef = useRef(null);                           // one key per filled-in form, so a double press charges once
+  useEffect(() => {
+    let live = true;
+    request('/admin/merchant/voucher-charge')
+      .then((data) => { if (live) { setOverview(data); setLoadError(''); } })
+      .catch((error) => { if (live) setLoadError(error.message || '식권충전 정보를 불러오지 못했어요.'); });
+    return () => { live = false; };
+  }, [request, reload]);
+  const products = overview?.products ?? [];
+  const product = products.find((item) => item.id === form.productId) ?? products[0] ?? null;
+  useEffect(() => {
+    if (!product) return;
+    setForm((current) => (current.productId ? current : { ...current, productId: product.id, unitPrice: String(product.unit_price) }));
+  }, [product?.id]);
+  const set = (field) => (value) => { keyRef.current = null; setForm((current) => ({ ...current, [field]: value })); };
+  const quantity = Number(form.quantity);
+  const unitPrice = Number(form.unitPrice);
+  const maxQuantity = overview?.max_quantity ?? 100;
+  const quantityOk = Number.isInteger(quantity) && quantity >= 1 && quantity <= maxQuantity;
+  const priceOk = form.kind === 'free' || (Number.isInteger(unitPrice) && unitPrice >= 1);
+  const total = form.kind === 'paid' && quantityOk && priceOk ? quantity * unitPrice : 0;
+
+  async function search(event) {
+    event.preventDefault();
+    setProblem(''); setNotice(''); setMember(null); keyRef.current = null;
+    const digits = phone.replace(/\D/g, '');
+    if (!/^01\d{8,9}$/.test(digits)) { setProblem('휴대폰 번호를 끝까지 입력해 주세요. (예: 01012345678)'); return; }
+    setSearching(true);
+    try { setMember(await request(`/admin/merchant/voucher-charge/member?phone=${encodeURIComponent(digits)}`)); }
+    catch (error) { setProblem(error.message || '회원을 조회하지 못했어요.'); }
+    finally { setSearching(false); }
+  }
+  async function charge(event) {
+    event.preventDefault();
+    if (!member || !product || !quantityOk || !priceOk || busy) return;
+    const label = form.kind === 'paid' ? `유료 · ${krw(total)} (1장 ${krw(unitPrice)})` : '무료 지급';
+    if (!window.confirm(`${member.name}님(${member.phone})에게 식권 ${quantity}장을 넣을까요?\n\n· ${label}\n· 넣은 뒤에는 회원이 바로 사용할 수 있어요.`)) return;
+    setBusy(true); setProblem(''); setNotice('');
+    keyRef.current ??= crypto.randomUUID();
+    try {
+      const result = await request('/admin/merchant/voucher-charge', { method: 'POST', body: JSON.stringify({
+        user_id: member.user_id, product_id: product.id, quantity, kind: form.kind,
+        ...(form.kind === 'paid' ? { unit_price: unitPrice } : {}), ...(form.memo.trim() ? { memo: form.memo.trim() } : {}),
+        idempotency_key: keyRef.current }) });
+      keyRef.current = null;
+      setNotice(`${member.name}님에게 식권 ${quantity}장을 넣었어요. 보유 식권 ${Number(result.balance ?? 0).toLocaleString('ko-KR')}장`);
+      setMember((current) => (current ? { ...current, voucher_balance: result.balance ?? current.voucher_balance } : current));
+      setForm((current) => ({ ...current, quantity: '1', memo: '' }));
+      setReload((value) => value + 1);
+    } catch (error) { setProblem(error.message || '식권을 넣지 못했어요.'); }
+    finally { setBusy(false); }
+  }
+  async function revoke(event) {
+    event.preventDefault();
+    if (!revoking || revokeReason.trim().length < 2 || busy) return;
+    setBusy(true); setProblem(''); setNotice('');
+    try {
+      await request(`/admin/merchant/voucher-charge/${encodeURIComponent(revoking.order_id)}/revoke`, { method: 'POST', body: JSON.stringify({ reason: revokeReason.trim() }) });
+      setNotice(`${revoking.member_name}님에게 넣은 식권 ${revoking.quantity}장을 회수했어요.`);
+      setRevoking(null); setRevokeReason(''); setMember(null);
+      setReload((value) => value + 1);
+    } catch (error) { setProblem(error.message || '회수하지 못했어요.'); }
+    finally { setBusy(false); }
+  }
+  const items = overview?.items ?? [];
+  return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table voucher-charge-page">
+    {loadError && <div className="alert error" role="alert">{loadError} <button type="button" className="ghost" onClick={() => setReload((value) => value + 1)}>다시 시도</button></div>}
+    {problem && <div className="alert error" role="alert">{problem}</div>}
+    {notice && <div className="alert success" role="status" aria-live="polite">{notice}</div>}
+    <article className="panel voucher-charge-panel"><div className="panel-title"><div><h3>식권충전</h3><p className="panel-note">휴대폰 번호로 회원을 찾아 식권을 직접 넣습니다. 누가 언제 넣었는지 아래 내역에 남습니다.</p></div></div>
+      <form className="voucher-charge-search" aria-label="회원 조회" onSubmit={search}>
+        <label><span>휴대폰 번호</span><input type="tel" inputMode="numeric" autoComplete="off" placeholder="01012345678" aria-label="휴대폰 번호" value={phone} onChange={(event) => setPhone(event.target.value)}/></label>
+        <button type="submit" className="primary" disabled={searching}>{searching ? '조회 중…' : '조회'}</button>
+      </form>
+      {member && <>
+        <dl className="voucher-charge-member" aria-label="조회한 회원">
+          <div><dt>이름</dt><dd>{member.name}</dd></div>
+          <div><dt>휴대폰</dt><dd>{member.phone}</dd></div>
+          <div><dt>구분</dt><dd>{member.member_type}{member.company_name ? ` · ${member.company_name}` : ''}</dd></div>
+          <div><dt>보유 식권</dt><dd><strong>{Number(member.voucher_balance ?? 0).toLocaleString('ko-KR')}장</strong></dd></div>
+        </dl>
+        {products.length === 0 ? <p className="empty-state">식권 가격의 기준이 되는 판매 상품이 없습니다. 식당 관리 → 판매 상품에서 먼저 등록해 주세요.</p> :
+        <form className="voucher-charge-form" aria-label="식권 넣기" onSubmit={charge}>
+          <fieldset className="voucher-charge-kind"><legend>구분</legend>
+            <label><input type="radio" name="voucher-charge-kind" checked={form.kind === 'paid'} onChange={() => set('kind')('paid')}/><span>유료 <small>현금·계좌이체로 받음 (매출에 포함)</small></span></label>
+            <label><input type="radio" name="voucher-charge-kind" checked={form.kind === 'free'} onChange={() => set('kind')('free')}/><span>무료 <small>서비스·보상 (매출 아님)</small></span></label>
+          </fieldset>
+          <label><span>식권 매수</span><input type="number" min="1" max={maxQuantity} step="1" inputMode="numeric" aria-label="식권 매수" value={form.quantity} onChange={(event) => set('quantity')(event.target.value)}/></label>
+          {form.kind === 'paid' && <>
+            {products.length > 1 && <label><span>기준 상품</span><select aria-label="기준 상품" value={product?.id ?? ''} onChange={(event) => { const next = products.find((item) => item.id === event.target.value); keyRef.current = null; setForm((current) => ({ ...current, productId: event.target.value, unitPrice: String(next?.unit_price ?? current.unitPrice) })); }}>{products.map((item) => <option key={item.id} value={item.id}>{item.name} (1장 {krw(item.unit_price)})</option>)}</select></label>}
+            <label><span>1장 금액 (원)</span><input type="number" min="1" step="1" inputMode="numeric" aria-label="1장 금액" value={form.unitPrice} onChange={(event) => set('unitPrice')(event.target.value)}/></label>
+          </>}
+          <label className="voucher-charge-memo"><span>메모 (선택)</span><input type="text" maxLength={200} aria-label="메모" placeholder={form.kind === 'paid' ? '예: 계좌이체 입금 확인' : '예: 불편 보상'} value={form.memo} onChange={(event) => set('memo')(event.target.value)}/></label>
+          <div className="voucher-charge-submit"><span role="status">{!quantityOk ? `1~${maxQuantity}장 사이로 입력해 주세요.` : !priceOk ? '1장 금액을 입력해 주세요.' : form.kind === 'paid' ? `합계 ${krw(total)}` : '무료 지급 · ₩0'}</span><button type="submit" className="primary" disabled={busy || !quantityOk || !priceOk}>{busy ? '넣는 중…' : '추가'}</button></div>
+        </form>}
+      </>}
+    </article>
+    <article className="panel"><div className="panel-title"><div><h3>충전 내역</h3><p className="panel-note">최근 {items.length}건 · 아직 한 장도 쓰지 않은 충전만 회수할 수 있습니다.</p></div></div>
+      {!overview && !loadError ? <p className="empty-state" role="status">충전 내역을 불러오는 중입니다.</p> : items.length === 0 ? <p className="empty-state">아직 수기로 넣은 식권이 없습니다.</p> :
+      <div className="table-wrap"><table className="voucher-charge-table"><thead><tr><th>일시</th><th>회원</th><th>구분</th><th className="money">매수</th><th className="money">사용</th><th className="money">금액</th><th>메모</th><th>처리자</th><th>관리</th></tr></thead>
+        <tbody>{items.map((item) => <tr key={item.order_id} className={item.status === 'revoked' ? 'voucher-charge-revoked' : undefined}>
+          <td>{formatKoreanTimestamp(item.created_at)}</td><td>{item.member_name}<small> {item.member_phone}</small></td>
+          <td><span className={`voucher-charge-badge ${item.kind}`}>{item.kind === 'paid' ? '유료' : '무료'}</span></td>
+          <td className="money">{Number(item.quantity).toLocaleString('ko-KR')}장</td><td className="money">{Number(item.used_count).toLocaleString('ko-KR')}장</td>
+          <td className="money">{krw(item.amount)}</td><td>{item.status === 'revoked' ? `회수: ${item.revoke_reason ?? '-'}` : item.memo || '-'}</td><td>{item.charged_by}</td>
+          <td>{item.status === 'revoked' ? <span className="voucher-charge-badge revoked">회수됨</span> : item.can_revoke ? <button type="button" className="ghost" aria-label={`${item.member_name} ${item.quantity}장 회수`} disabled={busy} onClick={() => { setRevoking(item); setRevokeReason(''); setProblem(''); }}>회수</button> : <span className="panel-note">사용함</span>}</td>
+        </tr>)}</tbody></table></div>}
+    </article>
+    {revoking && <div className="modal-backdrop" onClick={() => !busy && setRevoking(null)}><section className="invite-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-revoke-title" onClick={(event) => event.stopPropagation()}>
+      <h2 id="voucher-revoke-title">식권 회수</h2>
+      <p>{revoking.member_name}님({revoking.member_phone})에게 넣은 식권 {revoking.quantity}장을 모두 회수합니다.{revoking.kind === 'paid' ? ` 이 충전의 ${krw(revoking.amount)}은 매출에서도 빠집니다. 받은 돈은 직접 돌려주셔야 합니다.` : ''} 회수한 뒤에는 되돌릴 수 없습니다.</p>
+      <form onSubmit={revoke}><label>회수 사유<input type="text" maxLength={200} autoFocus required aria-label="회수 사유" placeholder="예: 번호를 잘못 입력" value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)}/></label>
+        <div className="modal-actions"><button type="button" className="ghost" onClick={() => setRevoking(null)} disabled={busy}>취소</button><button type="submit" className="primary" disabled={busy || revokeReason.trim().length < 2}>{busy ? '회수 중…' : '회수'}</button></div></form>
+    </section></div>}
   </AdminPage>;
 }
 // 선구매 현황: what the company bought in advance and how much is left. Read-only.
@@ -4304,6 +4434,8 @@ function Dashboard({ session, onLogout }) {
       <ThemePicker value={themeId} onChange={changeTheme} disabled={themeSaving}/>
       <button type="button" className="merchant-sidebar-logout" onClick={load} disabled={busy}><RefreshCw size={18}/><span>새로고침</span></button>
       <button type="button" className="merchant-sidebar-logout" onClick={onLogout}><LogOut size={18}/><span>로그아웃</span></button>
+      <div className="merchant-nav-divider merchant-nav-divider-after-logout" role="separator" />
+      <button type="button" className={`merchant-voucher-charge-nav${merchantSection === 'voucher-charge' ? ' active' : ''}`} onClick={() => setMerchantSection('voucher-charge')} aria-current={merchantSection === 'voucher-charge' ? 'page' : undefined}><Ticket size={20}/><span>식권충전</span></button>
       <div className="merchant-sidebar-legal">
         <a href="/privacy.html" target="_blank" rel="noreferrer">개인정보 처리방침</a>
         <span aria-hidden="true">|</span>
@@ -4326,7 +4458,7 @@ function Dashboard({ session, onLogout }) {
       </div>
     </nav>}
 
-    <div className={isMerchantAdmin ? `merchant-content${merchantSection === 'main' || merchantSection === 'payment-history' || merchantSection === 'merchant-usage' || ['vouchers', 'coupons', 'payment-qr', 'announcements', 'reviews'].includes(merchantContentSection) ? ' merchant-regular-weight' : ''}` : isCompanyAdmin ? 'company-content merchant-regular-weight' : undefined}>
+    <div className={isMerchantAdmin ? `merchant-content${merchantSection === 'main' || merchantSection === 'payment-history' || merchantSection === 'merchant-usage' || merchantSection === 'voucher-charge' || ['vouchers', 'coupons', 'payment-qr', 'announcements', 'reviews'].includes(merchantContentSection) ? ' merchant-regular-weight' : ''}` : isCompanyAdmin ? 'company-content merchant-regular-weight' : undefined}>
     {isCompanyAdmin && companySection === 'company-usage' && <nav className="merchant-section-tabs" aria-label="사용 내역 페이지">
       {companyUsageTabs.map(([id, label]) => <button key={id} type="button" className={companyUsageTab === id ? 'active' : ''} onClick={() => setCompanyUsageTab(id)} aria-current={companyUsageTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}
@@ -4335,6 +4467,7 @@ function Dashboard({ session, onLogout }) {
     </nav>}
     {isMerchantAdmin && merchantSection === 'merchant-usage' && merchantUsageTab === 'usage-by-company' && <MerchantCompanyUsage request={merchantRequest}/>}
     {isMerchantAdmin && merchantSection === 'merchant-usage' && merchantUsageTab === 'usage-monthly' && <MerchantMonthlyUsage request={merchantRequest}/>}
+    {isMerchantAdmin && merchantSection === 'voucher-charge' && <MerchantVoucherCharge request={merchantRequest}/>}
     {isMerchantAdmin && merchantSection === 'companies' && <nav className="merchant-section-tabs" aria-label="업체 정보 페이지">
       {companyManagementTabs.map(([id, label]) => <button key={id} type="button" className={companyManagementTab === id ? 'active' : ''} onClick={() => setCompanyManagementTab(id)} aria-current={companyManagementTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}

@@ -735,7 +735,8 @@ _PURCHASE_LIST_SELECT = (
     "order_id,product_name,merchant_name,merchant_id,amount,status,pay_type,payment_method,"
     "approved_at,created_at,voucher_count,paid_voucher_count,bonus_voucher_count"
 )
-_METHOD_LABELS = {"CARD": "카드", "BANK": "계좌이체", "NAVERPAY": "네이버페이", "KAKAOPAY": "카카오페이"}
+_METHOD_LABELS = {"CARD": "카드", "BANK": "계좌이체", "NAVERPAY": "네이버페이", "KAKAOPAY": "카카오페이",
+                  "MANUAL_PAID": "식당에서 충전", "MANUAL_FREE": "무료 지급"}
 
 
 def _purchase_row(order: dict) -> dict:
@@ -753,8 +754,9 @@ def _purchase_row(order: dict) -> dict:
         "method_label": _METHOD_LABELS.get(method or "", method),
         "voucher_count": order.get("voucher_count"),
         "approved_at": order.get("approved_at") or order.get("created_at"),
-        # Point-only orders never reached the payment provider: nothing to show a slip for.
-        "has_receipt": isinstance(amount, int) and amount > 0,
+        # Point-only orders and vouchers a restaurant put in by hand never reached the payment provider:
+        # nothing to show a slip for.
+        "has_receipt": isinstance(amount, int) and amount > 0 and not (method or "").startswith("MANUAL_"),
     }
 
 

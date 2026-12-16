@@ -176,3 +176,20 @@ def test_points_are_left_out_of_revenue_and_reported_separately(harness):
     detail = client.get(f"/v1/admin/merchant/revenue/detail{PERIOD}&party={BETA}", headers=AUTH).json()["data"]
     assert [(e["kind"], e["amount"], e["point_amount"]) for e in detail["paid_basis"]["entries"]] == [("refund", -2000, -300), ("payment", 5000, 1000)]
     assert detail["paid_basis"]["revenue_amount"] == 3000
+
+
+def test_manual_voucher_charges_count_when_paid_and_never_when_free(harness):
+    client, tables, _, _, _ = harness
+    base = {"user_id": "u3", "company_id": None, "point_amount": 0, "status": "done", "pay_type": "voucher",
+            "approved_at": "2026-11-12T03:00:00+00:00", "created_at": "2026-11-12T03:00:00+00:00"}
+    before = client.get(f"/v1/admin/merchant/revenue/summary{PERIOD}", headers=AUTH).json()["data"]["paid_basis"]
+    tables["payment_orders"] += [
+        {**base, "id": "m1", "order_id": "GE-M-1", "amount": 24000, "product_name": "식권 수기 충전", "payment_method": "MANUAL_PAID"},
+        {**base, "id": "m2", "order_id": "GE-M-2", "amount": 0, "product_name": "식권 무료 지급", "payment_method": "MANUAL_FREE"},
+    ]
+    after = client.get(f"/v1/admin/merchant/revenue/summary{PERIOD}", headers=AUTH).json()["data"]["paid_basis"]
+    assert after["payment_amount"] == before["payment_amount"] + 24000
+    assert after["payment_count"] == before["payment_count"] + 1          # the free charge is not a payment
+    detail = client.get(f"/v1/admin/merchant/revenue/detail{PERIOD}&party=personal", headers=AUTH).json()["data"]
+    manual = [entry for entry in detail["paid_basis"]["entries"] if entry["label"].startswith("식권 수기") or entry["label"].startswith("식권 무료")]
+    assert [(entry["label"], entry["method"], entry["amount"]) for entry in manual] == [("식권 수기 충전", "수기 충전", 24000)]

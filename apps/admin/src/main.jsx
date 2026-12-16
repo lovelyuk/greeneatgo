@@ -1678,9 +1678,7 @@ function SettlementV2Screen({ viewer, token, companyProfile = null, onCompanyInf
   const isMerchant = viewer === 'merchant';
   const { rows: loadedRows, error: loadError, warning: loadWarning, loading, reload, clearMessages, setRows } = useSettlementV2Rows(token, isMerchant);
   const rows = loadedRows ?? [];
-  const [year, setYear] = useState(() => new Date().getFullYear());
-  const [month, setMonth] = useState('all');
-  // 청구 내역 (company): the filters apply when 조회 is pressed.
+  // List filters (both viewers) apply when 조회 is pressed.
   const [billingDraft, setBillingDraft] = useState(() => ({ from: shiftPeriodYm(currentPeriodYm(), -11), to: currentPeriodYm(), supplier: '' }));
   const [billingFilter, setBillingFilter] = useState(billingDraft);
   const [selectedId, setSelectedId] = useState(null);
@@ -1733,10 +1731,6 @@ function SettlementV2Screen({ viewer, token, companyProfile = null, onCompanyInf
   } : row?.recipient;
   const profileRecipient = recipientFor(selected);
   const recipientReady = isBusinessPartyComplete(profileRecipient);
-  const selectedYear = (row) => Number(row.period_start.slice(0, 4));
-  const selectedMonth = (row) => Number(row.period_start.slice(5, 7));
-  const availableMonths = new Set(rows.filter((row) => selectedYear(row) === year).map(selectedMonth));
-  const visibleRows = rows.filter((row) => selectedYear(row) === year && (month === 'all' || selectedMonth(row) === month));
 
   const evidenceRows = selected?.transactions ?? [];
   const evidenceTotal = evidenceRows.reduce((total, transaction) => total + transaction.total_amount, 0);
@@ -1997,37 +1991,30 @@ function SettlementV2Screen({ viewer, token, companyProfile = null, onCompanyInf
     } finally { setPendingAction(''); }
   }
 
-  if (!selected && !isMerchant) {
-    const billing = billingOverview(rows, billingFilter);
-    const suppliers = [...new Set(rows.map((row) => row.supplier?.name).filter(Boolean))].sort();
-    return <AdminPage title="청구 내역" description="우리 회사의 월별 청구와 세금계산서 처리 현황을 확인합니다." showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table billing-page">
+  if (!selected) {
+    // One list for both viewers: the restaurant filters by company and sees what is still to be received.
+    const partyName = (row) => (isMerchant ? recipientFor(row)?.name : row.supplier?.name) || '';
+    const billing = billingOverview(rows, { ...billingFilter, nameOf: partyName });
+    const suppliers = [...new Set(rows.map(partyName).filter(Boolean))].sort();
+    return <AdminPage title={isMerchant ? '매출 정산' : '청구 내역'} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table billing-page">
       {loadError && <div className="alert error" role="alert">{loadError} <button type="button" className="ghost" onClick={reload} disabled={loading}>다시 시도</button></div>}
       {loadWarning && <div className="alert warning" role="alert">{loadWarning} <button type="button" className="ghost" onClick={reload} disabled={loading}>다시 시도</button></div>}
       {notice && <div className="alert success" role="status" aria-live="polite">{notice}</div>}
-      <form className="billing-filter" aria-label="청구 내역 조회 조건" onSubmit={(event) => { event.preventDefault(); setBillingFilter(billingDraft); }}>
+      <form className="billing-filter" aria-label={isMerchant ? '매출 정산 조회 조건' : '청구 내역 조회 조건'} onSubmit={(event) => { event.preventDefault(); setBillingFilter(billingDraft); }}>
         <div className="billing-filter-field"><span>년/월 ~ 월</span><MonthRangePicker from={billingDraft.from} to={billingDraft.to} max={currentPeriodYm()} limit={24} onChange={(first, last) => setBillingDraft((current) => ({ ...current, from: first, to: last }))}/></div>
         <span className="billing-filter-divider" aria-hidden="true"/>
         <label className="billing-filter-field"><span>업체명</span><span className="billing-select"><Building2 size={18} aria-hidden="true"/><select aria-label="업체명" value={billingDraft.supplier} onChange={(event) => setBillingDraft((current) => ({ ...current, supplier: event.target.value }))}><option value="">전체</option>{suppliers.map((name) => <option key={name} value={name}>{name}</option>)}</select></span></label>
         <button type="submit" className="primary billing-search" disabled={loading}><Search size={18} aria-hidden="true"/>조회</button>
       </form>
-      <section className="billing-totals" aria-label="청구 요약">
+      <section className="billing-totals" aria-label={isMerchant ? '정산 요약' : '청구 요약'}>
         <div className="billing-total billing-total-all"><Layers size={26} aria-hidden="true"/><div><span>총 정산금액</span><strong>{krw(billing.totals.total)}</strong><small>선택 기간의 정산 대상 금액의 총 합계입니다.</small></div></div>
-        <div className="billing-total billing-total-paid"><CreditCard size={26} aria-hidden="true"/><div><span>결제금액</span><strong>{krw(billing.totals.paid)}</strong><small>선택 기간에 결제 완료된 금액의 합계입니다.</small></div></div>
-        <div className="billing-total billing-total-unpaid"><FileText size={26} aria-hidden="true"/><div><span>미수금</span><strong>{krw(billing.totals.unpaid)}</strong><small>아직 수납되지 않은 금액의 합계입니다.</small></div></div>
+        <div className="billing-total billing-total-paid"><CreditCard size={26} aria-hidden="true"/><div><span>결제금액</span><strong>{krw(billing.totals.paid)}</strong><small>{isMerchant ? '선택 기간에 입금 등록된 금액의 합계입니다.' : '선택 기간에 결제 완료된 금액의 합계입니다.'}</small></div></div>
+        <div className="billing-total billing-total-unpaid"><FileText size={26} aria-hidden="true"/><div><span>미수금</span><strong>{krw(billing.totals.unpaid)}</strong><small>{isMerchant ? '아직 입금되지 않은 금액의 합계입니다.' : '아직 수납되지 않은 금액의 합계입니다.'}</small></div></div>
       </section>
-      <article className="panel settlement-v2-list-panel billing-list">{loadedRows === null ? <SettlementV2Empty text="정산 내역을 불러오는 중입니다"/> : <><div className="table-wrap"><table className="settlement-v2-table billing-table"><thead><tr><th>정산월</th><th>공급자</th><th className="money">정산금액</th><th>정산</th><th>세금계산서</th><th className="money">결제금액</th><th className="money">미수금</th><th>주요 액션</th></tr></thead><tbody>{billing.rows.map((row) => { const displayRecipient = recipientFor(row); const money = settlementPaid(row); return <tr key={row.id} className="settlement-v2-clickable-row" onClick={() => openSettlement(row)}><td><button type="button" className="settlement-v2-row-link" aria-label={`${row.period_start.slice(0, 7)} ${displayRecipient.name}${row.is_demo ? ' 시연' : ''} 정산서 상세 보기`} onClick={(event) => { event.stopPropagation(); openSettlement(row); }}>{row.period_start.slice(0, 7)}{row.is_demo ? ' · 시연' : ''}</button></td><td>{row.supplier.name || '확인 필요'}</td><td className="money">{krw(row.total_amount)}</td><td><SettlementV2Status type="settlement" value={row.settlement_status}/></td><td><SettlementV2Status type="invoice" value={row.tax_invoice_status}/></td><td className="money">{krw(money.paid)}</td><td className={`money billing-unpaid${money.unpaid > 0 ? ' is-owed' : ''}`}>{krw(money.unpaid)}</td><td><button type="button" className="ghost settlement-v2-inline-action" onClick={(event) => { event.stopPropagation(); openSettlement(row); }}>{row.is_demo ? '시연 상세 보기' : canConfirmAndRequest(row) ? '정산 내용 확인 및 세금계산서 발급 요청' : '상세 보기'}</button></td></tr>; })}</tbody></table></div>{billing.rows.length === 0 && <SettlementV2Empty text="조회한 조건의 청구 내역이 없습니다"/>}</>}</article>
+      <article className="panel settlement-v2-list-panel billing-list">{loadedRows === null ? <SettlementV2Empty text="정산 내역을 불러오는 중입니다"/> : <><div className="table-wrap"><table className="settlement-v2-table billing-table"><thead><tr><th>정산월</th><th>{isMerchant ? '업체명' : '공급자'}</th><th className="money">정산금액</th><th>정산</th><th>세금계산서</th><th className="money">결제금액</th><th className="money">미수금</th><th>주요 액션</th></tr></thead><tbody>{billing.rows.map((row) => { const displayRecipient = recipientFor(row); const money = settlementPaid(row); return <tr key={row.id} className="settlement-v2-clickable-row" onClick={() => openSettlement(row)}><td><button type="button" className="settlement-v2-row-link" aria-label={`${row.period_start.slice(0, 7)} ${displayRecipient.name}${row.is_demo ? ' 시연' : ''} 정산서 상세 보기`} onClick={(event) => { event.stopPropagation(); openSettlement(row); }}>{row.period_start.slice(0, 7)}{row.is_demo ? ' · 시연' : ''}</button></td><td>{partyName(row) || '확인 필요'}</td><td className="money">{krw(row.total_amount)}</td><td><SettlementV2Status type="settlement" value={row.settlement_status}/></td><td><SettlementV2Status type="invoice" value={row.tax_invoice_status}/></td><td className="money">{krw(money.paid)}</td><td className={`money billing-unpaid${money.unpaid > 0 ? ' is-owed' : ''}`}>{krw(money.unpaid)}</td><td><button type="button" className="ghost settlement-v2-inline-action" onClick={(event) => { event.stopPropagation(); openSettlement(row); }}>{row.is_demo ? '시연 상세 보기' : !isMerchant && canConfirmAndRequest(row) ? '정산 내용 확인 및 세금계산서 발급 요청' : isMerchant && row.settlement_status === 'draft' ? '업체에 정산서 발송' : isMerchant && row.settlement_status === 'revising' ? '업체에 정산서 재발송' : isMerchant && canMerchantBeginRevision(row) ? '정산서 수정 시작' : '상세 보기'}</button></td></tr>; })}</tbody></table></div>{billing.rows.length === 0 && <SettlementV2Empty text={isMerchant ? '조회한 조건의 정산 내역이 없습니다' : '조회한 조건의 청구 내역이 없습니다'}/>}</>}</article>
     </AdminPage>;
   }
 
-  if (!selected) return <AdminPage title="매출 정산" description={isMerchant ? '업체별 월 정산과 증빙·입금 처리 현황을 확인합니다.' : '우리 회사의 월별 청구와 세금계산서 처리 현황을 확인합니다.'} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table">
-    {loadError && <div className="alert error" role="alert">{loadError} <button type="button" className="ghost" onClick={reload} disabled={loading}>다시 시도</button></div>}
-    {loadWarning && <div className="alert warning" role="alert">{loadWarning} <button type="button" className="ghost" onClick={reload} disabled={loading}>다시 시도</button></div>}
-    {notice && <div className="alert success" role="status" aria-live="polite">{notice}</div>}
-    <div className="settlement-v2-title-actions"><span className="badge">월별 정산 목록</span></div>
-    <div className="settlement-v2-periodbar"><div className="settlement-v2-months" role="tablist" aria-label="정산월"><button id="settlement-month-all-tab" type="button" role="tab" aria-selected={month === 'all'} aria-controls="settlement-month-panel" className={month === 'all' ? 'active' : ''} onClick={() => setMonth('all')}>전체</button>{Array.from({ length: 12 }, (_, index) => index + 1).map((value) => <button id={`settlement-month-${value}-tab`} type="button" role="tab" aria-selected={month === value} aria-controls="settlement-month-panel" key={value} className={month === value ? 'active' : ''} disabled={!availableMonths.has(value)} onClick={() => setMonth(value)}>{value}월</button>)}</div><div className="settlement-v2-year-control" aria-label="정산 연도"><button type="button" className="ghost" onClick={() => { setYear((value) => value - 1); setMonth('all'); }} aria-label="이전 연도">‹</button><strong>{year}</strong><button type="button" className="ghost" onClick={() => { setYear((value) => value + 1); setMonth('all'); }} aria-label="다음 연도">›</button></div></div>
-    <div className="settlement-v2-guide"><span>· 매출 금액은 매일 1회 업데이트됩니다.</span><span>· 고객사와 직접거래가 있는 경우 정산금액에서 제외되어 노출됩니다.</span></div>
-    <article id="settlement-month-panel" aria-labelledby={month === 'all' ? 'settlement-month-all-tab' : `settlement-month-${month}-tab`} className="panel settlement-v2-list-panel" role="tabpanel">{loadedRows === null ? <SettlementV2Empty text="정산 내역을 불러오는 중입니다"/> : <><div className="table-wrap"><table className="settlement-v2-table"><thead><tr><th>정산월</th><th>{isMerchant ? '업체명' : '공급자'}</th><th className="money">정산금액</th><th>정산</th><th>세금계산서</th><th>입금</th><th>주요 액션</th></tr></thead><tbody>{visibleRows.map((row) => { const displayRecipient = recipientFor(row); return <tr key={row.id} className="settlement-v2-clickable-row" onClick={() => openSettlement(row)}><td><button type="button" className="settlement-v2-row-link" aria-label={`${row.period_start.slice(0, 7)} ${displayRecipient.name}${row.is_demo ? ' 시연' : ''} 정산서 상세 보기`} onClick={(event) => { event.stopPropagation(); openSettlement(row); }}>{row.period_start.slice(0, 7)}{row.is_demo ? ' · 시연' : ''}</button></td><td>{(isMerchant ? displayRecipient.name : row.supplier.name) || '확인 필요'}</td><td className="money">{krw(row.total_amount)}</td><td><SettlementV2Status type="settlement" value={row.settlement_status}/></td><td><SettlementV2Status type="invoice" value={row.tax_invoice_status}/></td><td><SettlementV2Status type="payment" value={row.payment_status}/></td><td><button type="button" className="ghost settlement-v2-inline-action" onClick={(event) => { event.stopPropagation(); openSettlement(row); }}>{row.is_demo ? '시연 상세 보기' : !isMerchant && canConfirmAndRequest(row) ? '정산 내용 확인 및 세금계산서 발급 요청' : isMerchant && row.settlement_status === 'draft' ? '업체에 정산서 발송' : isMerchant && row.settlement_status === 'revising' ? '업체에 정산서 재발송' : isMerchant && canMerchantBeginRevision(row) ? '정산서 수정 시작' : '상세 보기'}</button></td></tr>; })}</tbody></table></div>{visibleRows.length === 0 && <SettlementV2Empty />}</>}</article>
-  </AdminPage>;
 
   const invoiceAvailable = !selected.is_demo && ['issued', 'nts_sending', 'nts_accepted'].includes(selected.tax_invoice_status);
   const companyCanRequest = !isMerchant && canConfirmAndRequest(selected);

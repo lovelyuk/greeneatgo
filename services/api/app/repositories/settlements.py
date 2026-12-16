@@ -151,7 +151,7 @@ class SettlementRepository:
         rows = self._attach_party_names(
             rows, id_key="company_id", table="companies", output_key="business_information",
         )
-        return self._attach_original_invoices(rows)
+        return self._attach_paid_amounts(self._attach_original_invoices(rows))
 
     def supplier_popbill_readiness(self, merchant_id: str, configured_corp_num: str) -> dict[str, bool]:
         rows = self.client.rest_get("merchants", {

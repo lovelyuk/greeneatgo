@@ -158,11 +158,14 @@ export function settlementPaid(row) {
   return { paid, unpaid: Math.max(0, total - paid) };
 }
 
-/** 청구 내역 list: rows inside the month range and of the chosen supplier, with their totals. Demo rows are listed but not added up. */
-export function billingOverview(rows, { from, to, supplier = '' } = {}) {
+/**
+ * Settlement list (company 청구 내역, restaurant 매출 정산): rows inside the month range and of the chosen party, with their totals.
+ * `nameOf` picks the name the filter compares (the supplier for a company, the company for a restaurant). Demo rows are listed but not added up.
+ */
+export function billingOverview(rows, { from, to, supplier = '', nameOf = (row) => row.supplier?.name } = {}) {
   const list = (Array.isArray(rows) ? rows : []).filter((row) => {
     const ym = String(row.period_start ?? '').slice(0, 7);
-    return (!from || ym >= from) && (!to || ym <= to) && (!supplier || row.supplier?.name === supplier);
+    return (!from || ym >= from) && (!to || ym <= to) && (!supplier || nameOf(row) === supplier);
   });
   const totals = list.filter((row) => !row.is_demo).reduce((sum, row) => {
     const { paid, unpaid } = settlementPaid(row);

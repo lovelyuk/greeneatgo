@@ -302,6 +302,12 @@ test('billing overview: month range and supplier filter, paid and unpaid totals'
   assert.deepEqual(one.rows.map((item) => item.id), ['a', 'b', 'c', 'f']);
   assert.deepEqual(one.totals, { total: 240000, paid: 110000, unpaid: 130000 });
   assert.deepEqual(settlementPaid(rows[2]), { paid: 30000, unpaid: 50000 });
+  // The restaurant list filters by the company billed, not by the supplier.
+  const billed = [map({ id: 'm1', period_ym: '2026-09', total_amount: 50000, paid_amount: 20000, business_information: { name: '가나상사' } }),
+    map({ id: 'm2', period_ym: '2026-09', total_amount: 70000, paid_amount: 70000, business_information: { name: '다라물산' } })];
+  const byCompany = billingOverview(billed, { from: '2026-09', to: '2026-09', supplier: '가나상사', nameOf: (item) => item.recipient?.name });
+  assert.deepEqual(byCompany.rows.map((item) => item.id), ['m1']);
+  assert.deepEqual(byCompany.totals, { total: 50000, paid: 20000, unpaid: 30000 });
   // An older server sends no paid_amount: a paid settlement counts in full, others as unpaid.
   assert.deepEqual(settlementPaid(row('g', '2026-04', '그린잇', { payment_status: 'paid' })), { paid: 80000, unpaid: 0 });
   assert.deepEqual(settlementPaid(row('h', '2026-04', '그린잇')), { paid: 0, unpaid: 80000 });

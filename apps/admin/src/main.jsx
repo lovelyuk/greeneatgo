@@ -2998,16 +2998,26 @@ function CompanyEmployeeUsage({ usage, ym, onYmChange, loading, error, retry, co
 }
 
 // One bar per month; the tallest bar fills the plot.
-function UsageBarChart({ title, rows, valueKey, format }) {
+// One line per chart: a point per month with its value above it. The largest month sits highest.
+function UsageLineChart({ title, rows, valueKey, format }) {
+  const width = 640, height = 240, left = 24, right = 24, top = 34, bottom = 34;
   const max = Math.max(...rows.map((row) => row[valueKey]), 0);
-  return <article className="panel usage-bar-panel"><div className="panel-title"><h3>{title}</h3></div>
-    <div className="usage-bars" role="img" aria-label={`${title} 그래프: ${rows.map((row) => `${formatPeriodYm(row.ym)} ${format(row[valueKey])}`).join(', ')}`}>
-      {rows.map((row) => <div className="usage-bar-col" key={row.ym}>
-        <span className="usage-bar-value">{format(row[valueKey])}</span>
-        <div className="usage-bar-track"><div className="usage-bar" style={{ height: `${max > 0 ? Math.max(0, (row[valueKey] / max) * 100) : 0}%` }}/></div>
-        <span className="usage-bar-label">{row.ym.replace('-', '.')}</span>
-      </div>)}
-    </div>
+  const points = rows.map((row, index) => ({
+    row,
+    x: rows.length === 1 ? width / 2 : left + (index / (rows.length - 1)) * (width - left - right),
+    y: top + (height - top - bottom) * (max > 0 ? 1 - Math.max(0, row[valueKey]) / max : 1),
+  }));
+  const dense = rows.length > 8;
+  return <article className="panel usage-line-panel"><div className="panel-title"><h3>{title}</h3></div>
+    <svg className="usage-line-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title} 그래프: ${rows.map((row) => `${formatPeriodYm(row.ym)} ${format(row[valueKey])}`).join(', ')}`}>
+      {[0, 0.5, 1].map((step) => <line key={step} className="usage-line-grid" x1={left} x2={width - right} y1={top + (height - top - bottom) * step} y2={top + (height - top - bottom) * step}/>)}
+      {points.length > 1 && <polyline className="usage-line" points={points.map((point) => `${point.x},${point.y}`).join(' ')}/>}
+      {points.map((point, index) => <g key={point.row.ym}>
+        <circle className="usage-line-point" cx={point.x} cy={point.y} r="4.5" data-ym={point.row.ym}><title>{`${formatPeriodYm(point.row.ym)}: ${format(point.row[valueKey])}`}</title></circle>
+        <text className="usage-line-value" x={point.x} y={point.y - 11} textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'} style={dense ? { fontSize: '11px' } : undefined}>{format(point.row[valueKey])}</text>
+        <text className="usage-line-label" x={point.x} y={height - 10} textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}>{dense ? point.row.ym.slice(2).replace('-', '.') : point.row.ym.replace('-', '.')}</text>
+      </g>)}
+    </svg>
   </article>;
 }
 
@@ -3102,9 +3112,97 @@ function CompanyMonthlyUsage({ token, companyName }) {
           <tr><th scope="row">사용금액</th>{rows.map((row) => <td key={row.ym} className="money">{krw(row.usageAmount)}</td>)}<td className="money"><strong>{krw(total.amount)}</strong></td></tr>
         </tbody></table></div>
       </article>
-      <section className="usage-bar-grid">
-        <UsageBarChart title="월별 사용수량" rows={rows} valueKey="usedCount" format={usageCount}/>
-        <UsageBarChart title="월별 사용금액" rows={rows} valueKey="usageAmount" format={krw}/>
+      <section className="usage-line-grid-2">
+        <UsageLineChart title="월별 사용수량" rows={rows} valueKey="usedCount" format={usageCount}/>
+        <UsageLineChart title="월별 사용금액" rows={rows} valueKey="usageAmount" format={krw}/>
+      </section>
+    </>}
+  </AdminPage>;
+}
+// Restaurant 사용 내역: meals served, by day and company or by month. Read-only.
+const merchantUsageDay = (parts) => `${parts.year}-${parts.month}-${parts.day}`;
+function MerchantUsageCompanySelect({ companies, value, onChange, disabled }) {
+  return <label className="merchant-usage-field"><span>회사 선택</span>
+    <select aria-label="회사 선택" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+      <option value="">전체</option>
+      {companies.map((company) => <option key={company.key} value={company.key}>{company.name}</option>)}
+    </select></label>;
+}
+function useMerchantUsage(request, query) {
+  const [state, setState] = useState({ data: null, loading: true, error: '' });
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setState((current) => ({ ...current, loading: true, error: '' }));
+    request(`/admin/merchant/usage${query ? `?${query}` : ''}`, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setState({ data, loading: false, error: '' }); })
+      .catch((loadError) => { if (!controller.signal.aborted) setState({ data: null, loading: false, error: loadError.message || '사용 내역을 불러오지 못했어요.' }); });
+    return () => controller.abort();
+  }, [request, query, reload]);
+  return { ...state, retry: () => setReload((value) => value + 1) };
+}
+function MerchantCompanyUsage({ request }) {
+  const [company, setCompany] = useState('');
+  const [period, setPeriod] = useState({ from: '', to: '' });       // empty = 전체
+  const [draft, setDraft] = useState({ from: '', to: '' });
+  const [notice, setNotice] = useState('');
+  const query = [period.from && `from=${period.from}`, period.to && `to=${period.to}`, company && `company=${encodeURIComponent(company)}`].filter(Boolean).join('&');
+  const { data, loading, error, retry } = useMerchantUsage(request, query);
+  const rows = Array.isArray(data?.daily) ? data.daily : [];
+  const total = data?.total ?? { count: 0, amount: 0 };
+  function apply(event) {
+    event.preventDefault();
+    if (Boolean(draft.from) !== Boolean(draft.to)) { setNotice('시작일과 종료일을 함께 골라 주세요. 둘 다 비우면 전체 기간입니다.'); return; }
+    if (draft.from && draft.from > draft.to) { setNotice('시작일은 종료일보다 늦을 수 없어요.'); return; }
+    setNotice(''); setPeriod(draft);
+  }
+  const whole = !period.from;
+  return <AdminPage title={null} description="식사한 날짜와 거래처별 사용수량·사용금액입니다." preview={false} className="merchant-regular-weight merchant-open-table merchant-usage-page">
+    <form className="merchant-usage-filters" aria-label="회사별 사용내역 조회 조건" onSubmit={apply}>
+      <MerchantUsageCompanySelect companies={data?.companies ?? []} value={company} onChange={setCompany} disabled={loading && !data}/>
+      <label className="merchant-usage-field"><span>시작일</span><input type="date" aria-label="시작일" value={draft.from} max={merchantUsageDay(kstDateParts())} onChange={(event) => setDraft({ ...draft, from: event.target.value })}/></label>
+      <span className="merchant-usage-separator" aria-hidden="true">~</span>
+      <label className="merchant-usage-field"><span>종료일</span><input type="date" aria-label="종료일" value={draft.to} max={merchantUsageDay(kstDateParts())} onChange={(event) => setDraft({ ...draft, to: event.target.value })}/></label>
+      <button type="submit" className="primary" disabled={loading}>조회</button>
+      <button type="button" className="ghost" disabled={loading || (whole && !draft.from && !draft.to)} onClick={() => { setNotice(''); setDraft({ from: '', to: '' }); setPeriod({ from: '', to: '' }); }}>전체 기간</button>
+    </form>
+    {notice && <div className="alert warning" role="alert">{notice}</div>}
+    <CompanyUsageState loading={loading && !data} error={error} retry={retry}/>
+    {data && <article className="panel"><div className="panel-title"><div><h3>{whole ? '전체 기간' : `${period.from} ~ ${period.to}`}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다. 합계 {usageCount(total.count)} · {krw(total.amount)}</p></div></div>
+      {rows.length === 0 ? <p className="empty-state">조회한 조건의 사용 내역이 없습니다.</p> : <div className="table-wrap"><table className="usage-even-table merchant-usage-table">
+        <thead><tr><th>일자</th><th>거래처명</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={`${row.date}-${row.key}`}><td>{row.date}</td><td>{row.name}</td><td className="money">{usageCount(row.count)}</td><td className="money">{krw(row.amount)}</td></tr>)}</tbody>
+        <tfoot><tr><th scope="row" colSpan={2}>합계</th><td className="money"><strong>{usageCount(total.count)}</strong></td><td className="money"><strong>{krw(total.amount)}</strong></td></tr></tfoot>
+      </table></div>}
+    </article>}
+  </AdminPage>;
+}
+function MerchantMonthlyUsage({ request }) {
+  const maxYm = currentPeriodYm();
+  const [company, setCompany] = useState('');
+  const [from, setFrom] = useState(() => shiftPeriodYm(maxYm, -5));
+  const [to, setTo] = useState(maxYm);
+  const lastDay = new Date(Number(to.slice(0, 4)), Number(to.slice(5, 7)), 0).getDate();
+  const query = [`from=${from}-01`, `to=${to}-${String(lastDay).padStart(2, '0')}`, company && `company=${encodeURIComponent(company)}`].filter(Boolean).join('&');
+  const { data, loading, error, retry } = useMerchantUsage(request, query);
+  const rows = (Array.isArray(data?.monthly) ? data.monthly : []).map((row) => ({ ym: row.ym, usedCount: Number(row.count ?? 0), usageAmount: Number(row.amount ?? 0) }));
+  const total = rows.reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
+  return <AdminPage title={null} description="기간을 골라 월별 사용수량과 사용금액을 비교합니다." preview={false} className="merchant-regular-weight merchant-open-table merchant-usage-page company-usage-page">
+    <div className="merchant-usage-filters" role="group" aria-label="월별 사용내역 조회 조건">
+      <MerchantUsageCompanySelect companies={data?.companies ?? []} value={company} onChange={setCompany} disabled={loading && !data}/>
+      <div className="merchant-usage-field"><span>기간 선택</span><MonthRangePicker from={from} to={to} max={maxYm} limit={USAGE_MONTH_LIMIT} disabled={loading} onChange={(first, last) => { setFrom(first); setTo(last); }}/></div>
+    </div>
+    <CompanyUsageState loading={loading && !data} error={error} retry={retry}/>
+    {data && rows.length > 0 && <>
+      <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(rows[0].ym)} ~ {formatPeriodYm(rows.at(-1).ym)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>
+        <div className="table-wrap"><table className="usage-month-table"><thead><tr><th>구분</th>{rows.map((row) => <th key={row.ym} className="money">{formatPeriodYm(row.ym)}</th>)}<th className="money">합계</th></tr></thead><tbody>
+          <tr><th scope="row">사용수량</th>{rows.map((row) => <td key={row.ym} className="money">{usageCount(row.usedCount)}</td>)}<td className="money"><strong>{usageCount(total.count)}</strong></td></tr>
+          <tr><th scope="row">사용금액</th>{rows.map((row) => <td key={row.ym} className="money">{krw(row.usageAmount)}</td>)}<td className="money"><strong>{krw(total.amount)}</strong></td></tr>
+        </tbody></table></div>
+      </article>
+      <section className="usage-line-grid-2">
+        <UsageLineChart title="월별 사용수량" rows={rows} valueKey="usedCount" format={usageCount}/>
+        <UsageLineChart title="월별 사용금액" rows={rows} valueKey="usageAmount" format={krw}/>
       </section>
     </>}
   </AdminPage>;
@@ -3337,6 +3435,7 @@ function Dashboard({ session, onLogout }) {
   const [merchantSection, setMerchantSection] = useState('main');
   const [companyManagementTab, setCompanyManagementTab] = useState('company-list');
   const [restaurantManagementTab, setRestaurantManagementTab] = useState('daily-menu');
+  const [merchantUsageTab, setMerchantUsageTab] = useState('usage-by-company');
   const merchantContentSection = merchantSection === 'companies'
     ? companyManagementTab
     : merchantSection === 'restaurant-management' ? restaurantManagementTab : merchantSection;
@@ -4120,10 +4219,11 @@ function Dashboard({ session, onLogout }) {
   const merchantNavGroupTitles = ['운영', '업체·정산', '식당'];
   const companyNavGroupTitles = ['홈', '청구·증빙', '사원'];
   const merchantNavGroups = [
-    [['main', '대시보드', Home], ['payment-history', '실시간 매출', CreditCard]],
-    [['companies', '업체 정보', Building2], ['settlements-by-company', '매출 정산', WalletCards], ['tax-invoices', '증빙 내역', FileText]],
+    [['main', '대시보드', Home], ['payment-history', '실시간 매출', CreditCard], ['merchant-usage', '사용 내역', BarChart3]],
+    [['companies', '업체 정보', Building2], ['settlements-by-company', '매출 정산', WalletCards], ['tax-invoices', '세금계산서', FileText]],
     [['restaurant-management', '식당 관리', Coffee], ['supplier-info', '공급자 정보', Settings]],
   ];
+  const merchantUsageTabs = [['usage-by-company', '회사별 사용내역'], ['usage-monthly', '월별 사용내역']];
   const companyManagementTabs = [
     ['company-list', '업체 목록'],
     ['prepurchase', '선구매'],
@@ -4201,10 +4301,15 @@ function Dashboard({ session, onLogout }) {
       </div>
     </nav>}
 
-    <div className={isMerchantAdmin ? `merchant-content${merchantSection === 'main' || merchantSection === 'payment-history' || ['vouchers', 'coupons', 'payment-qr', 'announcements', 'reviews'].includes(merchantContentSection) ? ' merchant-regular-weight' : ''}` : isCompanyAdmin ? 'company-content merchant-regular-weight' : undefined}>
+    <div className={isMerchantAdmin ? `merchant-content${merchantSection === 'main' || merchantSection === 'payment-history' || merchantSection === 'merchant-usage' || ['vouchers', 'coupons', 'payment-qr', 'announcements', 'reviews'].includes(merchantContentSection) ? ' merchant-regular-weight' : ''}` : isCompanyAdmin ? 'company-content merchant-regular-weight' : undefined}>
     {isCompanyAdmin && companySection === 'company-usage' && <nav className="merchant-section-tabs" aria-label="사용 내역 페이지">
       {companyUsageTabs.map(([id, label]) => <button key={id} type="button" className={companyUsageTab === id ? 'active' : ''} onClick={() => setCompanyUsageTab(id)} aria-current={companyUsageTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}
+    {isMerchantAdmin && merchantSection === 'merchant-usage' && <nav className="merchant-section-tabs" aria-label="사용 내역 페이지">
+      {merchantUsageTabs.map(([id, label]) => <button key={id} type="button" className={merchantUsageTab === id ? 'active' : ''} onClick={() => setMerchantUsageTab(id)} aria-current={merchantUsageTab === id ? 'page' : undefined}>{label}</button>)}
+    </nav>}
+    {isMerchantAdmin && merchantSection === 'merchant-usage' && merchantUsageTab === 'usage-by-company' && <MerchantCompanyUsage request={merchantRequest}/>}
+    {isMerchantAdmin && merchantSection === 'merchant-usage' && merchantUsageTab === 'usage-monthly' && <MerchantMonthlyUsage request={merchantRequest}/>}
     {isMerchantAdmin && merchantSection === 'companies' && <nav className="merchant-section-tabs" aria-label="업체 정보 페이지">
       {companyManagementTabs.map(([id, label]) => <button key={id} type="button" className={companyManagementTab === id ? 'active' : ''} onClick={() => setCompanyManagementTab(id)} aria-current={companyManagementTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}

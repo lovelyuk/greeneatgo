@@ -114,13 +114,16 @@ test('월별 사용내역: pick a range in one popup, months across the top, two
   await expect(rows.nth(0).locator('th, td')).toHaveText(['사용수량', '3건', '4건', '5건', '12건']);
   await expect(rows.nth(1).locator('th, td')).toHaveText(['사용금액', '₩4,500', '₩6,000', '₩7,500', '₩18,000']);
   expect(asked.slice(-3).sort()).toEqual(['2026-01', '2026-02', '2026-03']);
-  // Charts: one bar per month, the largest month is the tallest.
-  const charts = page.locator('.usage-bar-panel');
+  // Charts: line charts, one point per month, the largest month sits highest.
+  const charts = page.locator('.usage-line-panel');
   await expect(charts).toHaveCount(2);
-  const heights = await charts.nth(1).locator('.usage-bar').evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().height));
-  expect(heights).toHaveLength(3);
-  expect(heights[0]).toBeLessThan(heights[1]);
-  expect(heights[1]).toBeLessThan(heights[2]);
+  await expect(page.locator('.usage-bar')).toHaveCount(0);
+  await expect(charts.nth(1).locator('polyline.usage-line')).toHaveCount(1);
+  const tops = await charts.nth(1).locator('.usage-line-point').evaluateAll((points) => points.map((point) => point.getBoundingClientRect().top));
+  expect(tops).toHaveLength(3);
+  expect(tops[0]).toBeGreaterThan(tops[1]);
+  expect(tops[1]).toBeGreaterThan(tops[2]);
+  await expect(charts.nth(1).getByRole('img')).toHaveAttribute('aria-label', /월별 사용금액 그래프: 2026년 1월 ₩4,500, 2026년 2월 ₩6,000, 2026년 3월 ₩7,500/);
   // Reopened: the chosen range is shown as start, inside, end.
   await trigger.click();
   dialog = await showYear(page, 2026);

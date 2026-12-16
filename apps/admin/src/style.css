@@ -1908,14 +1908,21 @@ code { font-size: 12px; }
 .usage-even-table th.money, .usage-even-table td.money { text-align: right; }
 .usage-month-table th[scope="row"] { text-align: left; white-space: nowrap; }
 .usage-month-table th.money, .usage-month-table td.money { white-space: nowrap; }
-.usage-bar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
-.usage-bars { display: flex; align-items: stretch; gap: 6px; height: 240px; padding-top: 4px; }
-.usage-bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.usage-bar-value { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.usage-bar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--border-strong); }
-.usage-bar { width: min(44px, 70%); min-height: 2px; border-radius: 6px 6px 0 0; background: var(--accent); }
-.usage-bar-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
-@media (max-width: 900px) { .usage-bar-grid { grid-template-columns: 1fr; } }
+.usage-line-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+.usage-line-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.usage-line-grid { stroke: var(--border, #e8edea); stroke-width: 1; }
+.usage-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.usage-line-point { fill: var(--bg-surface, #fff); stroke: var(--accent); stroke-width: 2.5; }
+.usage-line-value { fill: var(--text-primary); font-size: 15px; font-weight: 600; }
+.usage-line-label { fill: var(--text-secondary); font-size: 14px; }
+@media (max-width: 900px) { .usage-line-grid-2 { grid-template-columns: 1fr; } }
+.merchant-usage-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
+.merchant-usage-field { display: grid; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.merchant-usage-field select, .merchant-usage-field input[type="date"] { min-height: 40px; min-width: 150px; padding: 8px 12px; }
+.merchant-usage-separator { padding-bottom: 10px; color: var(--text-secondary); }
+.merchant-usage-filters > button { min-height: 40px; }
+.merchant-usage-table tfoot th { text-align: left; }
+.merchant-usage-table tfoot th, .merchant-usage-table tfoot td { border-top: 2px solid var(--border-strong, #cfd8d2); }
 .employee-status-badge { display: inline-flex; padding: 5px 9px; border-radius: 999px; color: var(--badge-gray-fg); background: var(--badge-gray-bg); font-size: 12px; }
 .employee-status-badge.status-active { color: var(--badge-green-fg); background: var(--badge-green-bg); }
 .employee-status-badge.status-suspended { color: var(--badge-red-fg); background: var(--badge-red-bg); }

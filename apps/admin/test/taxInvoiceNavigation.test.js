@@ -6,10 +6,10 @@ const source = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8')
 const styles = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
 
 test('keeps one evidence menu with tax invoice issue and completed evidence tabs', () => {
-  assert.match(source, /\['tax-invoices', '증빙 내역', FileText\]/);
+  assert.match(source, /\['tax-invoices', '세금계산서', FileText\]/);
   assert.match(source, /\['company-tax-invoices', '세금계산서', FileText\]/);
   assert.doesNotMatch(source, /\['settlement-evidence', '증빙 내역'/);
-  assert.doesNotMatch(source, /\['tax-invoices', '세금계산서'/);
+  assert.doesNotMatch(source, /\['tax-invoices', '증빙 내역'/);
   assert.match(source, />발행 관리<\/button>/);
   assert.match(source, />발행 완료·증빙 내역<\/button>/);
   assert.match(source, /section === 'settlement-evidence'.*initialTab="evidence"/);

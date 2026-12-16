@@ -34,6 +34,7 @@ export function mapRevenueSummary(data = {}) {
       subsidy: number(paid.subsidy_amount),
       subsidyCount: number(paid.subsidy_count),
       paymentCount: number(paid.payment_count),
+      refundCount: number(paid.refund_count),
       // Company points used on those orders: billed separately, not revenue here.
       point: number(paid.point_amount),
     },

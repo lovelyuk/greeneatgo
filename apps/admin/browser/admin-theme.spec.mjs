@@ -34,7 +34,7 @@ test('saved Calm Dark theme loads from /me with its extras; labels stay unchange
   await expect(page.locator('html')).toHaveAttribute('data-skin', 'ticket');
   expect(await bg(page.locator('body'))).toBe('rgb(10, 13, 20)');
   const nav = page.getByRole('navigation', { name: '식당 관리자 메뉴' });
-  for (const label of ['대시보드', '실시간 매출', '업체 정보', '매출 정산', '증빙 내역', '식당 관리', '공급자 정보']) {
+  for (const label of ['대시보드', '실시간 매출', '사용 내역', '업체 정보', '매출 정산', '세금계산서', '식당 관리', '공급자 정보']) {
     await expect(nav.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
   expect(await bg(nav.getByRole('button', { name: '대시보드', exact: true }))).toBe('rgb(244, 241, 233)');
@@ -83,7 +83,7 @@ for (const darkTheme of ['calm-dark', 'forest-stubs']) test(`${darkTheme} leaves
   test.setTimeout(60000);
   await adminLogin(page, context, { role: 'merchant_admin', theme: darkTheme });
   const nav = page.getByRole('navigation', { name: '식당 관리자 메뉴' });
-  const screens = [['대시보드'], ['실시간 매출'], ['업체 정보'], ['매출 정산'], ['증빙 내역'], ['식당 관리', '판매 상품'], ['식당 관리', '쿠폰 관리'],
+  const screens = [['대시보드'], ['실시간 매출'], ['업체 정보'], ['매출 정산'], ['세금계산서'], ['식당 관리', '판매 상품'], ['식당 관리', '쿠폰 관리'],
     ['식당 관리', '알림'], ['식당 관리', '리뷰'], ['식당 관리', '배너 광고 설정'], ['공급자 정보']];
   for (const [section, tab] of screens) {
     await nav.getByRole('button', { name: section, exact: true }).click();

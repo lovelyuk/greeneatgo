@@ -283,3 +283,28 @@ test('a meal can be cancelled only as a live ledger spend of a draft or revising
   assert.deepEqual(mapped.map(({ cancelled, original_transaction_id, cancel_reason }) => [cancelled, original_transaction_id, cancel_reason]),
     [[true, null, ''], [false, 1, '중복 결제']]);
 });
+
+test('billing overview: month range and supplier filter, paid and unpaid totals', async () => {
+  const { billingOverview, settlementPaid, mapSettlement: map } = await import('../src/settlementApi.js');
+  const row = (id, ym, name, extra = {}) => map({ id, period_ym: ym, total_amount: 80000, supplier_information: { name }, ...extra });
+  const rows = [
+    row('a', '2026-09', '그린잇', { paid_amount: 0 }),
+    row('b', '2026-07', '그린잇', { paid_amount: 80000, payment_status: 'paid' }),
+    row('c', '2026-06', '그린잇', { paid_amount: 30000, payment_status: 'partially_paid' }),
+    row('d', '2026-06', '다른식당', { paid_amount: 80000 }),
+    row('e', '2026-05', '그린잇', { paid_amount: 80000 }),
+    row('f', '2026-08', '그린잇', { paid_amount: 0, is_demo: true }),
+  ];
+  const all = billingOverview(rows, { from: '2026-06', to: '2026-09' });
+  assert.deepEqual(all.rows.map((item) => item.id), ['a', 'b', 'c', 'd', 'f']);
+  assert.deepEqual(all.totals, { total: 320000, paid: 190000, unpaid: 130000 });       // the demo row is listed, not added
+  const one = billingOverview(rows, { from: '2026-06', to: '2026-09', supplier: '그린잇' });
+  assert.deepEqual(one.rows.map((item) => item.id), ['a', 'b', 'c', 'f']);
+  assert.deepEqual(one.totals, { total: 240000, paid: 110000, unpaid: 130000 });
+  assert.deepEqual(settlementPaid(rows[2]), { paid: 30000, unpaid: 50000 });
+  // An older server sends no paid_amount: a paid settlement counts in full, others as unpaid.
+  assert.deepEqual(settlementPaid(row('g', '2026-04', '그린잇', { payment_status: 'paid' })), { paid: 80000, unpaid: 0 });
+  assert.deepEqual(settlementPaid(row('h', '2026-04', '그린잇')), { paid: 0, unpaid: 80000 });
+  // A detail carries the payments themselves; overpayment never shows a negative 미수금.
+  assert.deepEqual(settlementPaid(map({ id: 'i', total_amount: 80000, payments: [{ amount: 50000 }, { amount: 40000 }] })), { paid: 90000, unpaid: 0 });
+});

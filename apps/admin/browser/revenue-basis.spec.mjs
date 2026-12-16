@@ -8,7 +8,12 @@ test('restaurant dashboard shows both revenue bases and a partner detail popup',
   const panel = page.getByRole('region', { name: '매출 기준별 현황' });
   await expect(panel.getByText('매출 (결제·발행 기준)')).toBeVisible();
   await expect(panel.getByText('₩3,870,000')).toBeVisible();
-  await expect(panel.getByText('식권 결제 ₩1,280,000 − 환불 ₩80,000')).toBeVisible();
+  await expect(panel.getByText('식권 결제 ₩1,280,000 (21건) − 환불 ₩80,000 (1건)')).toBeVisible();
+  // The quantity sits next to each amount: payments made, meals used.
+  await expect(panel.locator('.revenue-basis-paid .revenue-basis-quantity')).toHaveText('결제 21건');
+  await expect(panel.locator('.revenue-basis-usage .revenue-basis-quantity')).toHaveText('417끼');
+  await expect(panel.getByText('사용 수량 417끼 · 식사한 날 기준')).toBeVisible();
+  await expect(panel.locator('.revenue-basis-unbilled .revenue-basis-quantity')).toHaveCount(0);
   // A company subsidy counts on the day the subsidized voucher is bought.
   await expect(panel.getByText('회사 보조금 ₩30,000 (30장 · 식권 구매일 기준)')).toBeVisible();
   await expect(panel.getByText('세금계산서 발행 ₩2,640,000 (2건)')).toBeVisible();

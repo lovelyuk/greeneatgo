@@ -118,9 +118,22 @@ class SettlementRepository:
         if period_ym is not None:
             params["period_ym"] = f"eq.{period_ym}"
         rows = self.client.rest_get("normal_settlements", params)
-        return self._attach_party_names(
+        return self._attach_paid_amounts(self._attach_party_names(
             rows, id_key="merchant_id", table="merchants", output_key="supplier_information",
-        )
+        ))
+
+    def _attach_paid_amounts(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """`paid_amount` per settlement (sum of registered payments), so the list can show what is still owed."""
+        ids = self._party_ids(rows, "id")
+        if not ids:
+            return rows
+        paid: dict[str, int] = {}
+        for payment in self.client.rest_get("settlement_payments", {
+            "select": "settlement_id,amount", "settlement_id": f"in.({','.join(ids)})",
+        }):
+            key = str(payment.get("settlement_id"))
+            paid[key] = paid.get(key, 0) + int(payment.get("amount") or 0)
+        return [{**row, "paid_amount": paid.get(str(row["id"]), 0)} for row in rows]
 
     def company_month_summary(self, actor: UserProfile, period_ym: str) -> dict[str, Any]:
         return self.client.rpc("company_settlement_month_summary", {

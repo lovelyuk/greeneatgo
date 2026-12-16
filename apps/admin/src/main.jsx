@@ -18,6 +18,7 @@ const CounterScanApp = React.lazy(() => import('./CounterScanApp.jsx'));
 const PlatformAdminScreen = React.lazy(() => import('./PlatformAdminScreen.jsx'));
 import { contractFormFromItem, subsidyContractInvalid } from './contractForm.js';
 import { PrepurchaseBuy } from './CompanyPrepurchaseBuy.jsx';
+import { CompanyPrepurchaseTaxInvoices, MerchantPrepurchaseTaxInvoices } from './PrepurchaseTaxInvoices.jsx';
 import { paidByLabel, purchasableItems } from './companyPrepurchase.js';
 import { PREPURCHASE_MAX_QUANTITY, PREPURCHASE_MAX_UNIT_PRICE, prepurchaseChargeInvalid, prepurchaseChargePayload, prepurchaseChargeTotal, prepurchaseItems } from './prepurchase.js';
 import { captureGeneration, generationIsCurrent } from './generationGuard.js';
@@ -2157,6 +2158,7 @@ function MerchantTaxInvoiceScreen({ token, initialTab = 'issue' }) {
       <button id="tax-invoice-evidence-tab" type="button" role="tab" aria-selected={activeTab === 'evidence'} aria-controls="tax-invoice-evidence-panel" tabIndex={activeTab === 'evidence' ? 0 : -1} className={activeTab === 'evidence' ? 'active' : ''} onKeyDown={handleTabKeyDown} onClick={() => setActiveTab('evidence')}>발행 완료·증빙 내역</button>
     </div>
     {activeTab === 'issue' && <article id="tax-invoice-issue-panel" role="tabpanel" aria-labelledby="tax-invoice-issue-tab" className="panel">{loadedItems === null ? <SettlementV2Empty text="세금계산서 내역을 불러오는 중입니다"/> : <><div className="table-wrap"><table><thead><tr><th>정산월</th><th>업체명</th><th className="money">공급가액</th><th className="money">부가세</th><th>상태</th><th>처리</th></tr></thead><tbody>{items.map((item) => { const legal = canMerchantIssue(item); const refreshable = canRefreshInvoiceStatus(item); return <tr key={item.id}><td>{item.period_start.slice(0, 7)}</td><td><strong>{item.recipient.name || '확인 필요'}</strong></td><td className="money">{krw(item.supply_amount)}</td><td className="money">{krw(item.vat_amount)}</td><td><SettlementV2Status type="invoice" value={item.tax_invoice_status}/></td><td><div className="row-actions">{legal && <button type="button" className="ghost" disabled={Boolean(pendingId)} onClick={() => mutate(item.id, 'issue')}>발행</button>}{refreshable && <button type="button" className="ghost" disabled={Boolean(pendingId)} onClick={() => mutate(item.id, 'refresh-status')}><RefreshCw size={14}/> 상태 새로고침</button>}{!legal && !refreshable && <span className="panel-note">처리 불가</span>}</div></td></tr>; })}</tbody></table></div>{items.length === 0 && <SettlementV2Empty />}</>}</article>}
+    {activeTab === 'issue' && <MerchantPrepurchaseTaxInvoices request={(path, options) => apiFetch(path, token, options)}/>}
     {activeTab === 'evidence' && <SettlementEvidencePanel settlementRows={items} token={token} />}
   </AdminPage>;
 }
@@ -3397,7 +3399,7 @@ function CompanyPrepurchaseScreen({ token }) {
   </AdminPage>;
 }
 
-function CompanyTaxInvoiceScreen({ token }) {
+function CompanyTaxInvoiceScreen({ token, prepaidOnly = false }) {
   const { rows: loadedRows, error, warning, loading, reload } = useSettlementV2Rows(token, false);
   const rows = (loadedRows ?? []).filter((row) => row.tax_invoice_status !== 'not_requested');
   const [actionError, setActionError] = useState('');
@@ -3416,7 +3418,9 @@ function CompanyTaxInvoiceScreen({ token }) {
   return <AdminPage title={null} description="" showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table">
     {(error || actionError) && <div className="alert error" role="alert">{actionError || error} <button type="button" className="ghost" onClick={reload} disabled={loading || Boolean(pendingId)}>다시 시도</button></div>}
     {warning && <div className="alert warning" role="alert">{warning} <button type="button" className="ghost" onClick={reload} disabled={loading}>다시 시도</button></div>}
-    <article className="panel"><div className="panel-title employee-panel-actions"><span className="badge">수신 전용</span></div>{loadedRows === null ? <SettlementV2Empty text="세금계산서 내역을 불러오는 중입니다"/> : <><div className="table-wrap"><table><thead><tr><th>정산월</th><th>작성일자</th><th className="money">합계</th><th>세금계산서 상태</th><th>발행일시</th><th>승인번호</th><th>문서</th></tr></thead><tbody>{rows.map((row) => { const documentReady = hasInvoiceDocument(row); return <tr key={row.id}><td><strong>{row.period_start.slice(0, 7)}</strong></td><td>{row.invoice?.written_at || '미확정'}</td><td className="money">{krw(row.total_amount)}</td><td><SettlementV2Status type="invoice" value={row.tax_invoice_status}/></td><td>{formatKoreanTimestamp(row.invoice?.issued_at)}</td><td>{row.invoice?.approval_number || '미수신'}</td><td>{documentReady ? <div className="row-actions"><button type="button" className="ghost settlement-v2-inline-action" disabled={Boolean(pendingId)} onClick={() => openDocument(row, 'view')}><FileText size={14}/> 보기</button><button type="button" className="ghost settlement-v2-inline-action" disabled={Boolean(pendingId)} onClick={() => openDocument(row, 'pdf')}><Download size={14}/> PDF</button></div> : <span className="panel-note">{TAX_INVOICE_STATUS[row.tax_invoice_status]} · 문서 없음</span>}</td></tr>; })}</tbody></table></div>{rows.length === 0 && <SettlementV2Empty />}</>}</article>
+    <CompanyPrepurchaseTaxInvoices request={(path, options) => apiFetch(path, token, options)}/>
+    {/* A company that is never billed monthly has no settlement invoices to list. */}
+    {!prepaidOnly && <article className="panel"><div className="panel-title employee-panel-actions"><span className="badge">수신 전용</span></div>{loadedRows === null ? <SettlementV2Empty text="세금계산서 내역을 불러오는 중입니다"/> : <><div className="table-wrap"><table><thead><tr><th>정산월</th><th>작성일자</th><th className="money">합계</th><th>세금계산서 상태</th><th>발행일시</th><th>승인번호</th><th>문서</th></tr></thead><tbody>{rows.map((row) => { const documentReady = hasInvoiceDocument(row); return <tr key={row.id}><td><strong>{row.period_start.slice(0, 7)}</strong></td><td>{row.invoice?.written_at || '미확정'}</td><td className="money">{krw(row.total_amount)}</td><td><SettlementV2Status type="invoice" value={row.tax_invoice_status}/></td><td>{formatKoreanTimestamp(row.invoice?.issued_at)}</td><td>{row.invoice?.approval_number || '미수신'}</td><td>{documentReady ? <div className="row-actions"><button type="button" className="ghost settlement-v2-inline-action" disabled={Boolean(pendingId)} onClick={() => openDocument(row, 'view')}><FileText size={14}/> 보기</button><button type="button" className="ghost settlement-v2-inline-action" disabled={Boolean(pendingId)} onClick={() => openDocument(row, 'pdf')}><Download size={14}/> PDF</button></div> : <span className="panel-note">{TAX_INVOICE_STATUS[row.tax_invoice_status]} · 문서 없음</span>}</td></tr>; })}</tbody></table></div>{rows.length === 0 && <SettlementV2Empty />}</>}</article>}
   </AdminPage>;
 }
 
@@ -3514,7 +3518,7 @@ function CompanyMerchantsScreen({ token }) {
   </AdminPage>;
 }
 
-function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCompanyInfo, token, scopeId }) {
+function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCompanyInfo, token, scopeId, prepaidOnly = false }) {
   const usageSection = ['daily-usage', 'employee-usage'].includes(section);
   const [usageYm, setUsageYm] = useState(currentPeriodYm);
   const [usage, setUsage] = useState(null);
@@ -3543,7 +3547,7 @@ function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCo
   if (section === 'company-info') return <CompanyInfoScreen company={company} busy={busy} onSave={onSaveCompany} onSettings={onSettings} />;
   if (section === 'company-prepurchase') return <CompanyPrepurchaseScreen token={token} />;
   if (section === 'company-billing') return <CompanySettlementScreen token={token} company={company} onCompanyInfo={onCompanyInfo} />;
-  if (section === 'company-tax-invoices') return <CompanyTaxInvoiceScreen token={token} company={company} />;
+  if (section === 'company-tax-invoices') return <CompanyTaxInvoiceScreen token={token} company={company} prepaidOnly={prepaidOnly} />;
   if (section === 'company-merchants') return <CompanyMerchantsScreen token={token} />;
   const screens = {
     'company-dashboard': CompanyDashboard,
@@ -4388,7 +4392,8 @@ function Dashboard({ session, onLogout }) {
     ['partner-banners', '배너 광고 설정'],
   ];
   const prepaidMenu = companyPrepurchase?.enabled ? [['company-prepurchase', '선구매 현황', CreditCard]] : [];
-  const billingMenu = companyPrepurchase?.prepurchase_only ? [] : [['company-billing', '청구 내역', WalletCards], ['company-tax-invoices', '세금계산서', FileText]];
+  // Nothing is billed monthly to a prepaid-only company; it still asks for a tax invoice per purchase.
+  const billingMenu = companyPrepurchase?.prepurchase_only ? [['company-tax-invoices', '세금계산서', FileText]] : [['company-billing', '청구 내역', WalletCards], ['company-tax-invoices', '세금계산서', FileText]];
   const companyNavGroups = [
     [['company-dashboard', '대시보드', Home], ['company-merchants', '식당 관리', Coffee], ...prepaidMenu],
     [...billingMenu, ['company-info', '회사 정보', Settings]],
@@ -4475,7 +4480,7 @@ function Dashboard({ session, onLogout }) {
       <p><strong>{acting.company_name ?? '업체'}</strong>의 회사 정보와 사원을 플랫폼 관리자 권한으로 대신 관리하고 있어요. 여기서 바꾼 내용은 이 업체에 바로 적용돼요.</p>
       <button type="button" className="ghost" onClick={stopActing} disabled={busy}>업체 선택으로 돌아가기</button>
     </div>}
-    {isCompanyAdmin && !showCompanyLegacy && <CompanyScreen section={companyContentSection} company={me?.company} busy={busy} onSaveCompany={saveCompanyProfile} onSettings={acting ? null : openAccountSettings} onCompanyInfo={() => setCompanySection('company-info')} token={token} scopeId={me?.company_id} />}
+    {isCompanyAdmin && !showCompanyLegacy && <CompanyScreen section={companyContentSection} company={me?.company} busy={busy} onSaveCompany={saveCompanyProfile} onSettings={acting ? null : openAccountSettings} onCompanyInfo={() => setCompanySection('company-info')} token={token} scopeId={me?.company_id} prepaidOnly={Boolean(companyPrepurchase?.prepurchase_only)} />}
 
     {error && <div className="alert error">{error}</div>}
     {message && <div className="alert success">{message}</div>}

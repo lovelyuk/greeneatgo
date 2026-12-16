@@ -20,8 +20,8 @@ test('a postpaid company keeps its menus and has no 선구매 현황', async ({ 
 test('a prepaid-only company sees 선구매 현황 instead of the billing menus', async ({ page, context }) => {
   await open(page, context, prepaid());
   await expect(nav(page).getByRole('button', { name: '선구매 현황', exact: true })).toBeVisible();
-  for (const name of ['청구 내역', '세금계산서']) await expect(nav(page).getByRole('button', { name, exact: true })).toHaveCount(0);
-  for (const name of ['대시보드', '식당 관리', '회사 정보', '사원 관리', '사용 내역']) await expect(nav(page).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(nav(page).getByRole('button', { name: '청구 내역', exact: true })).toHaveCount(0);
+  for (const name of ['대시보드', '식당 관리', '세금계산서', '회사 정보', '사원 관리', '사용 내역']) await expect(nav(page).getByRole('button', { name, exact: true })).toBeVisible();
   await nav(page).getByRole('button', { name: '선구매 현황', exact: true }).click();
   const summary = page.getByRole('region', { name: '선구매 요약' }).locator('article');
   await expect(summary).toHaveText(['남은 수량54식', '사용한 수량96식', '구매한 수량150식']);

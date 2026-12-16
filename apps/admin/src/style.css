@@ -2402,3 +2402,10 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 .prepurchase-buy-total strong { font-size: 22px; font-variant-numeric: tabular-nums; }
 .prepurchase-buy-state { display: grid; gap: 8px; }
 .prepurchase-buy-state p { margin: 0; color: var(--text-primary); line-height: 1.5; }
+
+/* 선구매 세금계산서 (per purchase) */
+.prepurchase-invoice-panel { margin-bottom: 16px; }
+.prepurchase-invoice-table th.money, .prepurchase-invoice-table td.money { text-align: right; white-space: nowrap; }
+.prepurchase-invoice-table td { vertical-align: middle; }
+.prepurchase-invoice-actions { display: inline-flex; gap: 6px; }
+.prepurchase-invoice-reason { display: block; margin-top: 2px; color: #A52D25; font-size: 12px; }

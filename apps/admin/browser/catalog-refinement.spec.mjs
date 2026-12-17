@@ -70,8 +70,9 @@ test('native catalog ticket geometry and header count at every supported width',
     await page.setViewportSize({ width, height: 900 });
     await expect(ticket).toHaveCSS('height', '154px');
     await expect(ticket.locator('.product-price')).toHaveCSS('font-size', '30px');
-    const styles = await ticket.evaluate(el => ({ gradient: getComputedStyle(el).backgroundImage, notch: getComputedStyle(el, '::before').width, rail: getComputedStyle(el.querySelector('.product-rail')).width }));
-    expect(styles.gradient).toContain('105, 72, 239'); expect(styles.notch).toBe('18px'); expect(styles.rail).toBe('60px');
+    const styles = await ticket.evaluate(el => ({ gradient: getComputedStyle(el).backgroundImage, paper: getComputedStyle(el).backgroundColor, notch: getComputedStyle(el, '::before').width, rail: getComputedStyle(el.querySelector('.product-rail')).width }));
+    // The fixture product is bank-transfer only: a paper ticket, which wins over the event purple.
+    expect(styles.gradient).toBe('none'); expect(styles.paper).toBe('rgb(244, 241, 233)'); expect(styles.notch).toBe('18px'); expect(styles.rail).toBe('60px');
     const sizes = await page.locator('.purchase-products').boundingBox(), box = await ticket.boundingBox(); expect(box.width).toBe(sizes.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }

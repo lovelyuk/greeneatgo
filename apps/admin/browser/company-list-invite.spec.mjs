@@ -4,12 +4,12 @@ import { adminLogin, adminFixtureData } from './admin-fixture.mjs';
 // 업체 추가 is no longer a tab: adding a company and inviting its admin happen in 업체 목록.
 const base = adminFixtureData('merchant_admin')['/admin/merchant/companies'].items[0];
 const company = (id, name, extra = {}, companyExtra = {}) => ({ ...base, id: `link-${id}`, company_id: `company-${id}`, invite: null, ...extra,
-  company: { ...base.company, id: `company-${id}`, name, contact_email: `${id}@example.invalid`, ...companyExtra } });
+  company: { ...base.company, id: `company-${id}`, name, contact_email: `${id}@example.invalid`, contact_phone: '010-1111-2222', ...companyExtra } });
 const items = { items: [
   company('a', '초대 전 업체'),
   company('b', '대기 업체', { invite: { status: 'pending', token: 'pending-token', email: 'b@example.invalid', email_send_status: 'sent' } }),
   company('c', '가입한 업체', { invite: { status: 'accepted', token: 'used-token', email: 'c@example.invalid', email_send_status: 'sent' } }),
-  company('d', '메일 없는 업체', {}, { contact_email: null }),
+  company('d', '번호 없는 업체', {}, { contact_email: null, contact_phone: null }),
   company('e', '해지한 업체', { status: 'paused', ended_at: '2026-11-30T01:00:00Z' }),
 ] };
 
@@ -38,9 +38,8 @@ test('the 업체 추가 tab is gone and every company shows its invitation state
   await expect(row(page, '대기 업체').getByRole('button', { name: '재전송' })).toBeVisible();
   await expect(row(page, '가입한 업체')).toContainText('가입 완료');
   await expect(row(page, '가입한 업체').getByRole('button', { name: /초대 보내기|재전송|링크/ })).toHaveCount(0);
-  // No address to mail: say what to do instead of offering a button that cannot work.
-  await expect(row(page, '메일 없는 업체')).toContainText('담당자 이메일 필요');
-  await expect(row(page, '메일 없는 업체').getByRole('button', { name: '초대 보내기' })).toHaveCount(0);
+  // The invitation is a text message: a company with no e-mail or number on file can still be invited (the number is asked for).
+  await expect(row(page, '번호 없는 업체').getByRole('button', { name: '초대 보내기' })).toBeVisible();
   // An ended contract is not invited.
   await expect(row(page, '해지한 업체').getByRole('button', { name: /초대 보내기|재전송/ })).toHaveCount(0);
   // E-mail and phone are separate columns, and the row's only management button is 상세.
@@ -49,18 +48,29 @@ test('the 업체 추가 tab is gone and every company shows its invitation state
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/company-list-invite.png` });
 });
 
-test('sending an invitation asks first and names the address; cancelling sends nothing', async ({ page, context }) => {
+test('sending an invitation asks for the mobile number first; cancelling or a bad number sends nothing', async ({ page, context }) => {
   const calls = await open(page, context);
   const asked = [];
-  page.once('dialog', (dialog) => { asked.push(dialog.message()); dialog.dismiss(); });
+  page.once('dialog', (dialog) => { asked.push([dialog.type(), dialog.message(), dialog.defaultValue()]); dialog.dismiss(); });
   await row(page, '초대 전 업체').getByRole('button', { name: '초대 보내기' }).click();
-  expect(asked[0]).toContain('초대 전 업체 담당자(a@example.invalid)');
-  expect(asked[0]).toContain('메일이 바로 나가요');
+  expect(asked[0][0]).toBe('prompt');
+  expect(asked[0][1]).toContain('초대 전 업체 담당자에게 초대 문자를 보낼까요?');
+  expect(asked[0][1]).toContain('문자가 바로 나가요');
+  expect(asked[0][2]).toBe('010-1111-2222');                       // the contact number on file is filled in
   expect(writes(calls)).toEqual([]);
-  page.once('dialog', (dialog) => dialog.accept());
+  // A landline is refused before anything is sent.
+  const dialogs = [];
+  const bad = async (dialog) => { dialogs.push(dialog.type()); if (dialog.type() === 'prompt') await dialog.accept('02-123-4567'); else await dialog.accept(); };
+  page.on('dialog', bad);
+  await row(page, '번호 없는 업체').getByRole('button', { name: '초대 보내기' }).click();
+  await expect.poll(() => dialogs).toEqual(['prompt', 'alert']);
+  page.off('dialog', bad);
+  expect(writes(calls)).toEqual([]);
+  // A corrected number is what gets sent.
+  page.once('dialog', (dialog) => dialog.accept('010-9999-8888'));
   await row(page, '초대 전 업체').getByRole('button', { name: '초대 보내기' }).click();
-  await expect(page.getByText('초대 이메일을 보냈어요.')).toBeVisible();
-  expect(writes(calls)).toEqual(['POST /admin/merchant/companies/company-a/invite/resend']);
+  await expect(page.getByText('초대 문자를 보냈어요.')).toBeVisible();
+  expect(calls.filter((call) => call.method !== 'GET')).toEqual([{ method: 'POST', path: '/admin/merchant/companies/company-a/invite/resend', body: { phone: '01099998888' } }]);
 });
 
 test('a waiting invitation can be mailed again or copied as a link', async ({ page, context }) => {
@@ -76,14 +86,15 @@ test('업체 추가 opens the form in the list and creates the company with an i
   await expect(page.getByRole('form', { name: '업체 추가' })).toHaveCount(0);
   await page.getByRole('button', { name: '업체 추가' }).click();
   const form = page.getByRole('form', { name: '업체 추가' });
-  await expect(form).toContainText('초대 메일이 바로 나가요');
+  await expect(form).toContainText('초대 문자가 바로 나가요');
   await form.getByLabel('신규 회사명').fill('새 거래처');
   await form.getByLabel('담당자 이메일').fill('new@example.invalid');
+  await form.getByLabel('담당자 휴대폰 번호').fill('010-1234-5678');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/company-list-add.png` });
-  await form.getByRole('button', { name: '신규 생성 + 이메일 초대' }).click();
-  await expect(page.getByText('장부업체를 만들고 초대 이메일을 보냈어요.')).toBeVisible();
+  await form.getByRole('button', { name: '신규 생성 + 문자 초대' }).click();
+  await expect(page.getByText('업체를 만들고 초대 문자를 보냈어요.')).toBeVisible();
   const call = calls.find((c) => c.path === '/admin/merchant/companies/create-and-link');
-  expect(call.body).toEqual({ name: '새 거래처', contact_email: 'new@example.invalid', contact_phone: null });
+  expect(call.body).toEqual({ name: '새 거래처', contact_email: 'new@example.invalid', contact_phone: '010-1234-5678' });
   await expect(page.getByRole('form', { name: '업체 추가' })).toHaveCount(0); // closes after success
 });
 

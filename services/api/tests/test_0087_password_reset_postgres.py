@@ -121,7 +121,7 @@ def test_bad_input_is_refused_and_only_the_service_role_may_call(db):
         pg.execute("rollback to savepoint s")
     rows = pg.execute("""select p.proname, has_function_privilege('anon', p.oid, 'execute'), has_function_privilege('authenticated', p.oid, 'execute'),
                                 has_function_privilege('service_role', p.oid, 'execute')
-                         from pg_proc p where p.proname like 'password_reset_%' order by 1""").fetchall()
+                         from pg_proc p where p.proname in ('password_reset_begin','password_reset_claim','password_reset_finish') order by 1""").fetchall()
     assert [r[0] for r in rows] == ["password_reset_begin", "password_reset_claim", "password_reset_finish"]
     assert all(r[1:] == (False, False, True) for r in rows)
     assert pg.execute("select has_table_privilege('anon','public.password_reset_requests','select'), has_table_privilege('authenticated','public.password_reset_requests','select')").fetchone() == (False, False)

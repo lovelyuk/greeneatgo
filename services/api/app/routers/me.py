@@ -8,8 +8,9 @@ from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
 from app.acting import acting_actor, header_present
 from app.admin_themes import ADMIN_THEME_ROLES, DEFAULT_ADMIN_THEME, normalize_admin_theme
-from app.schemas import AdminPreferencesUpdateRequest, CompanyBusinessProfileUpdateRequest, ProfileNameUpdateRequest
+from app.schemas import AdminPhoneUpdateRequest, AdminPreferencesUpdateRequest, CompanyBusinessProfileUpdateRequest, ProfileNameUpdateRequest
 from app.services.join_flow import JoinFlowError
+from app.services.sms import normalize_mobile
 from app.services.company_meal_status import company_meal_status
 from app.services.subsidy_charge import without_subsidy_charges
 from app.services.vouchers import decorate_bonus_voucher_transactions
@@ -418,6 +419,42 @@ def _admin_theme(repo: JoinRepository, user_id: str) -> str:
     return normalize_admin_theme(rows[0].get("admin_ui_theme") if rows else None)
 
 
+def _admin_phone(repo: JoinRepository, user_id: str) -> str | None:
+    """The operator's recovery number; None before migration 0097 as well."""
+    try:
+        rows = repo.client.rest_get("app_users", {"select": "admin_phone", "id": f"eq.{user_id}", "limit": "1"})
+    except SupabaseHttpError:
+        return None
+    return rows[0].get("admin_phone") if rows else None
+
+
+@router.put("/me/admin-phone")
+def update_admin_phone(payload: AdminPhoneUpdateRequest, token: str = Depends(bearer_token)):
+    """An operator sets the mobile number that receives the password-reset code."""
+    repo = JoinRepository()
+    try:
+        auth_user = repo.auth_user_from_token(token)
+        profile = repo.get_profile(auth_user.id, email=auth_user.email)
+        if profile is None or profile.role not in ADMIN_THEME_ROLES or profile.status != "active":
+            raise _error(403, "FORBIDDEN", "관리자 계정만 설정할 수 있어요")
+        mobile = normalize_mobile(payload.phone)
+        if not mobile:
+            raise _error(422, "INVALID_PHONE", "휴대폰 번호를 010으로 시작하는 숫자로 입력해 주세요")
+        rows = repo.client.rest_patch("app_users", {"id": f"eq.{profile.id}"}, {"admin_phone": mobile})
+        if not rows:
+            raise _error(404, "PROFILE_NOT_FOUND", "관리자 프로필을 찾을 수 없어요")
+        return {"ok": True, "data": {"admin_phone": rows[0].get("admin_phone") or mobile}, "error": None}
+    except HTTPException:
+        raise
+    except SupabaseHttpError as exc:
+        if exc.status in (401, 403):
+            raise _error(401, "UNAUTHENTICATED", "로그인이 필요해요") from exc
+        body = exc.body or ""
+        if "admin_phone" in body or "PGRST204" in body or "42703" in body:
+            raise _error(409, "MIGRATION_REQUIRED", "휴대폰 번호 등록은 아직 준비 중이에요. 운영자에게 문의해 주세요") from exc
+        raise _error(502, "SUPABASE_ERROR", "휴대폰 번호를 저장하는 중 오류가 발생했어요") from exc
+
+
 @router.patch("/me/preferences")
 def update_admin_preferences(payload: AdminPreferencesUpdateRequest, token: str = Depends(bearer_token)):
     repo = JoinRepository()
@@ -527,6 +564,7 @@ def me(token: str = Depends(bearer_token)):
     company = None
     company_meal = None
     admin_theme = None
+    admin_phone = None
     acting = None
     try:
         stand_in = acting_actor(repo, profile, action="me")
@@ -554,6 +592,7 @@ def me(token: str = Depends(bearer_token)):
             usage = _customer_usage(repo, profile.id)
         if profile.role in ADMIN_THEME_ROLES:
             admin_theme = _admin_theme(repo, profile.id)
+            admin_phone = _admin_phone(repo, profile.id)
     except SupabaseHttpError as exc:
         raise _error(502, "SUPABASE_ERROR", "사용자 정보를 불러오는 중 오류가 발생했어요") from exc
     employee_invite_offer = (
@@ -585,6 +624,8 @@ def me(token: str = Depends(bearer_token)):
             # (limits, weekend, meal hours). The app shows it on the home card.
             "company_meal": company_meal,
             "admin_theme": admin_theme,
+            # Operators only: the number that receives the password-reset code (None = not registered).
+            "admin_phone": admin_phone,
             "balance": usage["balance"],
             "monthly_limit": usage["monthly_limit"],
             "remaining_limit": usage["remaining_limit"],

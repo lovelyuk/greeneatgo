@@ -297,3 +297,19 @@ def test_missing_credentials_are_allowed_outside_production_but_send_fails_safel
 
     with pytest.raises(SmsDeliveryError, match="^SMS delivery failed$"):
         service.send_verification_code(PHONE, CODE)
+
+
+def test_other_texts_go_out_as_written_and_are_never_logged(caplog):
+    captured = {}
+
+    def open_request(request, *, timeout):
+        captured["request"] = request
+        return Response(success_payload())
+
+    text = "[밥대리] 초대 안내\nhttps://admin.example.test/?invite=secret-token"
+    with caplog.at_level(logging.INFO, logger="app.services.sms"):
+        live = SolapiSmsService(settings(), clock=lambda: DATE, salt_factory=lambda: SALT, urlopen_fn=open_request).send_text(PHONE, text)
+        dry = SolapiSmsService(settings(sms_dry_run=True, solapi_api_key="", solapi_api_secret="")).send_text(PHONE, text)
+    assert json.loads(captured["request"].data)["messages"] == [{"to": PHONE, "from": SENDER, "text": text}]
+    assert live.message_id == "M4V20260803" and dry.dry_run is True
+    assert "secret-token" not in caplog.text and PHONE not in caplog.text and "010****5678" in caplog.text

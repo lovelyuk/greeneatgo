@@ -1,17 +1,13 @@
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
-from email.utils import parseaddr
-from html import escape
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 from app.config import get_settings
+from app.services.sms import SmsDeliveryError, normalize_mobile, send_text_sms
 
 
 @dataclass(frozen=True)
-class EmailDelivery:
+class InviteDelivery:
     status: str
     message_id: str | None = None
     error: str | None = None
@@ -22,58 +18,37 @@ def invitation_url(token: str) -> str:
     return f"{settings.admin_app_url}/?invite={token}"
 
 
+def pc_address() -> str:
+    """The admin site as a person would type it on a PC (no scheme)."""
+    return get_settings().admin_app_url.split("://", 1)[-1].rstrip("/")
+
+
+def _one_line(value: str | None, fallback: str) -> str:
+    return " ".join((value or "").split()) or fallback
+
+
+def invitation_message(*, company_name: str, sender_name: str | None, token: str) -> str:
+    """Opened on a phone, used on a PC: the sign-up link, and the PC address written out to find later."""
+    return (
+        f"[밥대리] {_one_line(sender_name, '식당')}에서 {_one_line(company_name, '업체')} 관리자로 초대했어요.\n\n"
+        f"▶ 가입하기 (7일 안에)\n{invitation_url(token)}\n\n"
+        f"가입 후에는 PC에서 이용하세요.\nPC 주소: {pc_address()}"
+    )
+
+
 def send_company_invitation(
     *,
-    email: str,
+    phone: str | None,
     company_name: str,
     token: str,
     sender_name: str | None = None,
-    reply_to: str | None = None,
-) -> EmailDelivery:
-    """Send through SendGrid's v3 Mail Send API without exposing the server key."""
-    settings = get_settings()
-    if not settings.sendgrid_api_key:
-        return EmailDelivery("failed", error="SENDGRID_API_KEY is not configured")
-
-    from_address = parseaddr(settings.invite_email_from)[1].strip().lower()
-    if not from_address or "@" not in from_address:
-        return EmailDelivery("failed", error="INVITE_EMAIL_FROM is not a valid email address")
-
-    link = invitation_url(token)
-    safe_company_name = escape(company_name)
-    safe_link = escape(link, quote=True)
-    clean_sender_name = (sender_name or "밥대리").replace("\r", " ").replace("\n", " ").strip()
-    html = (
-        f"<h2>{safe_company_name} 회사관리자 초대</h2>"
-        "<p>아래 버튼을 눌러 초대를 수락하고 관리자 계정을 만들어 주세요.</p>"
-        f'<p><a href="{safe_link}">초대 수락하기</a></p>'
-        "<p>이 링크는 7일 동안 유효합니다.</p>"
-    )
-    message: dict = {
-        "personalizations": [{"to": [{"email": email.strip().lower()}]}],
-        "from": {"email": from_address, "name": clean_sender_name},
-        "subject": f"[밥대리] {company_name} 회사관리자 초대",
-        "content": [{"type": "text/html", "value": html}],
-    }
-    if reply_to:
-        message["reply_to"] = {"email": reply_to.strip().lower()}
-
-    request = Request(
-        "https://api.sendgrid.com/v3/mail/send",
-        data=json.dumps(message).encode("utf-8"),
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {settings.sendgrid_api_key}",
-            "Content-Type": "application/json",
-            "User-Agent": "greeneatgo-api/1.0",
-        },
-    )
+) -> InviteDelivery:
+    """Text the invitation link to the company contact's mobile through Solapi."""
+    mobile = normalize_mobile(phone)
+    if not mobile:
+        return InviteDelivery("failed", error="담당자 휴대폰 번호가 없거나 휴대폰 번호 형식이 아니에요")
     try:
-        with urlopen(request, timeout=10) as response:
-            message_id = response.headers.get("X-Message-Id")
-        return EmailDelivery("sent", message_id=message_id)
-    except HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        return EmailDelivery("failed", error=f"SendGrid HTTP {exc.code}: {body[:500]}")
-    except (URLError, TimeoutError, ValueError) as exc:
-        return EmailDelivery("failed", error=f"SendGrid request failed: {str(exc)[:500]}")
+        delivery = send_text_sms(mobile, invitation_message(company_name=company_name, sender_name=sender_name, token=token))
+    except SmsDeliveryError:
+        return InviteDelivery("failed", error="문자를 보내지 못했어요. 문자 발송 잔액과 발신번호를 확인해 주세요")
+    return InviteDelivery("sent", message_id=delivery.message_id)

@@ -108,11 +108,17 @@ def test_the_invitation_must_be_for_this_logins_email_and_role(harness):
     state["email"] = "someone-else@co.test"
     assert client.post("/v1/invites/tok/claim", json={}, headers=AUTH).json()["detail"]["code"] == "INVITE_EMAIL_MISMATCH"
     state["email"] = "admin@co.test"
-    state["invite"] = {**state["invite"], "email": None}           # a link without an address cannot be added to an existing login
-    assert client.post("/v1/invites/tok/claim", json={}, headers=AUTH).json()["detail"]["code"] == "INVITE_EMAIL_MISMATCH"
     state["invite"] = {**state["invite"], "email": "admin@co.test", "role": "merchant_admin", "company_id": None, "merchant_id": "m"}
     assert client.post("/v1/invites/tok/claim", json={}, headers=AUTH).json()["detail"]["code"] == "USER_PROFILE_EXISTS"
     state["invite"] = {**state["invite"], "role": "company_admin", "company_id": B}
     state["profile"] = SimpleNamespace(id=USER, role="employee", status="active", company_id=A)
     assert client.post("/v1/invites/tok/claim", json={}, headers=AUTH).json()["detail"]["code"] == "USER_PROFILE_EXISTS"
     assert state["rpc"] == []
+
+
+def test_a_texted_invitation_without_an_address_joins_the_login_that_holds_the_link(harness):
+    client, state = harness
+    state["invite"] = {**state["invite"], "email": None}
+    answer = client.post("/v1/invites/tok/claim", json={}, headers=AUTH)
+    assert answer.status_code == 200 and answer.json()["data"]["invite_status"] == "accepted"
+    assert [name for name, _ in state["rpc"]] == ["company_admin_join_company"]

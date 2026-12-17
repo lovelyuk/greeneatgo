@@ -608,9 +608,20 @@ class InviteClaimRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=80)
 
 
+class CompanyInviteSendRequest(BaseModel):
+    # Corrects the company contact's mobile before the invitation is texted.
+    phone: str | None = Field(default=None, max_length=40)
+
+
+class AdminPhoneUpdateRequest(BaseModel):
+    phone: str = Field(min_length=9, max_length=40)
+
+
 class InviteAcceptRequest(BaseModel):
     password: str = Field(min_length=8, max_length=72)
     display_name: str | None = Field(default=None, max_length=80)
+    # The operator's own mobile, kept for password recovery by SMS.
+    phone: str | None = Field(default=None, max_length=40)
     # Only used when the invite itself carries no e-mail (manual merchant invites).
     email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 

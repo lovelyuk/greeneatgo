@@ -16,9 +16,10 @@ from app.services.invite_codes import new_company_invite_code
 from app.config import get_settings
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
-from app.schemas import LegacyVoucherClassifyRequest, MerchantCompanyContactEmailUpdateRequest, MerchantCompanyContractUpdateRequest, MerchantCompanyCreateAndLinkRequest, MerchantCompanyPrepurchaseChargeRequest, MerchantProductCreateRequest, MerchantProductUpdateRequest, MerchantProfileUpdateRequest, MerchantRefundRequest, SettlementCreateRequest, SettlementPaymentConfirmRequest
+from app.schemas import CompanyInviteSendRequest, LegacyVoucherClassifyRequest, MerchantCompanyContactEmailUpdateRequest, MerchantCompanyContractUpdateRequest, MerchantCompanyCreateAndLinkRequest, MerchantCompanyPrepurchaseChargeRequest, MerchantProductCreateRequest, MerchantProductUpdateRequest, MerchantProfileUpdateRequest, MerchantRefundRequest, SettlementCreateRequest, SettlementPaymentConfirmRequest
 from app.services.join_flow import JoinErrorCode, JoinFlowError
 from app.services.company_invites import send_company_invitation
+from app.services.sms import normalize_mobile
 from app.services.refunds import calculate_refund
 from app.services.kiwoom_payment import KiwoomCancellationOutcomeUnknown, KiwoomPaymentError, cancel_payment
 from app.services.payment_completion import payment_receipt_details, payment_receipt_links, payment_receipt_title
@@ -127,20 +128,35 @@ def _deliver_company_invite(
     company_name: str,
     *,
     sender_name: str,
-    reply_to: str | None,
 ) -> dict:
+    """Text the invitation link. The send columns keep their old names (email_*): they hold
+    the state of the last delivery, which is an SMS now."""
     delivery = send_company_invitation(
-        email=invite["email"],
+        phone=invite.get("phone"),
         company_name=company_name,
         token=invite["token"],
         sender_name=sender_name,
-        reply_to=reply_to,
     )
     values = {"email_send_status": delivery.status, "email_message_id": delivery.message_id,
               "email_error": delivery.error,
               "email_sent_at": datetime.now(timezone.utc).isoformat() if delivery.status == "sent" else None}
     updated = repo.client.rest_patch("invites", {"id": f"eq.{invite['id']}"}, values)
     return updated[0] if updated else {**invite, **values}
+
+
+def _invite_phone(repo: JoinRepository, company_id: str, company: dict | None, typed: str | None) -> str:
+    """The mobile the invitation goes to: the number typed now (saved as the company contact), else the one on file."""
+    if typed and typed.strip():
+        mobile = normalize_mobile(typed)
+        if not mobile:
+            raise _error(422, "INVALID_PHONE", "휴대폰 번호를 010으로 시작하는 숫자로 입력해 주세요")
+        if normalize_mobile((company or {}).get("contact_phone")) != mobile:
+            repo.client.rest_patch("companies", {"id": f"eq.{company_id}"}, {"contact_phone": mobile})
+        return mobile
+    mobile = normalize_mobile((company or {}).get("contact_phone"))
+    if not mobile:
+        raise _error(409, "INVITE_PHONE_MISSING", "담당자 휴대폰 번호가 없어 초대 문자를 보낼 수 없어요. 번호를 입력해 주세요")
+    return mobile
 
 
 def _upsert_link(repo: JoinRepository, merchant_id: str, company_id: str, actor_id: str) -> dict:
@@ -737,11 +753,14 @@ def create_and_link_company(payload: MerchantCompanyCreateAndLinkRequest, token:
     repo = JoinRepository()
     try:
         actor, merchant_id = _merchant_admin(repo, token)
+        mobile = normalize_mobile(payload.contact_phone or payload.owner_phone)
+        if not mobile:
+            raise _error(422, "INVITE_PHONE_REQUIRED", "초대 문자를 받을 담당자 휴대폰 번호(010…)를 입력해 주세요")
         company = repo.client.rest_post("companies", {
             "name": payload.name.strip(),
             "status": "invited",
             "contact_email": payload.contact_email.strip().lower(),
-            "contact_phone": (payload.contact_phone or payload.owner_phone or "").strip() or None,
+            "contact_phone": mobile,
         })[0]
         invite_code = _ensure_company_invite_code(repo, company["id"])
         link = _upsert_link(repo, merchant_id, company["id"], actor.id)
@@ -749,7 +768,7 @@ def create_and_link_company(payload: MerchantCompanyCreateAndLinkRequest, token:
             "token": _token(),
             "role": "company_admin",
             "company_id": company["id"],
-            "phone": company.get("contact_phone"),
+            "phone": mobile,
             "email": company["contact_email"],
             "invited_by": actor.id,
             "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
@@ -759,9 +778,10 @@ def create_and_link_company(payload: MerchantCompanyCreateAndLinkRequest, token:
             invite,
             company["name"],
             sender_name=_merchant_name(repo, merchant_id),
-            reply_to=actor.email or None,
         )
         return {"ok": True, "data": {"company": {**company, "invite_code": invite_code}, "link": link, "invite": invite}, "error": None}
+    except HTTPException:
+        raise
     except JoinFlowError as exc:
         raise _error(403, str(exc.code), exc.message) from exc
     except SupabaseHttpError as exc:
@@ -771,28 +791,31 @@ def create_and_link_company(payload: MerchantCompanyCreateAndLinkRequest, token:
 
 
 @router.post("/companies/{company_id}/invite/resend")
-def resend_company_invite(company_id: str, token: str = Depends(bearer_token)):
+def resend_company_invite(company_id: str, payload: CompanyInviteSendRequest | None = None, token: str = Depends(bearer_token)):
+    """Text the invitation (again). `phone` in the body corrects the contact's mobile first."""
     repo = JoinRepository()
     try:
         actor, merchant_id = _merchant_admin(repo, token)
         _require_company_link(repo, merchant_id, company_id)
         rows = repo.client.rest_get("invites", {"select": "*", "company_id": f"eq.{company_id}",
             "role": "eq.company_admin", "order": "created_at.desc", "limit": "1"})
+        company = (_company_rows(repo, [company_id]) or [None])[0]
         if not rows:
             # A company registered without an invitation (e.g. loaded before opening):
-            # this is its first invitation, sent to the contact e-mail on file.
-            company = (_company_rows(repo, [company_id]) or [None])[0]
-            email = ((company or {}).get("contact_email") or "").strip().lower()
-            if not company or not email:
-                raise _error(409, "INVITE_EMAIL_MISSING", "담당자 이메일이 없어 초대를 보낼 수 없어요")
+            # this is its first invitation. The e-mail is optional: without one the
+            # invited person types their own login e-mail on the sign-up page.
+            if not company:
+                raise _error(404, "COMPANY_NOT_FOUND", "업체를 찾을 수 없어요")
+            email = (company.get("contact_email") or "").strip().lower() or None
+            mobile = _invite_phone(repo, company_id, company, payload.phone if payload else None)
             created = repo.client.rest_post("invites", {
                 "token": _token(), "role": "company_admin", "company_id": company_id,
-                "phone": company.get("contact_phone"), "email": email, "invited_by": actor.id,
+                "phone": mobile, "email": email, "invited_by": actor.id,
                 "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
             })[0]
             delivered = _deliver_company_invite(
                 repo, created, company["name"],
-                sender_name=_merchant_name(repo, merchant_id), reply_to=actor.email or None,
+                sender_name=_merchant_name(repo, merchant_id),
             )
             return {"ok": True, "data": {"invite": delivered, "created": True}, "error": None}
         invite = rows[0]
@@ -805,14 +828,14 @@ def resend_company_invite(company_id: str, token: str = Depends(bearer_token)):
         if expires_at <= datetime.now(timezone.utc):
             repo.client.rest_patch("invites", {"id": f"eq.{invite['id']}"}, {"status": "expired"})
             raise _error(409, "INVITE_EXPIRED", "만료된 초대는 재전송할 수 없어요")
-        if not invite.get("email"):
-            raise _error(409, "INVITE_EMAIL_MISSING", "이메일이 없는 기존 초대는 재전송할 수 없어요")
+        mobile = _invite_phone(repo, company_id, company, payload.phone if payload else None)
+        if invite.get("phone") != mobile:
+            invite = (repo.client.rest_patch("invites", {"id": f"eq.{invite['id']}"}, {"phone": mobile}) or [{**invite, "phone": mobile}])[0]
         delivered = _deliver_company_invite(
             repo,
             invite,
             _company_name(repo, company_id),
             sender_name=_merchant_name(repo, merchant_id),
-            reply_to=actor.email or None,
         )
         return {"ok": True, "data": {"invite": delivered}, "error": None}
     except HTTPException:
@@ -820,7 +843,7 @@ def resend_company_invite(company_id: str, token: str = Depends(bearer_token)):
     except JoinFlowError as exc:
         raise _error(403, str(exc.code), exc.message) from exc
     except SupabaseHttpError as exc:
-        raise _error(502, "SUPABASE_ERROR", "초대 이메일을 재전송하는 중 오류가 발생했어요") from exc
+        raise _error(502, "SUPABASE_ERROR", "초대 문자를 보내는 중 오류가 발생했어요") from exc
 
 
 @router.patch("/companies/{company_id}/contact-email")
@@ -854,12 +877,12 @@ def update_company_contact_email(company_id: str, payload: MerchantCompanyContac
                 repo.client.rest_patch("invites", {"id": f"eq.{row['id']}"}, {"status": "expired"})
         created = repo.client.rest_post("invites", {
             "token": _token(), "role": "company_admin", "company_id": company_id,
-            "phone": company.get("contact_phone"), "email": email, "invited_by": actor.id,
+            "phone": normalize_mobile(company.get("contact_phone")), "email": email, "invited_by": actor.id,
             "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
         })[0]
         delivered = _deliver_company_invite(
             repo, created, company["name"],
-            sender_name=_merchant_name(repo, merchant_id), reply_to=actor.email or None,
+            sender_name=_merchant_name(repo, merchant_id),
         )
         return {"ok": True, "data": {"company": company, "invite": delivered, "invite_reissued": True}, "error": None}
     except HTTPException:

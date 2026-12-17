@@ -52,7 +52,8 @@ test('an invitation to a second company is added to the existing login with its 
   await page.goto('/?invite=tok-2');
   await expect(page.getByText('그 계정의 비밀번호')).toBeVisible();
   await page.getByLabel('비밀번호').fill('synthetic-password-only');
-  await page.getByRole('button', { name: '계정 만들고 초대 수락' }).click();
+  await page.getByLabel('휴대폰 번호').fill('010-1234-5678');
+  await page.getByRole('button', { name: '가입하기' }).click();
   await expect(page.getByText('기존 계정에 이 업체를 추가했어요')).toBeVisible();
   expect(calls).toEqual(['GET /invites/tok-2', 'POST /invites/tok-2/accept', 'POST /invites/tok-2/claim']);
   await expect(page.getByRole('navigation', { name: '업체 관리자 메뉴' })).toBeVisible();

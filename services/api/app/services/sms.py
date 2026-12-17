@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -36,6 +37,12 @@ class SmsDelivery:
 
 def verification_message(code: str) -> str:
     return f"[밥대리] 인증번호 {code}\n타인에게 알려주지 마세요."
+
+
+def normalize_mobile(value: object) -> str | None:
+    """Digits of a Korean mobile number ('010-1234-5678' -> '01012345678'), or None when it is not one."""
+    digits = re.sub(r"[^0-9]", "", value) if isinstance(value, str) else ""
+    return digits if re.fullmatch(r"01[016789][0-9]{7,8}", digits) else None
 
 
 def mask_phone(phone: str) -> str:
@@ -147,6 +154,18 @@ class SolapiSmsService:
             logger.info("SMS dry-run phone=%s code=%s", mask_phone(phone), code)
             return SmsDelivery(message_id="dry-run", dry_run=True)
 
+        return self._send(phone, verification_message(code))
+
+    def send_text(self, phone: str, text: str) -> SmsDelivery:
+        """Any other message (invitation link, reset code). The text is never logged: it carries a credential."""
+        if self.settings.sms_dry_run:
+            if self.settings.env == "production":
+                raise RuntimeError("SMS_DRY_RUN cannot be enabled in production")
+            logger.info("SMS dry-run phone=%s text_chars=%s", mask_phone(phone), len(text))
+            return SmsDelivery(message_id="dry-run", dry_run=True)
+        return self._send(phone, text)
+
+    def _send(self, phone: str, text: str) -> SmsDelivery:
         if not all(
             (
                 self.settings.solapi_api_key,
@@ -165,7 +184,7 @@ class SolapiSmsService:
                     {
                         "to": phone,
                         "from": self.settings.solapi_sender,
-                        "text": verification_message(code),
+                        "text": text,
                     }
                 ],
                 "showMessageList": True,
@@ -240,3 +259,6 @@ def send_verification_sms(
     settings: Settings | None = None,
 ) -> SmsDelivery:
     return SolapiSmsService(settings or get_settings()).send_verification_code(phone, code)
+
+def send_text_sms(phone: str, text: str, *, settings: Settings | None = None) -> SmsDelivery:
+    return SolapiSmsService(settings or get_settings()).send_text(phone, text)

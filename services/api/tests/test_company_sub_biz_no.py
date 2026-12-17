@@ -91,7 +91,7 @@ def _resend(repo_class, *, invites, company):
             patch("app.routers.merchant_admin._merchant_name", return_value="그린잇"), \
             patch("app.routers.merchant_admin._deliver_company_invite",
                   side_effect=lambda repo, invite, name, **kw: {**invite, "email_send_status": "sent", "to": name}) as deliver:
-        return repo, deliver, resend_company_invite("c1", "bearer")
+        return repo, deliver, resend_company_invite("c1", token="bearer")
 
 
 @patch("app.routers.merchant_admin.JoinRepository")
@@ -101,16 +101,18 @@ def test_a_company_registered_without_an_invitation_gets_its_first_one(repo_clas
     table, values = repo.client.rest_post.call_args.args
     assert table == "invites"
     assert (values["role"], values["company_id"], values["email"], values["invited_by"]) == ("company_admin", "c1", "bill@example.test", "actor-1")
+    assert values["phone"] == "01000000000"                      # the invitation is texted to the contact's mobile
     assert len(values["token"]) >= 32 and values["expires_at"]
     assert deliver.call_count == 1
     assert (out["data"]["created"], out["data"]["invite"]["email_send_status"], out["data"]["invite"]["to"]) == (True, "sent", "(주)론스텍")
 
 
 @patch("app.routers.merchant_admin.JoinRepository")
-def test_no_contact_email_means_no_invitation_is_created(repo_class):
-    for company in ({"id": "c1", "name": "x", "contact_email": None}, None):
+def test_no_contact_mobile_means_no_invitation_is_created(repo_class):
+    for company, expected in (({"id": "c1", "name": "x", "contact_email": "a@b.test", "contact_phone": None}, (409, "INVITE_PHONE_MISSING")),
+                              (None, (404, "COMPANY_NOT_FOUND"))):
         repo_class.reset_mock()
         with pytest.raises(HTTPException) as caught:
             _resend(repo_class, invites=[], company=company)
-        assert (caught.value.status_code, caught.value.detail["code"]) == (409, "INVITE_EMAIL_MISSING")
+        assert (caught.value.status_code, caught.value.detail["code"]) == expected
         repo_class.return_value.client.rest_post.assert_not_called()

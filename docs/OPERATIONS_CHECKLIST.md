@@ -33,7 +33,7 @@
 - [ ] `PUBLIC_API_BASE_URL=https://greeneatgo-api.vercel.app/v1`
 - [ ] `ADMIN_APP_URL=https://greeneatgo.vercel.app`
 - [ ] `CORS_ALLOWED_ORIGINS`에 운영 웹 포함
-- [ ] SendGrid 사용 시 `SENDGRID_API_KEY`, 검증된 `INVITE_EMAIL_FROM`
+- [ ] 업체 초대·관리자 비밀번호 찾기는 문자(Solapi)로 나감: `SOLAPI_*` 설정과 잔액 확인 (메일은 보내지 않음)
 - [ ] FCM 사용 시 Firebase Admin 서비스 계정 환경변수 1개만 설정
 - [ ] `/v1/health` HTTP 200
 

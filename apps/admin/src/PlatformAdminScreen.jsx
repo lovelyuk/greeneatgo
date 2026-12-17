@@ -47,13 +47,24 @@ function Stat({ label, value }) {
 }
 
 // 설정: the platform admin's own screen theme and login password.
-function SettingsDialog({ isOpen, onClose, email, themeId, themeSaving, onChangeTheme, onChangePassword }) {
+function SettingsDialog({ isOpen, onClose, email, adminPhone, themeId, themeSaving, onChangeTheme, onChangePassword, onSavePhone }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   const [done, setDone] = useState('');
-  const close = () => { setPassword(''); setConfirm(''); setProblem(''); setDone(''); onClose(); };
+  const [phone, setPhone] = useState(adminPhone ?? '');
+  const [phoneNote, setPhoneNote] = useState(null);
+  const close = () => { setPassword(''); setConfirm(''); setProblem(''); setDone(''); setPhoneNote(null); onClose(); };
+
+  async function savePhone(event) {
+    event.preventDefault();
+    const digits = phone.replace(/\D/g, '');
+    if (!/^01[016789][0-9]{7,8}$/.test(digits)) { setPhoneNote({ status: 'error', title: '휴대폰 번호를 010으로 시작하는 숫자로 입력해 주세요.' }); return; }
+    setSaving(true); setPhoneNote(null);
+    try { await onSavePhone(digits); setPhoneNote({ status: 'success', title: '휴대폰 번호를 저장했어요.' }); }
+    catch (phoneError) { setPhoneNote({ status: 'error', title: phoneError.message || '휴대폰 번호를 저장하지 못했어요.' }); } finally { setSaving(false); }
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -83,6 +94,18 @@ function SettingsDialog({ isOpen, onClose, email, themeId, themeSaving, onChange
         </select>
         <Text color="secondary" size="sm">고르면 바로 저장돼요. 이 화면에는 밝은 바탕·어두운 바탕만 적용되고, 메뉴와 표 모양까지 바뀌는 것은 '업체 대신 관리'로 연 업체 화면이에요.</Text>
       </VStack>
+
+      {onSavePhone && <form onSubmit={savePhone}>
+        <VStack gap={3}>
+          <Heading level={3}>비밀번호 찾기용 휴대폰 번호</Heading>
+          <Text color="secondary" size="sm">비밀번호를 잊으면 이 번호로 인증번호 문자를 보내 드려요.</Text>
+          <TextInput label="휴대폰 번호" type="tel" value={phone} onChange={setPhone} placeholder="010-1234-5678" autoComplete="tel" />
+          {phoneNote && <Banner status={phoneNote.status} title={phoneNote.title} />}
+          <HStack gap={2}>
+            <Button type="submit" variant="secondary" label="번호 저장" isDisabled={saving || !phone} />
+          </HStack>
+        </VStack>
+      </form>}
 
       <form onSubmit={submit}>
         <VStack gap={3}>
@@ -247,7 +270,7 @@ function LateApprovalPanel({ busy, onLoad, onRefund }) {
   </Panel>;
 }
 
-export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany, onLoadLateApprovals, onRefundLateApproval, themeId = 'default', themeSaving = false, onChangeTheme, onChangePassword }) {
+export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany, onLoadLateApprovals, onRefundLateApproval, themeId = 'default', themeSaving = false, onChangeTheme, onChangePassword, onSavePhone }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The astryx screen follows only the light/dark side of the chosen admin theme.
   const dark = themeById(themeId).scheme === 'dark';
@@ -384,7 +407,7 @@ export default function PlatformAdminScreen({ email, me, merchants, busy, error,
         </VStack>
       </main>
       {onChangePassword && settingsOpen && <SettingsDialog isOpen onClose={() => setSettingsOpen(false)} email={email}
-        themeId={themeId} themeSaving={themeSaving} onChangeTheme={onChangeTheme} onChangePassword={onChangePassword} />}
+        themeId={themeId} themeSaving={themeSaving} onChangeTheme={onChangeTheme} onChangePassword={onChangePassword} adminPhone={me?.admin_phone} onSavePhone={onSavePhone} />}
       </div>
     </Theme>
   </InternationalizationProvider>;

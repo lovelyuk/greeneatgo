@@ -2433,3 +2433,24 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 
 /* 직원 관리 — 사원 삭제 */
 .employee-remove-row { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border, #e5e7eb); }
+
+/* invitation opened from the texted link: one short card on a phone, then the PC address */
+.invite-card .invite-brand { margin-bottom: 10px; }
+.invite-card .invite-brand .brandmark img { height: 64px; }
+.invite-card .invite-title { margin: 0; font-size: 24px; line-height: 1.3; text-align: center; }
+.invite-card .invite-from { margin: 6px 0 0; text-align: center; font-size: 14px; }
+.invite-card .form { margin-top: 18px; gap: 12px; }
+.invite-card .invite-phone-note { margin: -6px 0 0; font-size: 12.5px; }
+.invite-card .invite-existing-note { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.invite-done { text-align: center; display: grid; gap: 14px; }
+.invite-done h2 { margin: 0; font-size: 24px; }
+.invite-done .muted { margin: 0; line-height: 1.55; }
+.invite-done-check { width: 72px; height: 72px; margin: 4px auto 0; border-radius: 50%; display: grid; place-items: center; font-size: 38px; font-weight: 800; color: var(--forest); background: #dcebd5; }
+.invite-done-card { margin: 4px 0 0; padding: 16px; text-align: left; border: 1px solid var(--line); border-radius: 16px; background: #eef1df; }
+.invite-done-card dt { font-size: 12.5px; font-weight: 700; color: var(--soft); }
+.invite-done-card dd { margin: 3px 0 12px; font-size: 19px; font-weight: 800; color: var(--ink); word-break: break-all; }
+.invite-done-card dd:last-child { margin-bottom: 0; }
+.invite-done-tip { margin: 0; padding: 12px 14px; text-align: left; font-size: 13.5px; line-height: 1.5; border-radius: 12px; color: #5c4a12; background: #fff3d2; }
+.account-settings-form .account-phone-note { margin: -6px 0 0; font-size: 12.5px; }
+/* the settings form can be taller than a small screen: scroll inside so the save button stays reachable */
+.account-settings-modal { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }

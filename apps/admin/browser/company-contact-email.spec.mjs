@@ -38,11 +38,11 @@ test('before the admin joins, changing the e-mail asks first and re-sends the in
   page.once('dialog', (dialog) => { asked.push(dialog.message()); dialog.dismiss(); });
   await page.getByRole('button', { name: '이메일 저장' }).click();
   expect(asked[0]).toContain('right@example.invalid');
-  expect(asked[0]).toContain('새 주소로 초대 메일이 바로 나가요');
+  expect(asked[0]).toContain('담당자 휴대폰으로 새 초대 문자가 바로 나가요');
   expect(writes(calls)).toEqual([]);
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: '이메일 저장' }).click();
-  await expect(page.getByText('담당자 이메일을 바꾸고 새 주소로 초대 메일을 보냈어요.')).toBeVisible();
+  await expect(page.getByText('담당자 이메일을 바꾸고 초대 문자를 새로 보냈어요.')).toBeVisible();
   expect(writes(calls)).toEqual(['PATCH /admin/merchant/companies/company-a/contact-email {"contact_email":"right@example.invalid"}']);
   await expect(page.getByLabel('새 담당자 이메일')).toHaveCount(0);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/company-contact-email.png` });

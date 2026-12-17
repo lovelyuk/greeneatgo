@@ -308,36 +308,79 @@ function LegalLinks({ consent = false }) {
   </div>;
 }
 
-// Forgotten password, step 1: ask for the account e-mail. The answer is the same
-// whether or not the address has an account.
+// Korean mobile numbers as people type them.
+const mobileDigits = (value) => String(value ?? '').replace(/\D/g, '');
+const isMobileNumber = (value) => /^01[016789][0-9]{7,8}$/.test(mobileDigits(value));
+const formatMobile = (value) => {
+  const digits = mobileDigits(value);
+  if (digits.length === 11) return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
+  if (digits.length === 10) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return String(value ?? '');
+};
+
+// Forgotten password: the login e-mail plus the mobile number registered on the account,
+// then the 6-digit code texted to that number and the new password. The first answer is the
+// same whether or not the account exists or the number matches.
 function ForgotPasswordScreen({ initialEmail, onBack }) {
-  const [email, setEmail] = useState(initialEmail ?? '');
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(false);
-  async function submit(event) {
-    event.preventDefault();
+  const [email, setEmail] = useState(initialEmail ?? ''), [phone, setPhone] = useState('');
+  const [request, setRequest] = useState(null);
+  const [code, setCode] = useState(''), [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [changed, setChanged] = useState(false);
+  async function askCode(event) {
+    event?.preventDefault();
+    if (!isMobileNumber(phone)) { setError('휴대폰 번호를 010으로 시작하는 숫자로 입력해 주세요.'); return; }
     setBusy(true); setError('');
     try {
-      await publicApiFetch('/auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email: email.trim() }) });
-      setSent(true);
+      const data = await publicApiFetch('/auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email: email.trim(), phone: mobileDigits(phone) }) });
+      setRequest(data); setCode('');
     } catch (requestError) { setError(requestError.message); } finally { setBusy(false); }
+  }
+  async function change(event) {
+    event.preventDefault();
+    if (password.length < 8) { setError('비밀번호는 8자 이상으로 정해 주세요.'); return; }
+    if (password !== confirm) { setError('두 비밀번호가 서로 달라요.'); return; }
+    setBusy(true); setError('');
+    try {
+      await publicApiFetch('/auth/password-reset/confirm-code', { method: 'POST', body: JSON.stringify({ request_id: request.request_id, code: code.trim(), password }) });
+      setChanged(true);
+    } catch (confirmError) { setError(confirmError.message); } finally { setBusy(false); }
   }
   return <main className="auth-page login-page">
     <section className="login-card">
       <div className="login-brand"><BrandMark place="login" /></div>
       <p className="eyebrow">PASSWORD</p>
       <h2>비밀번호 재설정</h2>
-      {sent ? <>
-        <div className="alert success" role="status">가입된 주소라면 <strong>{email.trim()}</strong>(으)로 메일을 보냈어요. 메일의 링크는 30분 동안, 한 번만 쓸 수 있어요.</div>
-        <p className="muted">메일이 안 보이면 스팸함을 확인해 주세요. 그래도 없으면 주소를 다시 확인하고 1분 뒤에 다시 요청해 주세요.</p>
-        <button type="button" className="primary" onClick={onBack}>로그인으로 돌아가기</button>
+      {changed ? <>
+        <div className="alert success" role="status">비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</div>
+        <button type="button" className="primary" onClick={onBack}>로그인하러 가기</button>
+      </> : request ? <>
+        <div className="alert success" role="status">계정에 등록된 번호가 맞다면 <strong>{formatMobile(phone)}</strong>(으)로 인증번호 6자리를 문자로 보냈어요. {request.valid_minutes ?? 10}분 안에 입력해 주세요.</div>
+        <form onSubmit={change} className="form">
+          <label>인증번호
+            <input value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="문자로 받은 6자리" pattern="[0-9]{6}" required autoFocus />
+          </label>
+          <label>새 비밀번호
+            <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" placeholder="8자리 이상" minLength="8" autoComplete="new-password" required />
+          </label>
+          <label>새 비밀번호 확인
+            <input value={confirm} onChange={(event) => setConfirm(event.target.value)} type="password" placeholder="한 번 더 입력" minLength="8" autoComplete="new-password" required />
+          </label>
+          {error && <div className="alert error">{error}</div>}
+          <button className="primary" disabled={busy}>{busy ? '바꾸는 중...' : '비밀번호 바꾸기'}</button>
+          <button type="button" className="ghost" disabled={busy} onClick={() => { setRequest(null); setError(''); }}>인증번호 다시 받기</button>
+        </form>
+        <p className="muted">문자가 오지 않으면 이메일과 번호를 다시 확인해 주세요. 계정에 휴대폰 번호를 등록하지 않았다면 문자가 가지 않아요. 그때는 고객센터로 문의해 주세요.</p>
       </> : <>
-        <p className="muted">로그인에 쓰는 이메일을 입력하면 새 비밀번호를 정하는 링크를 보내 드려요.</p>
-        <form onSubmit={submit} className="form">
+        <p className="muted">로그인 이메일과 계정에 등록한 휴대폰 번호를 입력하면 인증번호를 문자로 보내 드려요.</p>
+        <form onSubmit={askCode} className="form">
           <label>이메일
             <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" placeholder="admin@example.com" autoComplete="username" required />
           </label>
+          <label>휴대폰 번호
+            <input value={phone} onChange={(event) => setPhone(event.target.value)} type="tel" inputMode="tel" placeholder="010-1234-5678" autoComplete="tel" required />
+          </label>
           {error && <div className="alert error">{error}</div>}
-          <button className="primary" disabled={busy}>{busy ? '보내는 중...' : '재설정 메일 보내기'}</button>
+          <button className="primary" disabled={busy}>{busy ? '보내는 중...' : '인증번호 받기'}</button>
           <button type="button" className="ghost" onClick={onBack}>로그인으로 돌아가기</button>
         </form>
       </>}
@@ -345,7 +388,7 @@ function ForgotPasswordScreen({ initialEmail, onBack }) {
   </main>;
 }
 
-// Forgotten password, step 2: opened from the mailed link (/?reset=<token>).
+// A reset link mailed before the switch to SMS codes (/?reset=<token>) still opens here until it expires.
 function ResetPasswordScreen({ token, onDone }) {
   const [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [changed, setChanged] = useState(false);
@@ -432,14 +475,21 @@ function LoginScreen({ missingEnv, onLogin }) {
 }
 
 
+// Invitation opened from the texted link. Usually on a phone, while the admin site is a PC
+// layout: a phone signs up and is then shown the PC address instead of the dashboard.
 function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
   const [invite, setInvite] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [done, setDone] = useState(null);   // { kind: 'created' | 'added', email } on a phone
+  const [copied, setCopied] = useState(false);
+  const onPhone = () => window.matchMedia?.('(max-width: 760px)').matches ?? false;
+  const pcAddress = window.location.host;
 
   useEffect(() => {
     async function loadInvite() {
@@ -449,6 +499,7 @@ function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
         const data = await publicApiFetch(`/invites/${token}`);
         setInvite(data);
         if (data.email) setEmail(data.email);
+        if (data.phone) setPhone(formatMobile(data.phone));
       } catch (inviteError) {
         setError(inviteError.message);
       } finally {
@@ -460,6 +511,8 @@ function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
 
   async function signUpAndClaim(event) {
     event.preventDefault();
+    const loginEmail = (invite?.email || email).trim();
+    if (phone.trim() && !isMobileNumber(phone)) { setError('휴대폰 번호를 010으로 시작하는 숫자로 입력해 주세요.'); return; }
     setBusy(true);
     setError('');
     setMessage('');
@@ -470,19 +523,21 @@ function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
       try {
         accepted = await publicApiFetch(`/invites/${token}/accept`, {
           method: 'POST',
-          body: JSON.stringify({ password, display_name: displayName.trim() || null, email: invite?.email ? null : email.trim() }),
+          body: JSON.stringify({ password, display_name: displayName.trim() || null, email: invite?.email ? null : loginEmail, phone: mobileDigits(phone) || null }),
         });
       } catch (acceptError) {
         // One login for several companies: an address that already has a company-admin account adds this company to it.
-        if (acceptError.code !== 'EMAIL_ALREADY_REGISTERED' || invite?.role !== 'company_admin' || !invite?.email) throw acceptError;
-        const { data: signedIn, error: existingError } = await supabase.auth.signInWithPassword({ email: invite.email, password });
+        if (acceptError.code !== 'EMAIL_ALREADY_REGISTERED' || invite?.role !== 'company_admin') throw acceptError;
+        const { data: signedIn, error: existingError } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
         if (existingError || !signedIn?.session) throw new Error('이미 관리자 계정이 있는 이메일이에요. 그 계정의 비밀번호를 입력하면 이 업체가 같은 계정에 추가됩니다.');
         try { await apiFetch(`/invites/${token}/claim`, signedIn.session.access_token, { method: 'POST', body: JSON.stringify({}) }); }
         catch (joinError) { await supabase.auth.signOut({ scope: 'local' }); throw joinError; }
+        if (onPhone()) { await supabase.auth.signOut({ scope: 'local' }); setDone({ kind: 'added', email: loginEmail }); return; }
         setMessage('기존 계정에 이 업체를 추가했어요. 왼쪽 메뉴의 업체 전환에서 바꿔 볼 수 있습니다.');
         setTimeout(onClaimed, 900);
         return;
       }
+      if (onPhone()) { setDone({ kind: 'created', email: accepted.email }); return; }
       const { error: signInError } = await supabase.auth.signInWithPassword({ email: accepted.email, password });
       if (signInError) throw signInError;
       setMessage('가입과 초대 연결이 완료됐어요. 바로 관리자 화면으로 이동합니다.');
@@ -494,39 +549,60 @@ function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
     }
   }
 
-  return <main className="auth-page">
-    <section className="auth-visual">
-      <BrandMark />
-      <div className="hero-copy">
-        <span className="pill">INVITE</span>
-        <h1>밥대리<br/>운영자 초대</h1>
-        <p>이메일과 비밀번호로 가입한 뒤 식당관리자 또는 회사관리자 계정으로 연결합니다.</p>
-      </div>
+  async function openHere() {
+    setBusy(true); setError('');
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email: done.email, password });
+      if (signInError) throw signInError;
+      onClaimed();
+    } catch (openError) { setError(openError.message); setBusy(false); }
+  }
+
+  if (done) return <main className="auth-page login-page">
+    <section className="login-card invite-done">
+      <div className="invite-done-check" aria-hidden="true">✓</div>
+      <h2>{done.kind === 'added' ? '업체가 추가됐어요' : '가입이 끝났어요'}</h2>
+      <p className="muted">{done.kind === 'added'
+        ? <>{invite?.company_name ?? '초대받은 업체'}가 지금 쓰는 관리자 계정에 추가됐어요.<br/>PC에서 로그인한 뒤 왼쪽 메뉴의 <strong>업체 전환</strong>에서 바꿔 볼 수 있어요.</>
+        : <>{invite?.company_name ?? invite?.merchant_name ?? ''} 관리자 계정이 만들어졌어요.<br/>관리페이지는 <strong>PC에서</strong> 이용해 주세요.</>}</p>
+      <dl className="invite-done-card">
+        <dt>PC에서 열 주소</dt><dd>{pcAddress}</dd>
+        <dt>로그인 아이디</dt><dd>{done.email}</dd>
+      </dl>
+      <p className="invite-done-tip">주소는 받은 문자에도 적혀 있어요. PC 브라우저 주소창에 입력하고 위 아이디로 로그인하세요.</p>
+      {error && <div className="alert error">{error}</div>}
+      <button type="button" className="primary" onClick={async () => { try { await navigator.clipboard.writeText(pcAddress); setCopied(true); } catch { setCopied(false); } }}>{copied ? '주소를 복사했어요' : '주소 복사'}</button>
+      <button type="button" className="ghost" disabled={busy} onClick={openHere}>그냥 폰에서 열기</button>
     </section>
-    <section className="login-card">
-      <p className="eyebrow">CLAIM INVITE</p>
-      <h2>초대 수락</h2>
+  </main>;
+
+  const inviter = invite?.role === 'merchant_admin' ? null : invite?.merchant_name;
+  const title = invite?.role === 'merchant_admin' ? (invite?.merchant_name ?? '식당') : (invite?.company_name ?? '회사');
+  return <main className="auth-page login-page">
+    <section className="login-card invite-card">
+      <div className="login-brand invite-brand"><BrandMark place="login" /></div>
+      <h2 className="invite-title">{invite ? <>{title}<br/>관리자 가입</> : '관리자 가입'}</h2>
+      {invite && <p className="muted invite-from">{inviter ? `${inviter}의 초대 · ` : ''}{new Date(invite.expires_at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })}까지</p>}
       {missingEnv.length > 0 && <div className="alert error">Vercel 환경변수 누락: {missingEnv.join(', ')}</div>}
-      {session && <div className="alert warning">현재 {session.user.email} 계정으로 로그인되어 있어요. 초대 수락 시 기존 계정 덮어쓰기를 막기 위해 자동 로그아웃 후 아래 새 이메일로 가입합니다.</div>}
+      {session && <div className="alert warning">현재 {session.user.email} 계정으로 로그인되어 있어요. 초대 수락 시 기존 계정 덮어쓰기를 막기 위해 자동 로그아웃 후 아래 이메일로 가입합니다.</div>}
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert success">{message}</div>}
-      {invite && <div className="profile-grid">
-        <span>권한</span><strong>{invite.role === 'merchant_admin' ? '식당관리자' : '회사관리자'}</strong>
-        <span>상태</span><strong>{invite.status}</strong>
-        <span>만료</span><strong>{new Date(invite.expires_at).toLocaleString('ko-KR')}</strong>
-      </div>}
       <form className="form" onSubmit={signUpAndClaim}>
-        <label>이메일
-          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" placeholder="owner@example.com" readOnly={!!invite?.email} required />
+        <label>이메일 (로그인 아이디)
+          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" placeholder="name@company.com" autoComplete="username" readOnly={!!invite?.email} required />
         </label>
         <label>비밀번호
-          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" placeholder="8자리 이상 비밀번호" minLength="8" autoComplete="new-password" required />
+          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" placeholder="8자리 이상" minLength="8" autoComplete="new-password" required />
         </label>
         <label>이름
-          <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="표시 이름" />
+          <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="홍길동" autoComplete="name" />
         </label>
+        <label>휴대폰 번호
+          <input value={phone} onChange={(event) => setPhone(event.target.value)} type="tel" inputMode="tel" placeholder="010-1234-5678" autoComplete="tel" required />
+        </label>
+        <p className="panel-note invite-phone-note">비밀번호를 잊었을 때 이 번호로 인증번호를 보내 드려요.</p>
         {invite?.role === 'company_admin' && <p className="panel-note invite-existing-note">이미 밥대리 회사관리자 계정이 있는 이메일이면 <strong>그 계정의 비밀번호</strong>를 입력해 주세요. 새 계정을 만들지 않고 이 업체가 같은 계정에 추가됩니다.</p>}
-        <button className="primary" disabled={busy || missingEnv.length > 0 || !invite}>계정 만들고 초대 수락</button>
+        <button className="primary" disabled={busy || missingEnv.length > 0 || !invite}>가입하기</button>
       </form>
       <LegalLinks consent />
     </section>
@@ -2364,6 +2440,15 @@ function companyInviteState(item) {
   return { key: 'none', label: '초대 전' };
 }
 
+// The invitation is a text message: ask which mobile it goes to (the contact number on file is
+// filled in and can be corrected), then send. Cancel sends nothing.
+function askInvitePhone(company, again, send) {
+  const typed = window.prompt(`${company.name ?? '이 업체'} 담당자에게 초대 문자를 ${again ? '다시 ' : ''}보낼까요?\n\n받을 휴대폰 번호를 확인해 주세요. 확인을 누르면 문자가 바로 나가요.`, formatMobile(company.contact_phone ?? ''));
+  if (typed === null) return;
+  if (!isMobileNumber(typed)) { window.alert('휴대폰 번호를 010으로 시작하는 숫자로 입력해 주세요.'); return; }
+  send(mobileDigits(typed));
+}
+
 // One screen for the restaurant's companies: add a company, invite its admin, open the
 // contract, end it or delete it. (업체 추가 used to be a separate tab.)
 function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy, invite }) {
@@ -2379,9 +2464,9 @@ function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy, inv
       {adding && <form className="product-form company-add-form" aria-label="업체 추가" onSubmit={async (event) => { if (await invite?.onCreate(event)) setAdding(false); }}>
         <input value={form.name} onChange={setField('name')} placeholder="신규 회사명" aria-label="신규 회사명" required />
         <input type="email" value={form.contact_email} onChange={setField('contact_email')} placeholder="담당자 이메일 (필수)" aria-label="담당자 이메일" required />
-        <input value={form.contact_phone} onChange={setField('contact_phone')} placeholder="담당자 연락처 (선택)" aria-label="담당자 연락처" />
-        <button className="primary" disabled={busy}>신규 생성 + 이메일 초대</button>
-        <p className="panel-note company-add-note">만들면 담당자 이메일로 초대 메일이 바로 나가요.</p>
+        <input type="tel" value={form.contact_phone} onChange={setField('contact_phone')} placeholder="담당자 휴대폰 번호 (필수, 010…)" aria-label="담당자 휴대폰 번호" required />
+        <button className="primary" disabled={busy}>신규 생성 + 문자 초대</button>
+        <p className="panel-note company-add-note">만들면 담당자 휴대폰으로 초대 문자가 바로 나가요. 이메일은 담당자의 로그인 아이디가 됩니다.</p>
       </form>}
       {items.length === 0 ? <p className="empty-state">연결된 업체가 없어요.</p> : <div className="table-wrap"><table><thead><tr><th>업체명</th><th>사업자등록번호</th><th>계약 유형</th><th>담당자 이메일</th><th>연락처</th><th>관리자 초대</th><th>관리</th></tr></thead><tbody>{items.map((item) => {
       const company = item.company ?? {};
@@ -2392,10 +2477,8 @@ function MerchantCompanyListScreen({ items, onDetail, onCompanyAction, busy, inv
       const link = invite?.linkOf?.(item.invite);
       return <tr key={item.id} className={ended ? 'company-row-ended' : ''}><td><strong>{company.name ?? '-'}</strong>{ended && <span className="badge company-ended-badge">{item.ended_at ? '계약 해지' : '이용 중지'}</span>}</td><td>{bizNoWithBranch(company)}</td><td><span className={`payment-type-badge ${subsidy ? 'subsidized' : item.contract?.prepurchase_enabled ? 'prepurchase' : 'ledger'}`}>{subsidy ? '보조금' : item.contract?.prepurchase_enabled ? '선구매' : '후불'}</span></td><td>{mail ?? '-'}</td><td>{company.contact_phone ?? '-'}</td><td><div className="company-row-actions company-invite-cell">
         <span className={`badge company-invite-badge ${invited.key}`}>{invited.label}</span>
-        {!ended && invited.key === 'none' && (mail
-          ? <button type="button" className="ghost" disabled={busy} onClick={() => { if (window.confirm(`${company.name ?? '이 업체'} 담당자(${mail})에게 초대 이메일을 보낼까요?\n\n확인을 누르면 메일이 바로 나가요.`)) invite?.onSend(item.company_id); }}>초대 보내기</button>
-          : <small className="muted" title="상세에서 담당자 이메일을 먼저 넣어 주세요">담당자 이메일 필요</small>)}
-        {!ended && invited.key === 'pending' && <button type="button" className="ghost" disabled={busy} onClick={() => { if (window.confirm(`${company.name ?? '이 업체'} 담당자(${mail ?? '-'})에게 초대 이메일을 다시 보낼까요?`)) invite?.onSend(item.company_id); }}>재전송</button>}
+        {!ended && invited.key === 'none' && <button type="button" className="ghost" disabled={busy} onClick={() => askInvitePhone(company, false, (phone) => invite?.onSend(item.company_id, phone))}>초대 보내기</button>}
+        {!ended && invited.key === 'pending' && <button type="button" className="ghost" disabled={busy} onClick={() => askInvitePhone(company, true, (phone) => invite?.onSend(item.company_id, phone))}>재전송</button>}
         {!ended && invited.key === 'pending' && link && <button type="button" className="ghost" onClick={() => invite?.onShowLink({ link, companyName: company.name ?? '' })}>링크</button>}
       </div></td><td><div className="company-row-actions">
         <button type="button" className="ghost" onClick={() => onDetail(item)}>상세</button>
@@ -3646,7 +3729,7 @@ function Dashboard({ session, onLogout }) {
   const token = session.access_token;
   const [me, setMe] = useState(null);
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
-  const [accountSettingsForm, setAccountSettingsForm] = useState({ display_name: '', merchant_name: '', password: '', password_confirm: '' });
+  const [accountSettingsForm, setAccountSettingsForm] = useState({ display_name: '', merchant_name: '', admin_phone: '', password: '', password_confirm: '' });
   const [requests, setRequests] = useState([]);
   const [settlements, setSettlements] = useState(null);
   const [voucherProducts, setVoucherProducts] = useState([]);
@@ -3770,7 +3853,7 @@ function Dashboard({ session, onLogout }) {
   }
 
   function openAccountSettings() {
-    setAccountSettingsForm({ display_name: me?.display_name ?? '', merchant_name: merchantQr?.merchant?.name ?? '', password: '', password_confirm: '' });
+    setAccountSettingsForm({ display_name: me?.display_name ?? '', merchant_name: merchantQr?.merchant?.name ?? '', admin_phone: formatMobile(me?.admin_phone ?? ''), password: '', password_confirm: '' });
     setError('');
     setAccountSettingsOpen(true);
   }
@@ -3784,8 +3867,14 @@ function Dashboard({ session, onLogout }) {
     if (isMerchantAdmin && !merchantName) { setError('식당 이름을 입력해 주세요.'); return; }
     if (password && password.length < 6) { setError('새 비밀번호는 6자 이상 입력해 주세요.'); return; }
     if (password !== accountSettingsForm.password_confirm) { setError('새 비밀번호 확인이 일치하지 않아요.'); return; }
+    const adminPhone = accountSettingsForm.admin_phone.trim();
+    if (adminPhone && !isMobileNumber(adminPhone)) { setError('휴대폰 번호를 010으로 시작하는 숫자로 입력해 주세요.'); return; }
     setBusy(true); setError(''); setMessage('');
     try {
+      if (adminPhone && mobileDigits(adminPhone) !== (me?.admin_phone ?? '')) {
+        const saved = await apiFetch('/me/admin-phone', token, { method: 'PUT', body: JSON.stringify({ phone: mobileDigits(adminPhone) }) });
+        setMe((current) => ({ ...current, admin_phone: saved.admin_phone }));
+      }
       if (displayName !== me?.display_name) {
         const updated = await apiFetch('/me', token, {
           method: 'PATCH', body: JSON.stringify({ display_name: displayName }),
@@ -4227,7 +4316,7 @@ function Dashboard({ session, onLogout }) {
       });
       setNewCompanyForm({ name: '', contact_email: '', contact_phone: '' });
       await load(); // load() clears the message, so set it afterwards
-      setMessage(data.invite.email_send_status === 'sent' ? '장부업체를 만들고 초대 이메일을 보냈어요.' : `장부업체는 만들었지만 이메일 전송에 실패했어요: ${data.invite.email_error || '전송 설정을 확인해 주세요.'}`);
+      setMessage(data.invite.email_send_status === 'sent' ? '업체를 만들고 초대 문자를 보냈어요.' : `업체는 만들었지만 초대 문자 전송에 실패했어요: ${data.invite.email_error || '문자 발송 설정을 확인해 주세요.'}`);
       return true;
     } catch (createError) {
       setError(createError.message);
@@ -4247,7 +4336,7 @@ function Dashboard({ session, onLogout }) {
     const joined = companyInviteState(item).key === 'joined';
     const ask = joined
       ? `${name} 담당자 이메일을 ${email}(으)로 바꿀까요?\n\n업체 관리자가 이미 가입해서 로그인 계정은 그대로예요. 연락용 이메일만 바뀌어요.`
-      : `${name} 담당자 이메일을 ${email}(으)로 바꿀까요?\n\n예전 주소로 보낸 초대는 더 쓸 수 없게 되고, 새 주소로 초대 메일이 바로 나가요.`;
+      : `${name} 담당자 이메일을 ${email}(으)로 바꿀까요?\n\n예전 초대 링크는 더 쓸 수 없게 되고, 담당자 휴대폰으로 새 초대 문자가 바로 나가요.`;
     if (!window.confirm(ask)) return;
     setBusy(true); setError(''); setMessage('');
     try {
@@ -4255,16 +4344,16 @@ function Dashboard({ session, onLogout }) {
       setContactEmailEdit(null);
       setContractModal((current) => current && current.company_id === item.company_id ? { ...current, company: { ...(current.company ?? {}), ...data.company }, invite: data.invite ?? current.invite } : current);
       await load(); // load() clears the message, so set it afterwards
-      setMessage(!data.invite_reissued ? '담당자 이메일을 바꿨어요.' : data.invite?.email_send_status === 'sent' ? '담당자 이메일을 바꾸고 새 주소로 초대 메일을 보냈어요.' : `담당자 이메일은 바꿨지만 초대 메일 전송에 실패했어요: ${data.invite?.email_error || '-'}`);
+      setMessage(!data.invite_reissued ? '담당자 이메일을 바꿨어요.' : data.invite?.email_send_status === 'sent' ? '담당자 이메일을 바꾸고 초대 문자를 새로 보냈어요.' : `담당자 이메일은 바꿨지만 초대 문자 전송에 실패했어요: ${data.invite?.email_error || '-'}`);
     } catch (saveError) { setError(saveError.message); } finally { setBusy(false); }
   }
 
-  async function resendCompanyInvite(companyId) {
+  async function resendCompanyInvite(companyId, phone) {
     setBusy(true); setError(''); setMessage('');
     try {
-      const data = await apiFetch(`/admin/merchant/companies/${companyId}/invite/resend`, token, { method: 'POST' });
+      const data = await apiFetch(`/admin/merchant/companies/${companyId}/invite/resend`, token, { method: 'POST', body: JSON.stringify({ phone: phone || null }) });
       await load(); // load() clears the message, so set it afterwards
-      setMessage(data.invite.email_send_status === 'sent' ? (data.created ? '초대 이메일을 보냈어요.' : '초대 이메일을 다시 보냈어요.') : `${data.created ? '초대 전송' : '재전송'}에 실패했어요: ${data.invite.email_error || '-'}`);
+      setMessage(data.invite.email_send_status === 'sent' ? (data.created ? '초대 문자를 보냈어요.' : '초대 문자를 다시 보냈어요.') : `${data.created ? '초대 전송' : '재전송'}에 실패했어요: ${data.invite.email_error || '-'}`);
     } catch (resendError) { setError(resendError.message); } finally { setBusy(false); }
   }
 
@@ -4538,7 +4627,8 @@ function Dashboard({ session, onLogout }) {
         onLoadCompanies={loadPlatformCompanies} onOpenCompany={startActing}
         onLoadLateApprovals={loadPlatformLateApprovals} onRefundLateApproval={refundPlatformLateApproval}
         themeId={themeId} themeSaving={themeSaving} onChangeTheme={changeTheme}
-        onChangePassword={async (password) => { const { error: passwordError } = await supabase.auth.updateUser({ password }); if (passwordError) throw passwordError; }} />
+        onChangePassword={async (password) => { const { error: passwordError } = await supabase.auth.updateUser({ password }); if (passwordError) throw passwordError; }}
+        onSavePhone={async (phone) => { const saved = await apiFetch('/me/admin-phone', token, { method: 'PUT', body: JSON.stringify({ phone }) }); setMe((current) => ({ ...current, admin_phone: saved.admin_phone })); }} />
     </React.Suspense>;
   }
 
@@ -4841,12 +4931,14 @@ function Dashboard({ session, onLogout }) {
     </section>}
     {(isMerchantAdmin || me?.role === 'company_admin') && accountSettingsOpen && <div className="modal-backdrop account-settings-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setAccountSettingsOpen(false); }}>
       <section className="invite-modal account-settings-modal" role="dialog" aria-modal="true" aria-labelledby="account-settings-title">
-        <div className="panel-title"><div><span className="eyebrow">ACCOUNT</span><h2 id="account-settings-title">관리자 정보 설정</h2><p className="panel-note">{isMerchantAdmin ? '식당 이름, 관리자 이름과 로그인 비밀번호를 변경할 수 있어요.' : '관리자 이름과 로그인 비밀번호를 변경할 수 있어요.'}</p></div><button type="button" className="icon-button" onClick={() => setAccountSettingsOpen(false)} disabled={busy} aria-label="닫기"><X size={20}/></button></div>
+        <div className="panel-title"><div><span className="eyebrow">ACCOUNT</span><h2 id="account-settings-title">관리자 정보 설정</h2><p className="panel-note">{isMerchantAdmin ? '식당 이름, 관리자 이름, 휴대폰 번호와 로그인 비밀번호를 변경할 수 있어요.' : '관리자 이름, 휴대폰 번호와 로그인 비밀번호를 변경할 수 있어요.'}</p></div><button type="button" className="icon-button" onClick={() => setAccountSettingsOpen(false)} disabled={busy} aria-label="닫기"><X size={20}/></button></div>
         {error && <div className="alert error">{error}</div>}
         <form className="account-settings-form" onSubmit={saveAccountSettings}>
           <label>로그인 이메일<input type="email" value={session.user.email ?? ''} disabled/></label>
           {isMerchantAdmin && <label>식당 이름<input value={accountSettingsForm.merchant_name} maxLength="80" onChange={(event) => setAccountSettingsForm((form) => ({ ...form, merchant_name: event.target.value }))} required/></label>}
           <label>관리자 이름<input value={accountSettingsForm.display_name} maxLength="80" onChange={(event) => setAccountSettingsForm((form) => ({ ...form, display_name: event.target.value }))} required autoFocus/></label>
+          <label>휴대폰 번호 (비밀번호 찾기용)<input type="tel" inputMode="tel" value={accountSettingsForm.admin_phone} placeholder="010-1234-5678" autoComplete="tel" onChange={(event) => setAccountSettingsForm((form) => ({ ...form, admin_phone: event.target.value }))}/></label>
+          <p className="panel-note account-phone-note">비밀번호를 잊으면 이 번호로 인증번호 문자를 보내 드려요. 등록하지 않으면 비밀번호를 직접 찾을 수 없어요.</p>
           <label>새 비밀번호<input type="password" value={accountSettingsForm.password} minLength="6" autoComplete="new-password" placeholder="변경할 때만 입력 (6자 이상)" onChange={(event) => setAccountSettingsForm((form) => ({ ...form, password: event.target.value }))}/></label>
           <label>새 비밀번호 확인<input type="password" value={accountSettingsForm.password_confirm} minLength="6" autoComplete="new-password" placeholder="새 비밀번호를 다시 입력" onChange={(event) => setAccountSettingsForm((form) => ({ ...form, password_confirm: event.target.value }))}/></label>
           <div className="row-actions"><button type="button" className="ghost" onClick={() => setAccountSettingsOpen(false)} disabled={busy}>취소</button><button className="primary" disabled={busy}>{busy ? '저장 중...' : '변경사항 저장'}</button></div>

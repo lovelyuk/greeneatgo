@@ -193,9 +193,17 @@ typedef PendingRecoveryReader = Future<Map<String, dynamic>> Function(
 typedef PendingOrderAbandoner = Future<Map<String, dynamic>> Function(
     String orderId, int amount);
 
+/// Calls `POST /payments/confirm` for an order the server reports as paid.
+typedef PendingPaymentConfirmer = Future<Map<String, dynamic>> Function(
+    String orderId, int amount);
+
 enum PendingSettleOutcome {
   /// Server holds an owner stop receipt / verified closure → record removed.
   cleared,
+
+  /// Paid and confirmed (vouchers are in the wallet) → record removed, so the
+  /// "결제 승인을 확인하고 있어요" banner does not linger after a payment.
+  completed,
 
   /// Server says the order was paid → keep the record so Home confirms it.
   paid,
@@ -217,6 +225,7 @@ Future<PendingSettleOutcome> settleClosedCheckout({
   required PendingRecoveryReader readRecovery,
   required PendingOrderAbandoner abandon,
   bool allowAbandon = true,
+  PendingPaymentConfirmer? confirm,
   Duration settleDelay = const Duration(seconds: 2),
   Future<void> Function(Duration)? sleep,
 }) async {
@@ -230,20 +239,40 @@ Future<PendingSettleOutcome> settleClosedCheckout({
             (action == 'closed' && r['closure'] is Map));
   }
 
+  // A paid order: with a confirmer, confirm it (idempotent; issues vouchers if
+  // they are not in yet) and remove the record. Without one, keep the record
+  // so the recovery screen confirms it.
+  Future<PendingSettleOutcome> paid() async {
+    if (confirm == null) return PendingSettleOutcome.paid;
+    try {
+      await confirm(payment.orderId, payment.amount);
+    } catch (_) {
+      return PendingSettleOutcome.paid;
+    }
+    await store.clear(payment);
+    return PendingSettleOutcome.completed;
+  }
+
   try {
     var result = await readRecovery(payment.orderId, payment.amount);
     if (result['status'] == 'ready' && result['local_abandonment'] == null) {
       await wait(settleDelay);
       result = await readRecovery(payment.orderId, payment.amount);
     }
-    if (result['status'] == 'done') return PendingSettleOutcome.paid;
+    if (result['status'] == 'done') return paid();
+    // Paid earlier and refunded since: nothing is waiting for approval any more.
+    if (result['status'] == 'refunded' ||
+        result['status'] == 'refund_processing') {
+      await store.clear(payment);
+      return PendingSettleOutcome.cleared;
+    }
     if (!retired(result)) {
       final stoppable = result['local_abandonment'] == null &&
           {'ready', 'failed', 'canceled'}.contains(result['status']) &&
           result['recovery_action'] == 'reconcile';
       if (!allowAbandon || !stoppable) return PendingSettleOutcome.unknown;
       result = await abandon(payment.orderId, payment.amount);
-      if (result['status'] == 'done') return PendingSettleOutcome.paid;
+      if (result['status'] == 'done') return paid();
       if (!retired(result)) return PendingSettleOutcome.unknown;
     }
     await store.clear(payment);

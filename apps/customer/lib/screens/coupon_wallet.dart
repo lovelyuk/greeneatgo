@@ -145,32 +145,68 @@ class VoucherQuote {
     required this.couponDiscountAmount,
     required this.pointAmount,
     required this.amount,
+    this.quantity = 1,
+    this.listAmount,
+    this.totalCount,
+    this.bonusCount,
+    this.companySubsidyAmount = 0,
+    this.restaurantSubsidyAmount = 0,
   });
 
+  /// Amount the buyer owes before coupon/points (employee burden for a
+  /// subsidized employee, otherwise the listed price x quantity).
   final int grossAmount;
   final int couponDiscountAmount;
   final int pointAmount;
   final int amount;
+  final int quantity;
+
+  /// Listed price x quantity. Older servers omit it (then equal to gross).
+  final int? listAmount;
+
+  /// Vouchers issued for the whole order, bonuses included.
+  final int? totalCount;
+  final int? bonusCount;
+  final int companySubsidyAmount;
+  final int restaurantSubsidyAmount;
+
+  int get subsidyAmount => companySubsidyAmount + restaurantSubsidyAmount;
 
   factory VoucherQuote.fromJson(Map<String, dynamic> json) => VoucherQuote(
         grossAmount: _asInt(json['gross_amount']),
         couponDiscountAmount: _asInt(json['coupon_discount_amount']),
         pointAmount: _asInt(json['point_amount']),
         amount: _asInt(json['amount'] ?? json['payment_amount']),
+        quantity: json['quantity'] == null ? 1 : _asInt(json['quantity']),
+        listAmount:
+            json['list_amount'] == null ? null : _asInt(json['list_amount']),
+        totalCount:
+            json['total_count'] == null ? null : _asInt(json['total_count']),
+        bonusCount: json['bonus_voucher_count'] == null
+            ? null
+            : _asInt(json['bonus_voucher_count']),
+        companySubsidyAmount: _asInt(json['total_company_subsidy_amount']),
+        restaurantSubsidyAmount:
+            _asInt(json['total_restaurant_subsidy_amount']),
       );
 }
+
+/// Upper bound of the quantity stepper; the server enforces the same cap.
+const maxVoucherPurchaseQuantity = 30;
 
 typedef CouponLoader = Future<CouponWallet> Function();
 typedef QuoteLoader = Future<VoucherQuote> Function({
   required String productId,
   String? couponId,
   required int pointAmount,
+  int quantity,
 });
 typedef IssuedQuoteLoader = Future<VoucherQuote> Function({
   required String productId,
   String? couponId,
   String? userCouponId,
   required int pointAmount,
+  int quantity,
 });
 
 class CouponTicketCard extends StatelessWidget {
@@ -426,10 +462,12 @@ class CheckoutSelection {
     required this.couponId,
     required this.pointAmount,
     this.userCouponId,
+    this.quantity = 1,
   });
   final String? couponId;
   final String? userCouponId;
   final int pointAmount;
+  final int quantity;
 }
 
 class CheckoutOptionsScreen extends StatefulWidget {
@@ -441,10 +479,18 @@ class CheckoutOptionsScreen extends StatefulWidget {
     required this.loadCoupons,
     required this.loadQuote,
     this.loadIssuedQuote,
+    this.unitVoucherCount = 1,
+    this.unitBonusCount = 0,
+    this.maxQuantity = maxVoucherPurchaseQuantity,
   });
 
   final String productId;
   final String productName;
+
+  /// Paid and bonus vouchers in one unit of the product (a 10+1 bundle = 10, 1).
+  final int unitVoucherCount;
+  final int unitBonusCount;
+  final int maxQuantity;
   final int pointBalance;
   final CouponLoader loadCoupons;
   final QuoteLoader loadQuote;
@@ -464,6 +510,7 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
   bool _loadingWallet = true;
   bool _quoting = false;
   int _generation = 0;
+  int _quantity = 1;
 
   int get _pointIntent => int.tryParse(_points.text.replaceAll(',', '')) ?? 0;
 
@@ -516,11 +563,13 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
           ? await widget.loadIssuedQuote!(
               productId: widget.productId,
               userCouponId: issuedId,
-              pointAmount: points)
+              pointAmount: points,
+              quantity: _quantity)
           : await widget.loadQuote(
               productId: widget.productId,
               couponId: _coupon?.id,
-              pointAmount: points);
+              pointAmount: points,
+              quantity: _quantity);
       if (mounted && generation == _generation) setState(() => _quote = quote);
     } catch (error) {
       if (mounted && generation == _generation) {
@@ -533,7 +582,16 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
     }
   }
 
-  void _onPointChanged(String _) {
+  void _changeQuantity(int delta) {
+    final next = (_quantity + delta).clamp(1, widget.maxQuantity).toInt();
+    if (next == _quantity) return;
+    setState(() => _quantity = next);
+    _scheduleQuote();
+  }
+
+  void _onPointChanged(String _) => _scheduleQuote();
+
+  void _scheduleQuote() {
     final generation = ++_generation;
     Future<void>.delayed(const Duration(milliseconds: 350), () {
       if (mounted && generation == _generation) _requestQuote();
@@ -558,8 +616,18 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
                       Text(widget.productName,
                           style: AppTextStyles.screenTitle),
                       const SizedBox(height: 5),
-                      const Text('결제 전에 쿠폰과 포인트를 선택해 주세요.',
+                      const Text('결제 전에 수량과 쿠폰·포인트를 선택해 주세요.',
                           style: AppTextStyles.caption),
+                      const SizedBox(height: 20),
+                      _QuantityStepper(
+                        quantity: _quantity,
+                        max: widget.maxQuantity,
+                        voucherCount:
+                            (widget.unitVoucherCount + widget.unitBonusCount) *
+                                _quantity,
+                        bonusCount: widget.unitBonusCount * _quantity,
+                        onChanged: _changeQuantity,
+                      ),
                       const SizedBox(height: 24),
                       const Text('쿠폰', style: AppTextStyles.cardTitle),
                       const SizedBox(height: 10),
@@ -672,7 +740,8 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
                                   ? null
                                   : _coupon?.id,
                               userCouponId: _coupon?.userCouponId,
-                              pointAmount: _pointIntent)),
+                              pointAmount: _pointIntent,
+                              quantity: _quantity)),
                       child: Text(_quote == null
                           ? '금액 확인 중...'
                           : _quote!.amount == 0
@@ -724,7 +793,27 @@ class _QuoteCard extends StatelessWidget {
             ? const SizedBox(
                 height: 88, child: Center(child: CircularProgressIndicator()))
             : Column(children: [
-                _AmountRow('상품 금액', couponWon(quote!.grossAmount)),
+                if (quote!.totalCount != null) ...[
+                  _AmountRow(
+                      '수량',
+                      '${quote!.quantity}개 · 식권 ${quote!.totalCount}장',
+                      key: const Key('quote-quantity')),
+                  const SizedBox(height: 10),
+                ],
+                if (quote!.subsidyAmount > 0) ...[
+                  _AmountRow('상품 금액',
+                      couponWon(quote!.listAmount ?? quote!.grossAmount)),
+                  const SizedBox(height: 10),
+                  _AmountRow(
+                      quote!.restaurantSubsidyAmount > 0
+                          ? '회사·식당 지원'
+                          : '회사 지원',
+                      '-${couponWon(quote!.subsidyAmount)}',
+                      accent: true),
+                  const SizedBox(height: 10),
+                  _AmountRow('직원 부담', couponWon(quote!.grossAmount)),
+                ] else
+                  _AmountRow('상품 금액', couponWon(quote!.grossAmount)),
                 const SizedBox(height: 10),
                 _AmountRow(
                     '쿠폰 할인', '-${couponWon(quote!.couponDiscountAmount)}',
@@ -738,9 +827,80 @@ class _QuoteCard extends StatelessWidget {
       );
 }
 
+class _QuantityStepper extends StatelessWidget {
+  const _QuantityStepper({
+    required this.quantity,
+    required this.max,
+    required this.voucherCount,
+    required this.bonusCount,
+    required this.onChanged,
+  });
+
+  final int quantity;
+  final int max;
+  final int voucherCount;
+  final int bonusCount;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const Key('quantity-stepper'),
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+        decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.line)),
+        child: Row(children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('수량', style: AppTextStyles.cardTitle),
+                const SizedBox(height: 3),
+                Text(
+                  bonusCount > 0
+                      ? '식권 $voucherCount장 (보너스 $bonusCount장 포함)'
+                      : '식권 $voucherCount장',
+                  key: const Key('quantity-voucher-count'),
+                  style: AppTextStyles.caption,
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: const Key('quantity-decrease'),
+            tooltip: '수량 줄이기',
+            onPressed: quantity > 1 ? () => onChanged(-1) : null,
+            icon: const Icon(Icons.remove_circle_outline_rounded),
+            color: AppColors.blueSoft,
+            disabledColor: AppColors.fg2.withValues(alpha: .4),
+          ),
+          SizedBox(
+            width: 44,
+            child: Text('$quantity',
+                key: const Key('quantity-value'),
+                textAlign: TextAlign.center,
+                semanticsLabel: '수량 $quantity개',
+                style: const TextStyle(
+                    color: AppColors.fg,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800)),
+          ),
+          IconButton(
+            key: const Key('quantity-increase'),
+            tooltip: '수량 늘리기',
+            onPressed: quantity < max ? () => onChanged(1) : null,
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            color: AppColors.blueSoft,
+            disabledColor: AppColors.fg2.withValues(alpha: .4),
+          ),
+        ]),
+      );
+}
+
 class _AmountRow extends StatelessWidget {
   const _AmountRow(this.label, this.value,
-      {this.accent = false, this.total = false});
+      {super.key, this.accent = false, this.total = false});
   final String label;
   final String value;
   final bool accent;

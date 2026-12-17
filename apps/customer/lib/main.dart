@@ -321,10 +321,12 @@ class ApiClient {
     String? couponId,
     String? userCouponId,
     required int pointAmount,
+    int quantity = 1,
   }) async {
     final body = <String, dynamic>{
       'product_id': productId,
       'requested_point_amount': pointAmount,
+      if (quantity != 1) 'quantity': quantity,
       if (userCouponId != null)
         'user_coupon_id': userCouponId
       else if (couponId != null)
@@ -339,10 +341,12 @@ class ApiClient {
     String? couponId,
     String? userCouponId,
     required int pointAmount,
+    int quantity = 1,
   }) {
     return _request('/vouchers/purchase', method: 'POST', body: {
       'product_id': productId,
       'requested_point_amount': pointAmount,
+      if (quantity != 1) 'quantity': quantity,
       if (userCouponId != null)
         'user_coupon_id': userCouponId
       else if (couponId != null)
@@ -355,10 +359,12 @@ class ApiClient {
     String? couponId,
     String? userCouponId,
     required int pointAmount,
+    int quantity = 1,
   }) =>
       _request('/vouchers/purchase-subsidized', method: 'POST', body: {
         'product_id': productId,
         'requested_point_amount': pointAmount,
+        if (quantity != 1) 'quantity': quantity,
         if (userCouponId != null)
           'user_coupon_id': userCouponId
         else if (couponId != null)
@@ -4970,6 +4976,8 @@ class _VoucherPurchaseScreenState extends State<VoucherPurchaseScreen> {
         builder: (_) => CheckoutOptionsScreen(
           productId: product.id,
           productName: product.name,
+          unitVoucherCount: product.voucherCount,
+          unitBonusCount: product.bonusCount,
           pointBalance: widget.pointBalance,
           loadCoupons: api.getCoupons,
           loadQuote: api.quoteVoucherOrder,
@@ -4987,6 +4995,7 @@ class _VoucherPurchaseScreenState extends State<VoucherPurchaseScreen> {
           couponId: selection.couponId,
           userCouponId: selection.userCouponId,
           pointAmount: selection.pointAmount,
+          quantity: selection.quantity,
         ),
       ),
     );
@@ -5570,6 +5579,7 @@ class VoucherKiwoomPaymentScreen extends StatefulWidget {
     this.couponId,
     this.userCouponId,
     this.pointAmount = 0,
+    this.quantity = 1,
   });
 
   final User session;
@@ -5579,8 +5589,12 @@ class VoucherKiwoomPaymentScreen extends StatefulWidget {
   final String? userCouponId;
   final int pointAmount;
 
+  /// How many units of [product] this order buys (a bundle is one unit).
+  final int quantity;
+
   bool get isSubsidized => purchaseMode == VoucherPurchaseMode.subsidized;
-  String get paymentTitle => product.name;
+  String get paymentTitle =>
+      quantity > 1 ? '${product.name} $quantity개' : product.name;
 
   @override
   State<VoucherKiwoomPaymentScreen> createState() =>
@@ -5822,12 +5836,14 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
               productId: widget.product.id,
               couponId: widget.couponId,
               userCouponId: widget.userCouponId,
-              pointAmount: widget.pointAmount)
+              pointAmount: widget.pointAmount,
+              quantity: widget.quantity)
           : await ApiClient(widget.session).createVoucherOrder(
               productId: widget.product.id,
               couponId: widget.couponId,
               userCouponId: widget.userCouponId,
-              pointAmount: widget.pointAmount);
+              pointAmount: widget.pointAmount,
+              quantity: widget.quantity);
       final checkoutUrl = order['checkout_url'] as String?;
       _orderId = order['order_id'] as String?;
       _orderAmount = (order['amount'] as num?)?.round();

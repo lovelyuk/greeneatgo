@@ -16,7 +16,7 @@ from app.services.invite_codes import new_company_invite_code
 from app.config import get_settings
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
-from app.schemas import LegacyVoucherClassifyRequest, MerchantCompanyContractUpdateRequest, MerchantCompanyCreateAndLinkRequest, MerchantCompanyPrepurchaseChargeRequest, MerchantProductCreateRequest, MerchantProductUpdateRequest, MerchantProfileUpdateRequest, MerchantRefundRequest, SettlementCreateRequest, SettlementPaymentConfirmRequest
+from app.schemas import LegacyVoucherClassifyRequest, MerchantCompanyContactEmailUpdateRequest, MerchantCompanyContractUpdateRequest, MerchantCompanyCreateAndLinkRequest, MerchantCompanyPrepurchaseChargeRequest, MerchantProductCreateRequest, MerchantProductUpdateRequest, MerchantProfileUpdateRequest, MerchantRefundRequest, SettlementCreateRequest, SettlementPaymentConfirmRequest
 from app.services.join_flow import JoinErrorCode, JoinFlowError
 from app.services.company_invites import send_company_invitation
 from app.services.refunds import calculate_refund
@@ -821,6 +821,53 @@ def resend_company_invite(company_id: str, token: str = Depends(bearer_token)):
         raise _error(403, str(exc.code), exc.message) from exc
     except SupabaseHttpError as exc:
         raise _error(502, "SUPABASE_ERROR", "초대 이메일을 재전송하는 중 오류가 발생했어요") from exc
+
+
+@router.patch("/companies/{company_id}/contact-email")
+def update_company_contact_email(company_id: str, payload: MerchantCompanyContactEmailUpdateRequest, token: str = Depends(bearer_token)):
+    """Correct the company contact e-mail after the company was added.
+
+    Before the company admin joins, the invitation follows the address: the old
+    pending invitation is closed and a fresh one goes to the new e-mail, so a
+    mistyped address never needs a second company. After the admin has joined
+    only the contact e-mail on file changes; their login account stays as it is."""
+    repo = JoinRepository()
+    try:
+        actor, merchant_id = _merchant_admin(repo, token)
+        _require_company_link(repo, merchant_id, company_id)
+        company = (_company_rows(repo, [company_id]) or [None])[0]
+        if not company:
+            raise _error(404, "COMPANY_NOT_FOUND", "업체를 찾을 수 없어요")
+        email = payload.contact_email.strip().lower()
+        current = (company.get("contact_email") or "").strip().lower()
+        invites = repo.client.rest_get("invites", {"select": "*", "company_id": f"eq.{company_id}",
+            "role": "eq.company_admin", "order": "created_at.desc"})
+        joined = any(row.get("status") in ("accepted", "claimed") for row in invites)
+        if email == current:
+            raise _error(409, "CONTACT_EMAIL_UNCHANGED", "지금 담당자 이메일과 같아요")
+        repo.client.rest_patch("companies", {"id": f"eq.{company_id}"}, {"contact_email": email})
+        company = {**company, "contact_email": email}
+        if joined:
+            return {"ok": True, "data": {"company": company, "invite": None, "invite_reissued": False}, "error": None}
+        for row in invites:
+            if row.get("status") == "pending":
+                repo.client.rest_patch("invites", {"id": f"eq.{row['id']}"}, {"status": "expired"})
+        created = repo.client.rest_post("invites", {
+            "token": _token(), "role": "company_admin", "company_id": company_id,
+            "phone": company.get("contact_phone"), "email": email, "invited_by": actor.id,
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+        })[0]
+        delivered = _deliver_company_invite(
+            repo, created, company["name"],
+            sender_name=_merchant_name(repo, merchant_id), reply_to=actor.email or None,
+        )
+        return {"ok": True, "data": {"company": company, "invite": delivered, "invite_reissued": True}, "error": None}
+    except HTTPException:
+        raise
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "담당자 이메일을 바꾸는 중 오류가 발생했어요") from exc
 
 
 @router.post("/companies/{company_id}/terminate")

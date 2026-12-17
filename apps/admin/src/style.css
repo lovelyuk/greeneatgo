@@ -2375,6 +2375,8 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 .voucher-charge-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 .voucher-charge-badge.paid { color: #fff; background: var(--accent); }
 .voucher-charge-badge.free { color: #315A91; background: #E7F0FF; }
+.voucher-charge-company { margin: 0 0 16px; color: #315A91; background: #E7F0FF; border: 1px solid #C9DBF7; line-height: 1.6; }
+.voucher-charge-company-tag { margin-left: 6px; color: #315A91; font-weight: 700; white-space: nowrap; }
 .voucher-charge-badge.revoked { color: #A52D25; background: #FDE8E5; }
 .voucher-charge-revoked td { color: var(--text-muted, #9aa49d); }
 .merchant-tabs .merchant-voucher-charge-nav { margin-top: 2px; }

@@ -34,6 +34,7 @@
 | D-26 | 스토어 심사 로그인: REVIEW_LOGIN_PHONE 한 번호만 REVIEW_LOGIN_CODE 고정 인증번호(문자 미발송, 발송·시도 제한 유지) | 2026-11-12 스토어 검수 R-5 |
 | D-27 | 관리자 웹 디자인 시스템 시범 도입: 플랫폼관리자 화면만 astryx(@astryxdesign/core 0.7.15, matcha 테마, MIT)로 교체. React.lazy로 분리해 다른 역할은 내려받지 않음. 기존 style.css 요소 규칙은 #platform-admin 안에서 revert-layer로 차단. 버전은 1.0 전이라 정확히 고정 | 2026-11-13 astryx 검토 후 사용자 선택 |
 | D-28 | 세금계산서 일반 [발행]: 팝빌 테스트 모드(POPBILL_IS_TEST, 호출 시점에 읽고 읽기 실패 시 실모드로 간주)에서는 발행기한 검사를 풀고 지연발행(forceIssue)으로 보냄. 실모드는 기존대로 기한 지나면 422 TAX_INVOICE_ISSUE_DEADLINE_PASSED. 팝빌 거절 시 「팝빌 거절 [코드] 메시지」(제어문자·URL·이메일·연동키 가림, 300자)를 tax_invoices.failure_message 와 거절 이벤트 payload(0082)에 저장하고 식당관리자 정산 화면 실패 사유로 보여줌 | 2026-11-24 9월분·6월분 발행 실패 조사 후 사용자 결정 |
+| D-29 | 식권충전(식당 수기 충전) 대상이 보조금 계약 회사 직원(merchant_companies status active + subsidy_enabled)이면 개인 식권이 아니라 회사(보조금) 식권으로 넣음(0095): payment_orders pay_type subsidized·company_id, 현재 계약의 회사/식당 부담액을 주문·식권에 실어 0080 트리거가 1장마다 회사 보조금을 구매 때처럼 청구, 회수 시 청구 취소. 유료 = 직원이 식당에 낸 1장 금액(기본값 상품 단가−회사−식당 부담), 무료 = 직원 0원(회사 보조금은 그대로 청구). 개인·장부 회사 직원은 기존대로 개인 식권. 용도: 반납(환불)한 식권 수만큼 재충전 | 2026-12-17 사용자 결정(abd1e4b 차단 되돌림) |
 
 ## 승인 필요 제안
 

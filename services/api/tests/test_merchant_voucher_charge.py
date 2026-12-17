@@ -17,6 +17,8 @@ MEMBER = "66666666-6666-4666-8666-666666666666"
 PRODUCT = "77777777-7777-4777-8777-777777777777"
 URL = "/v1/admin/merchant/voucher-charge"
 ORDER = "GE-M-0123456789ABCDEF0123"
+EMPLOYEE = "88888888-8888-4888-8888-888888888888"
+COMPANY = "99999999-9999-4999-8999-999999999999"
 
 
 @pytest.fixture
@@ -24,7 +26,9 @@ def harness():
     app = FastAPI()
     app.include_router(router, prefix="/v1")
     state = {"users": [{"id": MEMBER, "display_name": "김하늘", "phone": "01012345678", "role": "customer", "status": "active", "company_id": None},
-                       {"id": ADMIN, "display_name": "사장님", "phone": "01099990000", "role": "merchant_admin", "status": "active"}],
+                       {"id": ADMIN, "display_name": "사장님", "phone": "01099990000", "role": "merchant_admin", "status": "active"},
+                       {"id": EMPLOYEE, "display_name": "박직원", "phone": "01077778888", "role": "employee", "status": "active", "company_id": COMPANY}],
+             "contracts": [{"company_id": COMPANY, "subsidy_enabled": True, "company_subsidy_amount": 1500, "restaurant_subsidy_amount": 0, "status": "active"}],
              "orders": [], "vouchers": [{"id": "v1"}, {"id": "v2"}], "rpc": [], "calls": [], "rpc_error": None}
     with patch("app.routers.merchant_voucher_charge.JoinRepository") as repo_class, patch(
         "app.routers.merchant_voucher_charge._merchant_admin", return_value=(SimpleNamespace(id=ADMIN), MERCHANT),
@@ -39,7 +43,13 @@ def harness():
                 return [{"id": PRODUCT, "name": "1장", "voucher_count": 1, "unit_price": "8000", "sale_price": "8000"},
                         {"id": "p10", "name": "10장 묶음", "voucher_count": 10, "unit_price": "8000", "sale_price": "75000"}]
             if table == "vouchers":
-                return [{"order_id": "o-used"}] if "order_id" in params else state["vouchers"]
+                if "order_id" in params:
+                    return [{"order_id": "o-used"}]
+                return [{"id": "c1"}, {"id": "c2"}, {"id": "c3"}] if params.get("company_id") == f"eq.{COMPANY}" else state["vouchers"]
+            if table == "merchant_companies":
+                return [c for c in state["contracts"] if params["company_id"] == f"eq.{c['company_id']}" and params["merchant_id"] == f"eq.{MERCHANT}"]
+            if table == "companies":
+                return [{"id": COMPANY, "name": "보조상사"}]
             if table == "payment_orders":
                 return state["orders"]
             return []
@@ -59,7 +69,8 @@ def test_member_is_found_only_by_the_whole_number_and_shown_masked(harness):
     client, state, _ = harness
     data = client.get(f"{URL}/member?phone=010-1234-5678", headers=AUTH).json()["data"]
     assert data == {"user_id": MEMBER, "name": "김*늘", "phone": "010-****-5678", "member_type": "개인 회원",
-                    "company_name": None, "voucher_balance": 2}
+                    "company_name": None, "voucher_balance": 2, "charge_mode": "personal",
+                    "company_subsidy_amount": 0, "restaurant_subsidy_amount": 0}
     lookup = next(params for table, params in state["calls"] if table == "app_users")
     assert lookup["phone"] == "eq.01012345678" and lookup["role"] == "in.(customer,employee)" and lookup["status"] == "eq.active"
     balance = next(params for table, params in state["calls"] if table == "vouchers")
@@ -115,7 +126,8 @@ def test_overview_lists_products_and_charges_with_what_can_be_taken_back(harness
     first, used, back = data["items"]
     assert first == {"order_id": ORDER, "created_at": "2026-12-16T03:00:00+00:00", "kind": "paid", "member_name": "김*늘", "member_phone": "010-****-5678",
                      "quantity": 3, "used_count": 0, "unit_price": 8000, "amount": 24000, "memo": "계좌이체", "charged_by": "사장님",
-                     "status": "active", "revoke_reason": None, "revoked_at": None, "can_revoke": True}
+                     "status": "active", "revoke_reason": None, "revoked_at": None, "can_revoke": True,
+                     "mode": "personal", "company_name": None, "company_subsidy_amount": 0, "company_charge_amount": 0}
     assert (used["kind"], used["amount"], used["used_count"], used["can_revoke"]) == ("free", 0, 1, False)
     assert (back["status"], back["revoke_reason"], back["can_revoke"]) == ("revoked", "번호 오류", False)
     orders = next(params for table, params in state["calls"] if table == "payment_orders")
@@ -139,3 +151,35 @@ def test_revoke_needs_a_reason_and_a_manual_order_id(harness):
     for call in (lambda: client.get(URL, headers=AUTH), lambda: client.get(f"{URL}/member?phone=01012345678", headers=AUTH),
                  lambda: client.post(URL, json={}, headers=AUTH), lambda: client.post(f"{URL}/{ORDER}/revoke", json={"reason": "잘못 넣음"}, headers=AUTH)):
         assert call().status_code in (403, 422)
+
+
+def test_subsidized_employee_is_charged_into_company_vouchers(harness):
+    client, state, _ = harness
+    data = client.get(f"{URL}/member?phone=01077778888", headers=AUTH).json()["data"]
+    assert data == {"user_id": EMPLOYEE, "name": "박*원", "phone": "010-****-8888", "member_type": "보조금 회사 직원",
+                    "company_name": "보조상사", "voucher_balance": 3, "charge_mode": "company",
+                    "company_subsidy_amount": 1500, "restaurant_subsidy_amount": 0}
+    contract = next(params for table, params in state["calls"] if table == "merchant_companies")
+    assert contract["merchant_id"] == f"eq.{MERCHANT}" and contract["status"] == "eq.active" and contract["subsidy_enabled"] == "is.true"
+    balance = [params for table, params in state["calls"] if table == "vouchers"][-1]
+    assert balance["company_id"] == f"eq.{COMPANY}" and balance["merchant_id"] == f"eq.{MERCHANT}" and balance["status"] == "eq.unused"
+    # a ledger company (no active subsidy contract here) keeps personal vouchers
+    state["contracts"] = []
+    data = client.get(f"{URL}/member?phone=01077778888", headers=AUTH).json()["data"]
+    assert (data["member_type"], data["charge_mode"], data["voucher_balance"]) == ("회사 직원", "personal", 2)
+
+
+def test_charge_list_marks_company_vouchers(harness):
+    client, state, _ = harness
+    state["orders"] = [
+        {"id": "o-co", "order_id": ORDER, "user_id": EMPLOYEE, "amount": 1000, "status": "done", "pay_type": "subsidized", "company_id": COMPANY,
+         "company_subsidy_amount": 1500, "payment_method": "MANUAL_PAID", "voucher_count": 2, "voucher_purchase_price": "500.0000",
+         "provider_response": {"manual": {"kind": "paid", "charged_by": ADMIN, "mode": "company"}}, "approved_at": "2026-12-16T03:00:00+00:00"},
+        {"id": "o-me", "order_id": "GE-M-00000000000000000004", "user_id": MEMBER, "amount": 0, "status": "done", "pay_type": "voucher", "company_id": None,
+         "company_subsidy_amount": None, "payment_method": "MANUAL_FREE", "voucher_count": 1, "voucher_purchase_price": "0",
+         "provider_response": {"manual": {"kind": "free", "charged_by": ADMIN}}, "approved_at": "2026-12-15T03:00:00+00:00"},
+    ]
+    company, personal = client.get(URL, headers=AUTH).json()["data"]["items"]
+    assert (company["mode"], company["company_name"], company["unit_price"], company["amount"], company["company_subsidy_amount"],
+            company["company_charge_amount"]) == ("company", "보조상사", 500, 1000, 1500, 3000)
+    assert (personal["mode"], personal["company_name"], personal["company_charge_amount"]) == ("personal", None, 0)

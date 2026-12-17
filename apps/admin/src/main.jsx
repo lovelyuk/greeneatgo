@@ -3365,7 +3365,7 @@ function MerchantVoucherCharge({ request }) {
           <div><dt>구분</dt><dd>{member.member_type}{member.company_name ? ` · ${member.company_name}` : ''}</dd></div>
           <div><dt>보유 식권</dt><dd><strong>{Number(member.voucher_balance ?? 0).toLocaleString('ko-KR')}장</strong></dd></div>
         </dl>
-        {member.chargeable === false ? <div className="alert warning" role="status">{member.blocked_reason || '이 회원에게는 식권을 넣을 수 없어요.'}</div> : products.length === 0 ? <p className="empty-state">식권 가격의 기준이 되는 판매 상품이 없습니다. 식당 관리 → 판매 상품에서 먼저 등록해 주세요.</p> :
+        {products.length === 0 ? <p className="empty-state">식권 가격의 기준이 되는 판매 상품이 없습니다. 식당 관리 → 판매 상품에서 먼저 등록해 주세요.</p> :
         <form className="voucher-charge-form" aria-label="식권 넣기" onSubmit={charge}>
           <fieldset className="voucher-charge-kind"><legend>구분</legend>
             <label><input type="radio" name="voucher-charge-kind" checked={form.kind === 'paid'} onChange={() => set('kind')('paid')}/><span>유료 <small>현금·계좌이체로 받음 (매출에 포함)</small></span></label>

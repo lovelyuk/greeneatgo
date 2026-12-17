@@ -87,7 +87,9 @@ async function publicApiFetch(path, options = {}) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = payload.detail ?? payload.error ?? {};
-    throw new Error(detail.message || detail.code || `API 오류 (${response.status})`);
+    const error = new Error(detail.message || detail.code || `API 오류 (${response.status})`);
+    error.code = detail.code;
+    throw error;
   }
   return payload.data;
 }
@@ -198,6 +200,35 @@ function ThemePicker({ value, onChange, disabled }) {
     <select aria-label="화면 테마" value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
       {ADMIN_THEMES.map((theme) => <option key={theme.id} value={theme.id}>{theme.label}</option>)}
     </select>
+  </label>;
+}
+
+// One login for several companies (e.g. branch offices billed separately): pick the company to work in.
+function CompanySwitcher({ token, companyId, disabled, onSwitched }) {
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    let live = true;
+    apiFetch('/admin/company/memberships', token).then((data) => { if (live) setItems(data?.items ?? []); }).catch(() => { if (live) setItems([]); });
+    return () => { live = false; };
+  }, [token, companyId]);
+  if (items.length < 2) return null;
+  const label = (item) => `${item.name ?? '업체'}${item.sub_biz_no ? ` (종사업장 ${item.sub_biz_no})` : ''}`;
+  async function change(event) {
+    const next = event.target.value;
+    if (busy || !next || next === companyId) return;
+    setBusy(true); setProblem('');
+    try { await apiFetch('/admin/company/switch', token, { method: 'POST', body: JSON.stringify({ company_id: next }) }); await onSwitched(); }
+    catch (switchError) { setProblem(switchError.message || '업체를 전환하지 못했어요.'); }
+    finally { setBusy(false); }
+  }
+  return <label className="theme-picker company-switcher">
+    <span>업체 전환</span>
+    <select aria-label="업체 전환" value={companyId ?? ''} onChange={change} disabled={disabled || busy}>
+      {items.map((item) => <option key={item.company_id} value={item.company_id}>{label(item)}</option>)}
+    </select>
+    {problem && <small role="alert" className="company-switcher-problem">{problem}</small>}
   </label>;
 }
 
@@ -435,10 +466,23 @@ function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
     try {
       if (session) await supabase.auth.signOut();
       // The server creates the account from the invite (public signup is disabled).
-      const accepted = await publicApiFetch(`/invites/${token}/accept`, {
-        method: 'POST',
-        body: JSON.stringify({ password, display_name: displayName.trim() || null, email: invite?.email ? null : email.trim() }),
-      });
+      let accepted;
+      try {
+        accepted = await publicApiFetch(`/invites/${token}/accept`, {
+          method: 'POST',
+          body: JSON.stringify({ password, display_name: displayName.trim() || null, email: invite?.email ? null : email.trim() }),
+        });
+      } catch (acceptError) {
+        // One login for several companies: an address that already has a company-admin account adds this company to it.
+        if (acceptError.code !== 'EMAIL_ALREADY_REGISTERED' || invite?.role !== 'company_admin' || !invite?.email) throw acceptError;
+        const { data: signedIn, error: existingError } = await supabase.auth.signInWithPassword({ email: invite.email, password });
+        if (existingError || !signedIn?.session) throw new Error('이미 관리자 계정이 있는 이메일이에요. 그 계정의 비밀번호를 입력하면 이 업체가 같은 계정에 추가됩니다.');
+        try { await apiFetch(`/invites/${token}/claim`, signedIn.session.access_token, { method: 'POST', body: JSON.stringify({}) }); }
+        catch (joinError) { await supabase.auth.signOut(); throw joinError; }
+        setMessage('기존 계정에 이 업체를 추가했어요. 왼쪽 메뉴의 업체 전환에서 바꿔 볼 수 있습니다.');
+        setTimeout(onClaimed, 900);
+        return;
+      }
       const { error: signInError } = await supabase.auth.signInWithPassword({ email: accepted.email, password });
       if (signInError) throw signInError;
       setMessage('가입과 초대 연결이 완료됐어요. 바로 관리자 화면으로 이동합니다.');
@@ -481,6 +525,7 @@ function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
         <label>이름
           <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="표시 이름" />
         </label>
+        {invite?.role === 'company_admin' && <p className="panel-note invite-existing-note">이미 밥대리 회사관리자 계정이 있는 이메일이면 <strong>그 계정의 비밀번호</strong>를 입력해 주세요. 새 계정을 만들지 않고 이 업체가 같은 계정에 추가됩니다.</p>}
         <button className="primary" disabled={busy || missingEnv.length > 0 || !invite}>계정 만들고 초대 수락</button>
       </form>
       <LegalLinks consent />
@@ -4463,6 +4508,7 @@ function Dashboard({ session, onLogout }) {
       <div className="merchant-nav-divider" role="separator" />
       {themeContext.account && <SidebarAccount name={me?.company?.name ?? me?.display_name} role={acting ? `플랫폼 관리자 · 대신 관리 중` : `회사관리자 · ${me?.display_name ?? ''}`}/>}
       {acting && <button type="button" className="merchant-sidebar-logout" onClick={stopActing} disabled={busy}><Building2 size={18}/><span>업체 선택으로</span></button>}
+      {!acting && <CompanySwitcher token={token} companyId={me?.company_id ?? me?.company?.id ?? null} disabled={busy} onSwitched={() => { window.location.reload(); }}/>}
       <ThemePicker value={themeId} onChange={changeTheme} disabled={themeSaving}/>
       <button type="button" className="merchant-sidebar-logout" onClick={load} disabled={busy}><RefreshCw size={18}/><span>새로고침</span></button>
       <button type="button" className="merchant-sidebar-logout" onClick={onLogout}><LogOut size={18}/><span>로그아웃</span></button>

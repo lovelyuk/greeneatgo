@@ -4341,6 +4341,12 @@ function Dashboard({ session, onLogout }) {
   }
 
   // Platform admin: open / leave one company's screens.
+  async function loadPlatformLateApprovals() {
+    return (await apiFetch('/admin/platform/late-approvals', token)).items ?? [];
+  }
+  async function refundPlatformLateApproval(discrepancyId) {
+    return apiFetch(`/admin/platform/late-approvals/${encodeURIComponent(discrepancyId)}/refund`, token, { method: 'POST' });
+  }
   async function loadPlatformCompanies(merchantId) {
     return (await apiFetch(`/admin/platform/merchants/${merchantId}/companies`, token)).items ?? [];
   }
@@ -4530,6 +4536,7 @@ function Dashboard({ session, onLogout }) {
       <PlatformAdminScreen email={session.user.email} me={me} merchants={platformMerchants} busy={busy} error={error} message={message}
         onCreate={createPlatformMerchant} onInvite={invitePlatformMerchant} onRefresh={load} onLogout={onLogout}
         onLoadCompanies={loadPlatformCompanies} onOpenCompany={startActing}
+        onLoadLateApprovals={loadPlatformLateApprovals} onRefundLateApproval={refundPlatformLateApproval}
         themeId={themeId} themeSaving={themeSaving} onChangeTheme={changeTheme}
         onChangePassword={async (password) => { const { error: passwordError } = await supabase.auth.updateUser({ password }); if (passwordError) throw passwordError; }} />
     </React.Suspense>;

@@ -6,14 +6,16 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.auth import bearer_token
+from app.config import get_settings
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
 from app.schemas import InviteCreateRequest, PlatformMerchantCreateRequest
 from app.services.failed_order_review import FailedOrderReview
 from app.services.join_flow import JoinFlowError
+from app.services.late_approval_refund import refund_late_approval
 
 router = APIRouter(prefix="/admin/platform", tags=["platform"])
 
@@ -53,6 +55,78 @@ def review_failed_order(order_id: UUID, payload: FailedOrderReview, token: str =
         raise _error(403, str(exc.code), exc.message) from exc
     except SupabaseHttpError as exc:
         raise _error(409, 'FINALIZATION_REVIEW_CONFLICT', '증빙 또는 주문 상태를 확인해 주세요') from exc
+
+
+_LATE_REFUND_FIELDS = (
+    "id,discrepancy_id,order_id,cpid,transaction_id,status,review_reason,last_trigger,attempt_count,"
+    "failure_code,failure_message,attempted_at,completed_at,updated_at"
+)
+_LATE_ORDER_FIELDS = "id,order_id,status,amount,product_name,merchant_name,pay_type,requested_payment_method,user_id"
+
+
+def _late_approval_item(event: dict, refund: dict | None, order: dict | None) -> dict:
+    payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
+    status = refund.get("status") if refund else "not_attempted"
+    return {
+        "id": event["id"], "received_at": event.get("received_at"), "transaction_id": event.get("transaction_id"),
+        "amount": event.get("amount"), "payment_method": event.get("payment_method"),
+        "bank_name": payload.get("BANKNAME"), "settled_at": payload.get("SETTDATE") or payload.get("SETTLEDATE"),
+        "order": {key: order.get(key) for key in ("order_id", "status", "amount", "product_name", "merchant_name", "pay_type")} if order else None,
+        "refund": {key: refund.get(key) for key in ("id", "status", "review_reason", "last_trigger", "attempt_count",
+                                                     "failure_code", "failure_message", "attempted_at", "completed_at")} if refund else None,
+        "status": status,
+        # Kiwoom cancel is not idempotent: only a refused or never-attempted transaction may be sent again.
+        "can_retry": status in {"not_attempted", "failed", "review_required"},
+    }
+
+
+@router.get("/late-approvals")
+def list_late_approvals(limit: int = Query(default=50, ge=1, le=200), token: str = Depends(bearer_token)):
+    """Kiwoom approvals that arrived after their order was given up, with the refund outcome (0096)."""
+    repo = JoinRepository()
+    try:
+        _platform_admin(repo, token)
+        events = repo.client.rest_get("payment_callback_discrepancies", {
+            "select": "id,order_id,cpid,transaction_id,amount,payment_method,payload,received_at",
+            "kind": "eq.late_approval", "order": "received_at.desc", "limit": str(limit),
+        })
+        transactions = sorted({str(e["transaction_id"]) for e in events})
+        refunds = repo.client.rest_get("payment_late_approval_refunds", {
+            "select": _LATE_REFUND_FIELDS, "transaction_id": f"in.({','.join(transactions)})",
+        }) if transactions else []
+        order_ids = sorted({str(e["order_id"]) for e in events if e.get("order_id")})
+        orders = repo.client.rest_get("payment_orders", {
+            "select": _LATE_ORDER_FIELDS, "id": f"in.({','.join(order_ids)})",
+        }) if order_ids else []
+        by_trx = {(str(r["cpid"]), str(r["transaction_id"])): r for r in refunds}
+        by_order = {str(o["id"]): o for o in orders}
+        items = [_late_approval_item(e, by_trx.get((str(e["cpid"]), str(e["transaction_id"]))), by_order.get(str(e.get("order_id"))))
+                 for e in events]
+        return {"ok": True, "data": {"items": items}, "error": None}
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "취소 후 승인 목록을 불러오지 못했어요") from exc
+
+
+@router.post("/late-approvals/{discrepancy_id}/refund")
+def retry_late_approval_refund(discrepancy_id: UUID, token: str = Depends(bearer_token)):
+    """Refund (or retry) one late approval. The database re-checks eligibility and duplicates."""
+    repo = JoinRepository()
+    try:
+        actor = _platform_admin(repo, token)
+        result = refund_late_approval(repo, get_settings(), str(discrepancy_id), trigger="platform_admin", actor_id=str(actor.id))
+        if result.get("status") == "not_late_approval":
+            raise _error(404, "LATE_APPROVAL_NOT_FOUND", "취소 후 승인 기록을 찾을 수 없어요")
+        return {"ok": True, "data": result, "error": None}
+    except HTTPException:
+        raise
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        if "LATE_APPROVAL_NOT_FOUND" in exc.body:
+            raise _error(404, "LATE_APPROVAL_NOT_FOUND", "취소 후 승인 기록을 찾을 수 없어요") from exc
+        raise _error(502, "SUPABASE_ERROR", "환불 요청을 저장하지 못했어요") from exc
 
 
 @router.get("/merchants")

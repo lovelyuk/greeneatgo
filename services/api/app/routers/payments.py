@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from app.services.local_abandonment import LOCAL_SELECT, OPERATOR_SELECT, local_recovery
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from starlette.background import BackgroundTask
 
 from app.auth import bearer_token
 from app.config import get_settings
@@ -20,6 +21,7 @@ from app.repositories.supabase_http import SupabaseHttpError
 from app.routers.voucher_products import _expire_stale_subsidized_orders, _is_exposed, _load_products
 from app.schemas import PaymentConfirmRequest
 from app.services.kiwoom_payment import KiwoomHashInput, KiwoomPaymentError, request_payment_hash
+from app.services.late_approval_refund import auto_refund_late_approval
 from app.services.payment_completion import payment_receipt_details, payment_receipt_title, present_payment_completion
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -395,9 +397,10 @@ def _notification_source_allowed(settings, source_ip: str) -> bool:
     return source_ip in allowed
 
 
-def _ack(success: bool, status_code: int = 200) -> Response:
+def _ack(success: bool, status_code: int = 200, background: BackgroundTask | None = None) -> Response:
     result = "SUCCESS" if success else "FAIL"
-    return Response(f"<html><body><RESULT>{result}</RESULT></body></html>", status_code=status_code, media_type="text/html")
+    return Response(f"<html><body><RESULT>{result}</RESULT></body></html>", status_code=status_code,
+                    media_type="text/html", background=background)
 
 
 def _log_notification_outcome(event: str, reason: str, *, level: int = logging.WARNING) -> None:
@@ -511,13 +514,20 @@ async def _notification(request: Request) -> Response:
         # Kiwoom's validated result notification is the final approval. The RPC
         # repeats every stored-order check, persists the durable inbox record,
         # completes payment, and fulfills assets in one database transaction.
-        repo.client.rpc("complete_kiwoom_payment_notification", {
+        completion = repo.client.rpc("complete_kiwoom_payment_notification", {
             "p_order_id": order["id"], "p_provider_order_id": order_id,
             "p_cpid": values["CPID"], "p_amount": int(order["amount"]),
             "p_payment_method": pay_method, "p_provider_transaction_id": transaction_id,
             "p_payload": provider_response, "p_source_ip": source_ip,
         })
-        return _ack(True)
+        # A real charge on an order that was already given up (late approval, 0064) is
+        # refunded after Kiwoom has its SUCCESS: the cancel call must neither delay nor
+        # break this acknowledgement. Eligibility and duplicates are decided by 0096.
+        background = None
+        if (isinstance(completion, dict) and completion.get("reconciliation_required") is True
+                and completion.get("fulfilled") is False and completion.get("discrepancy_id")):
+            background = BackgroundTask(auto_refund_late_approval, repo, settings, str(completion["discrepancy_id"]))
+        return _ack(True, background=background)
     except HTTPException as exc:
         _log_notification_outcome("kiwoom_notification_failed", "unexpected", level=logging.ERROR)
         return _ack(False, exc.status_code)
@@ -721,6 +731,10 @@ def recovery(
                     raise _error(503, 'LOCAL_RECEIPT_INVALID', '중단한 주문 상태를 확인하지 못했어요') from exc
                 if local is not None:
                     data = local
+            # Additive: a late approval on this given-up order was refunded (0096).
+            late_refund = _late_approval_refund_state(repo, order)
+            if late_refund is not None:
+                data["late_approval_refund"] = late_refund
         # A ready status read is intentionally mutation-free. Expiry/release and
         # payable eligibility belong to their existing write/admission paths,
         # not to bounded close/return refresh. Hidden/expired products must not
@@ -764,6 +778,76 @@ def _purchase_row(order: dict) -> dict:
     }
 
 
+_LATE_REFUND_SELECT = (
+    "id,discrepancy_id,order_id,status,amount,payment_method,transaction_id,provider_approved_at,completed_at"
+)
+LATE_APPROVAL_REFUND_LABEL = "취소 후 승인 → 자동 환불됨"
+_LATE_REFUND_STATUSES = frozenset({"review_required", "provider_in_flight", "succeeded", "failed", "reconciliation_required"})
+
+
+def _late_approval_purchase_row(order: dict, refund: dict) -> dict:
+    """A given-up order whose late provider approval was refunded (0096): shown as a refunded purchase."""
+    row = _purchase_row({**order, "status": "refunded", "payment_method": refund.get("payment_method"),
+                         "approved_at": refund.get("provider_approved_at"), "voucher_count": 0})
+    label = row.get("method_label")
+    row["method_label"] = f"{label} · {LATE_APPROVAL_REFUND_LABEL}" if label else LATE_APPROVAL_REFUND_LABEL
+    row["late_approval_refund"] = True
+    return row
+
+
+def _late_approval_purchase_rows(repo: JoinRepository, user_id: str, limit: int) -> list[dict]:
+    """Best effort: before 0096 is applied (or on any read error) the history stays as it was."""
+    try:
+        refunds = repo.client.rest_get("payment_late_approval_refunds", {
+            "select": _LATE_REFUND_SELECT, "user_id": f"eq.{user_id}", "status": "eq.succeeded",
+            "order": "provider_approved_at.desc", "limit": str(limit),
+        })
+        refunds = [refund for refund in refunds if isinstance(refund, dict) and refund.get("status") == "succeeded"
+                   and refund.get("transaction_id") and refund.get("order_id")] if isinstance(refunds, list) else []
+        if not refunds:
+            return []
+        ids = sorted({str(refund["order_id"]) for refund in refunds})
+        orders = repo.client.rest_get("payment_orders", {
+            "select": "id," + _PURCHASE_LIST_SELECT, "id": f"in.({','.join(ids)})",
+            "user_id": f"eq.{user_id}", "status": "in.(canceled,failed)",
+        })
+        by_id = {str(order["id"]): order for order in orders}
+        return [_late_approval_purchase_row(by_id[str(refund["order_id"])], refund)
+                for refund in refunds if str(refund["order_id"]) in by_id]
+    except Exception:
+        logger.warning("late_approval_history_unavailable")
+        return []
+
+
+def _history_time(row: dict) -> float:
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(str(row.get("approved_at") or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return float("-inf")
+
+
+def _late_approval_refund_state(repo: JoinRepository, order: dict) -> dict | None:
+    """Outcome of refunding late approvals of one given-up order (best effort, additive)."""
+    try:
+        refunds = repo.client.rest_get("payment_late_approval_refunds", {
+            "select": "status,amount,completed_at,transaction_id", "order_id": f"eq.{order['id']}",
+        })
+    except Exception:
+        return None
+    refunds = [row for row in refunds if isinstance(row, dict) and row.get("status") in _LATE_REFUND_STATUSES
+               and row.get("transaction_id")] \
+        if isinstance(refunds, list) else []
+    if not refunds:
+        return None
+    done = all(row.get("status") == "succeeded" for row in refunds)
+    return {
+        "status": "succeeded" if done else "pending",
+        "refund_amount": sum(int(row.get("amount") or 0) for row in refunds if row.get("status") == "succeeded"),
+        "completed_at": max((row.get("completed_at") or "" for row in refunds), default="") or None if done else None,
+    }
+
+
 @router.get("/history")
 def order_history(
     response: Response,
@@ -774,13 +858,16 @@ def order_history(
     repo = JoinRepository()
     try:
         _, profile = _customer(repo, token, allow_employee=True)
+        late = _late_approval_purchase_rows(repo, str(profile.id), limit)
         rows = repo.client.rest_get("payment_orders", {
             "select": _PURCHASE_LIST_SELECT, "user_id": f"eq.{profile.id}",
             "status": _PURCHASE_STATUSES, "order": "approved_at.desc.nullslast,created_at.desc",
             "limit": str(limit),
         })
+        items = [_purchase_row(row) for row in rows] + late
+        items.sort(key=_history_time, reverse=True)
         response.headers["Cache-Control"] = "private, no-store"
-        return {"ok": True, "data": {"items": [_purchase_row(row) for row in rows]}, "error": None}
+        return {"ok": True, "data": {"items": items[:limit]}, "error": None}
     except HTTPException:
         raise
     except SupabaseHttpError as exc:
@@ -805,7 +892,20 @@ def order_receipt(
             "user_id": f"eq.{profile.id}", "status": _PURCHASE_STATUSES, "limit": "1",
         })
         if not rows:
-            raise _error(404, "ORDER_NOT_FOUND", "결제 내역을 찾을 수 없어요")
+            late = _late_approval_receipt(repo, str(profile.id), order_id)
+            if late is None:
+                raise _error(404, "ORDER_NOT_FOUND", "결제 내역을 찾을 수 없어요")
+            order, late_refund = late
+            response.headers["Cache-Control"] = "private, no-store"
+            summary = _late_approval_purchase_row(order, late_refund)
+            return {"ok": True, "data": {
+                "summary": summary,
+                "completion": present_payment_completion(order, base_url=settings.kiwoompay_base_url, cpid=settings.kiwoompay_cpid),
+                "receipt": payment_receipt_details(order),
+                "slip_title": payment_receipt_title(order),
+                "refund": {"status": "completed", "refund_amount": late_refund.get("amount"), "point_amount": 0,
+                           "completed_at": late_refund.get("completed_at"), "reason": "late_approval"},
+            }, "error": None}
         order = rows[0]
         refund = None
         if order.get("status") in {"refund_processing", "refunded"}:
@@ -838,6 +938,37 @@ def order_receipt(
         if exc.status in (401, 403):
             raise _error(401, "UNAUTHENTICATED", "로그인 정보가 올바르지 않아요") from exc
         raise _error(502, "SUPABASE_ERROR", "영수증을 불러오지 못했어요") from exc
+
+
+def _late_approval_receipt(repo: JoinRepository, user_id: str, order_id: str) -> tuple[dict, dict] | None:
+    """An owned given-up order whose late approval was refunded, shaped like a refunded paid order."""
+    try:
+        orders = repo.client.rest_get("payment_orders", {
+            "select": ORDER_SELECT, "order_id": f"eq.{order_id}", "user_id": f"eq.{user_id}",
+            "status": "in.(canceled,failed)", "limit": "1",
+        })
+        if not orders:
+            return None
+        refunds = repo.client.rest_get("payment_late_approval_refunds", {
+            "select": _LATE_REFUND_SELECT, "order_id": f"eq.{orders[0]['id']}", "user_id": f"eq.{user_id}",
+            "status": "eq.succeeded", "order": "provider_approved_at.desc", "limit": "1",
+        })
+        if not refunds:
+            return None
+        refund = refunds[0]
+        events = repo.client.rest_get("payment_callback_discrepancies", {
+            "select": "payload", "id": f"eq.{refund['discrepancy_id']}", "limit": "1",
+        })
+    except SupabaseHttpError:
+        return None
+    payload = events[0].get("payload") if events and isinstance(events[0].get("payload"), dict) else {}
+    # The cash receipt was cancelled with the payment: do not link it.
+    provider = {key: value for key, value in payload.items() if key not in {"CASHRECAUTHNO", "source_ip"}}
+    order = {**orders[0], "status": "refunded", "payment_method": refund.get("payment_method"),
+             "provider_payment_key": refund.get("transaction_id"), "provider_response": provider,
+             "approved_at": refund.get("provider_approved_at"), "voucher_count": 0,
+             "paid_voucher_count": 0, "bonus_voucher_count": 0}
+    return order, refund
 
 
 @router.post("/confirm")

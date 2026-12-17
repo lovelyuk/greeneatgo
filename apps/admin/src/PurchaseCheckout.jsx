@@ -530,8 +530,10 @@ export default function PurchaseCheckout({
           }
         }
         setStopEligible(result.status === 'ready' && !result.local_abandonment);
-        setError(result.local_abandonment
-          ? '중단한 주문에 후속 승인 또는 불일치가 있어요. 실제 청구를 확인해야 하며 자동 식권 발급·환불은 하지 않아요. 내역에서 주문 상태를 확인해 주세요.'
+        setError(result.late_approval_refund?.status === 'succeeded'
+          ? '중단한 주문에 늦게 승인된 결제가 있어 자동으로 환불(결제 취소)했어요. 식권은 발급되지 않았어요.'
+          : result.local_abandonment
+          ? '중단한 주문에 후속 승인 또는 불일치가 있어요. 식권은 발급하지 않고, 늦게 승인된 결제는 자동 환불하거나 운영자가 확인해요. 내역에서 주문 상태를 확인해 주세요.'
           : result.status === 'ready'
             ? '서버 주문 상태: ready. PG 승인 여부는 아직 확정하지 못했어요. 상태를 다시 확인하거나, 안내에 동의하고 이 주문의 구매 진행을 중단할 수 있어요. 실제 청구가 있거나 도움이 필요하면 관리자에게 거래 확인을 요청해 주세요.'
             : `서버 주문 상태: ${result.status}. 결제 여부를 확정하지 못했어요. 조회만 다시 시도할 수 있어요. 관리자에게 거래 확인을 요청해 주세요.`);

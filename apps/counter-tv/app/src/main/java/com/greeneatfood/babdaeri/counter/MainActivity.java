@@ -35,17 +35,28 @@ import android.widget.Toast;
  * One screen: the counter web page, full screen. No address bar, the screen
  * stays on, the scan chime plays without a tap, and a lost connection retries
  * by itself. The page is the live web page, so web changes need no new APK.
+ *
+ * A TV mounted upright: Google TV never turns the picture, so the app turns its own
+ * screen. Hold the remote's OK button (or press MENU) to turn it a quarter each time;
+ * the choice is remembered. The page then sees an upright screen and lays itself out for it.
  */
 public class MainActivity extends Activity {
     static final String COUNTER_URL = "https://greeneatgo.vercel.app/counter";
     private static final String HOME_HOST = "greeneatgo.vercel.app";
     private static final long RETRY_MS = 8000;
     private static final long EXIT_WINDOW_MS = 2500;
+    private static final String PREF_ROTATION = "rotation";
+    private static final int HOLD_REPEATS = 18;          // about 1.5 s of a held OK button
+    private static final long HINT_MS = 5000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FrameLayout root;
+    private FrameLayout stage;      // everything shown; this is what gets turned
     private WebView web;
     private TextView notice;
+    private TextView hint;
+    private int rotation;           // 0, 90, 180 or 270 degrees clockwise
+    private final Runnable hideHint = () -> { if (hint != null) hint.setVisibility(View.GONE); };
     private boolean failed;
     private long lastBackAt;
 
@@ -63,6 +74,13 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(10, 13, 20));
         setContentView(root);
+        stage = new FrameLayout(this);
+        root.addView(stage, match());
+        rotation = quarter(getSharedPreferences("counter", MODE_PRIVATE).getInt(PREF_ROTATION, 0));
+        rotation = quarter(getIntent().getIntExtra(PREF_ROTATION, rotation));
+        root.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) applyRotation();
+        });
 
         notice = new TextView(this);
         notice.setTextColor(Color.WHITE);
@@ -72,8 +90,19 @@ public class MainActivity extends Activity {
         notice.setBackgroundColor(Color.rgb(10, 13, 20));
         notice.setVisibility(View.GONE);
 
+        hint = new TextView(this);
+        hint.setTextColor(Color.WHITE);
+        hint.setTextSize(18);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(36, 20, 36, 20);
+        hint.setBackgroundColor(Color.argb(220, 10, 13, 20));
+        hint.setVisibility(View.GONE);
+
         createWebView();
-        root.addView(notice, match());
+        stage.addView(notice, match());
+        stage.addView(hint, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        applyRotation();
         if (state == null || web.restoreState(state) == null) {
             web.loadUrl(COUNTER_URL);
         }
@@ -114,6 +143,65 @@ public class MainActivity extends Activity {
             }
         }
         Toast.makeText(this, "TV 설정 → 앱 → 특수 앱 액세스 → 다른 앱 위에 표시에서 허용해 주세요", Toast.LENGTH_LONG).show();
+    }
+
+    private static int quarter(int degrees) {
+        int turned = ((degrees % 360) + 360) % 360;
+        return turned == 90 || turned == 180 || turned == 270 ? turned : 0;
+    }
+
+    /**
+     * Turn the whole screen. Sideways, the stage takes the screen's height as its width (and the
+     * reverse) and is turned about the centre, so it covers the screen exactly and the page inside
+     * measures an upright screen.
+     */
+    private void applyRotation() {
+        if (stage == null || root == null) return;
+        int width = root.getWidth(), height = root.getHeight();
+        boolean sideways = rotation == 90 || rotation == 270;
+        FrameLayout.LayoutParams params = sideways && width > 0 && height > 0
+                ? new FrameLayout.LayoutParams(height, width, Gravity.CENTER)
+                : match();
+        stage.setLayoutParams(params);
+        stage.setRotation(rotation);
+    }
+
+    private void turnScreen() {
+        rotation = quarter(rotation + 90);
+        getSharedPreferences("counter", MODE_PRIVATE).edit().putInt(PREF_ROTATION, rotation).apply();
+        applyRotation();
+        hint.setText(rotation == 0 ? "화면 방향: 가로 (기본)\nOK 버튼을 길게 누르면 다시 돌아가요"
+                : "화면 방향: " + rotation + "° 돌림\nOK 버튼을 길게 누르면 다시 돌아가요");
+        hint.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(hideHint);
+        handler.postDelayed(hideHint, HINT_MS);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.hasExtra(PREF_ROTATION)) {
+            rotation = quarter(intent.getIntExtra(PREF_ROTATION, rotation) - 90);
+            turnScreen();
+        }
+    }
+
+    /** The page has focus and would swallow the keys, so the turn keys are caught here first. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (key == KeyEvent.KEYCODE_MENU && event.getRepeatCount() == 0) {
+                turnScreen();
+                return true;
+            }
+            // The scanner types digits and Enter, never the remote's OK button.
+            if (key == KeyEvent.KEYCODE_DPAD_CENTER && event.getRepeatCount() == HOLD_REPEATS) {
+                turnScreen();
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private static FrameLayout.LayoutParams match() {
@@ -168,7 +256,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 // The page's process was killed (low memory): rebuild it instead of crashing.
-                root.removeView(web);
+                stage.removeView(web);
                 web.destroy();
                 createWebView();
                 web.loadUrl(COUNTER_URL);
@@ -177,7 +265,7 @@ public class MainActivity extends Activity {
         });
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
-        root.addView(web, 0, match());
+        stage.addView(web, 0, match());
         web.requestFocus();
     }
 
@@ -227,7 +315,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         if (web != null) {
-            root.removeView(web);
+            stage.removeView(web);
             web.destroy();
             web = null;
         }

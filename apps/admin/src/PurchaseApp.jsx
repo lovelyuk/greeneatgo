@@ -86,7 +86,7 @@ export default function PurchaseApp({ supabase, apiBaseUrl }) {
   async function logout() {
     scope.current = { id: null, generation: scope.current.generation + 1 };
     setSession(null);
-    const result = await supabase.auth.signOut();
+    const result = await supabase.auth.signOut({ scope: 'local' });   // this browser only
     if (result.error) setError(result.error.message);
   }
   return (

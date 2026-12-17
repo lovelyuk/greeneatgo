@@ -185,7 +185,7 @@ test('counter kiosk: installable manifest, offline banner, hold-to-logout', asyn
   await page.goto('/counter');
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/counter/manifest.webmanifest');
   const manifest = await (await page.request.get('/counter/manifest.webmanifest')).json();
-  expect(manifest).toMatchObject({ start_url: '/counter', scope: '/counter', display: 'fullscreen', orientation: 'landscape' });
+  expect(manifest).toMatchObject({ start_url: '/counter', scope: '/counter', display: 'fullscreen', orientation: 'any' });
   for (const icon of manifest.icons) expect((await page.request.get(icon.src)).status()).toBe(200);
   await page.getByLabel('이메일').fill('owner@example.invalid');
   await page.getByLabel('비밀번호').fill('mock-only-password');

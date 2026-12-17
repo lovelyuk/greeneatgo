@@ -42,6 +42,10 @@ def harness():
                 return [{"order_id": "o-used"}] if "order_id" in params else state["vouchers"]
             if table == "payment_orders":
                 return state["orders"]
+            if table == "merchant_companies":
+                return [row for row in state.get("links", []) if params.get("company_id") == f"eq.{row['company_id']}"]
+            if table == "companies":
+                return [{"name": "보조금상사"}]
             return []
 
         def rpc(name, args):
@@ -59,7 +63,7 @@ def test_member_is_found_only_by_the_whole_number_and_shown_masked(harness):
     client, state, _ = harness
     data = client.get(f"{URL}/member?phone=010-1234-5678", headers=AUTH).json()["data"]
     assert data == {"user_id": MEMBER, "name": "김*늘", "phone": "010-****-5678", "member_type": "개인 회원",
-                    "company_name": None, "voucher_balance": 2}
+                    "company_name": None, "voucher_balance": 2, "chargeable": True, "blocked_reason": None}
     lookup = next(params for table, params in state["calls"] if table == "app_users")
     assert lookup["phone"] == "eq.01012345678" and lookup["role"] == "in.(customer,employee)" and lookup["status"] == "eq.active"
     balance = next(params for table, params in state["calls"] if table == "vouchers")
@@ -139,3 +143,22 @@ def test_revoke_needs_a_reason_and_a_manual_order_id(harness):
     for call in (lambda: client.get(URL, headers=AUTH), lambda: client.get(f"{URL}/member?phone=01012345678", headers=AUTH),
                  lambda: client.post(URL, json={}, headers=AUTH), lambda: client.post(f"{URL}/{ORDER}/revoke", json={"reason": "잘못 넣음"}, headers=AUTH)):
         assert call().status_code in (403, 422)
+
+
+def test_a_subsidy_company_employee_gets_no_hand_charged_personal_voucher(harness):
+    """보조금 계약 회사 직원은 개인 식권을 받지 않는다 — 회사 QR이 쓰지 않는 식권이 화면에만 보여 헷갈리므로."""
+    client, state, _ = harness
+    state["users"][0].update(role="employee", company_id="c-sub")
+    state["links"] = [{"company_id": "c-sub", "subsidy_enabled": True, "status": "active"}]
+    data = client.get(f"{URL}/member?phone=01012345678", headers=AUTH).json()["data"]
+    assert (data["member_type"], data["chargeable"]) == ("보조금 회사 직원", False)
+    assert "보조금" in data["blocked_reason"]
+    body = {"user_id": MEMBER, "product_id": PRODUCT, "quantity": 1, "kind": "free", "idempotency_key": "key-00000009"}
+    response = client.post(URL, json=body, headers=AUTH)
+    assert (response.status_code, response.json()["detail"]["code"]) == (409, "SUBSIDY_EMPLOYEE_NOT_CHARGEABLE")
+    assert state["rpc"] == []
+    # A ledger company (no subsidy) or an ended contract: hand charging works as before.
+    for link in ({"company_id": "c-sub", "subsidy_enabled": False, "status": "active"},):
+        state["links"] = [link]
+        assert client.get(f"{URL}/member?phone=01012345678", headers=AUTH).json()["data"]["chargeable"] is True
+        assert client.post(URL, json=body, headers=AUTH).status_code == 201

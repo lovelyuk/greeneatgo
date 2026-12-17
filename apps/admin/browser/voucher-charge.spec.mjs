@@ -26,6 +26,7 @@ async function open(page, context) {
     }
     if (path.endsWith('/member')) {
       state.lookups.push(url.searchParams.get('phone'));
+      if (url.searchParams.get('phone') === '01055556666') return route.fulfill({ json: { ok: true, data: { user_id: 'sub-1', name: '최*정', phone: '010-****-6666', member_type: '보조금 회사 직원', company_name: '보조금상사', voucher_balance: 0, chargeable: false, blocked_reason: '보조금 계약 회사 직원은 식권충전을 할 수 없어요. 회사 지원 식권은 직원이 앱에서 직접 구매해요' } } });
       if (url.searchParams.get('phone') !== '01012345678') return route.fulfill({ status: 404, json: { detail: { code: 'MEMBER_NOT_FOUND', message: '이 번호로 가입한 회원이 없어요. 앱에서 먼저 가입해야 해요' } } });
       return route.fulfill({ json: { ok: true, data: { user_id: MEMBER, name: '김*늘', phone: '010-****-5678', member_type: '개인 회원', company_name: null, voucher_balance: state.balance } } });
     }
@@ -129,4 +130,18 @@ test('식권충전 history: an unused charge is taken back with a reason, a used
   expect(state.posts).toEqual([{ path: '/admin/merchant/voucher-charge/GE-M-00000000000000000001/revoke', body: { reason: '번호를 잘못 입력' } }]);
   await expect(rows.nth(0)).toContainText('회수됨');
   await expect(rows.nth(0)).toContainText('회수: 번호를 잘못 입력');
+});
+
+
+test('a subsidy company employee is shown but cannot be charged', async ({ page, context }) => {
+  const { state } = await open(page, context);
+  await page.getByRole('navigation', { name: '식당 관리자 메뉴' }).getByRole('button', { name: '식권충전', exact: true }).click();
+  const search = page.getByRole('form', { name: '회원 조회' });
+  await search.getByLabel('휴대폰 번호').fill('010-5555-6666');
+  await search.getByRole('button', { name: '조회' }).click();
+  await expect(page.getByLabel('조회한 회원')).toContainText('보조금 회사 직원 · 보조금상사');
+  await expect(page.getByRole('status').filter({ hasText: '식권충전을 할 수 없어요' })).toBeVisible();
+  await expect(page.getByRole('form', { name: '식권 넣기' })).toHaveCount(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/voucher-charge-subsidy.png` });
+  expect(state.posts).toEqual([]);
 });

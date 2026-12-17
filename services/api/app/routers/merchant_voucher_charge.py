@@ -16,6 +16,7 @@ from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
 from app.routers.merchant_admin import _error, _merchant_admin
 from app.services.join_flow import JoinFlowError
+from types import SimpleNamespace
 
 router = APIRouter(prefix="/admin/merchant/voucher-charge", tags=["merchant-admin"])
 
@@ -37,6 +38,17 @@ _RPC_ERRORS = {
     "MANUAL_CHARGE_ALREADY_USED": (409, "이미 사용한 식권이 있어 회수할 수 없어요"),
 }
 _MIGRATION_MESSAGE = "식권충전을 쓰려면 DB 설정(0090)이 필요해요"
+SUBSIDY_BLOCK_MESSAGE = "보조금 계약 회사 직원은 식권충전을 할 수 없어요. 회사 지원 식권은 직원이 앱에서 직접 구매해요"
+
+
+def _has_subsidy_contract(repo: JoinRepository, member: dict, merchant_id: str) -> bool:
+    """A subsidy company's employee pays only with company-subsidized vouchers here.
+
+    A hand-charged voucher would be a personal one: the app would show it, but the
+    company QR never uses it, which confuses the employee. So it is not offered."""
+    from app.routers.voucher_products import _subsidy_contract
+    profile = SimpleNamespace(role=member.get("role"), company_id=member.get("company_id"))
+    return _subsidy_contract(repo, profile, merchant_id) is not None
 
 
 def is_manual_charge(order: dict) -> bool:
@@ -186,10 +198,12 @@ def voucher_charge_member(phone: str = Query(min_length=9, max_length=20), token
         if member.get("company_id"):
             found = repo.client.rest_get("companies", {"select": "name", "id": f"eq.{member['company_id']}", "limit": "1"})
             company = found[0].get("name") if found else None
+        subsidy = _has_subsidy_contract(repo, member, merchant_id)
         return {"ok": True, "data": {
             "user_id": member["id"], "name": _masked_name(member.get("display_name")), "phone": _masked_phone(member.get("phone")),
-            "member_type": "회사 직원" if member.get("role") == "employee" else "개인 회원", "company_name": company,
-            "voucher_balance": _balance(repo, member["id"], merchant_id),
+            "member_type": ("보조금 회사 직원" if subsidy else "회사 직원") if member.get("role") == "employee" else "개인 회원",
+            "company_name": company, "voucher_balance": _balance(repo, member["id"], merchant_id),
+            "chargeable": not subsidy, "blocked_reason": SUBSIDY_BLOCK_MESSAGE if subsidy else None,
         }, "error": None}
     return _guard(run)
 
@@ -213,6 +227,10 @@ def voucher_charge(payload: ChargeRequest, token: str = Depends(bearer_token)):
         actor, merchant_id = _merchant_admin(repo, token)
         if payload.kind == "paid" and payload.unit_price is None:
             raise _error(422, "INVALID_UNIT_PRICE", _RPC_ERRORS["INVALID_UNIT_PRICE"][1])
+        members = repo.client.rest_get("app_users", {
+            "select": "id,role,company_id", "id": f"eq.{payload.user_id}", "limit": "1"})
+        if members and _has_subsidy_contract(repo, members[0], merchant_id):
+            raise _error(409, "SUBSIDY_EMPLOYEE_NOT_CHARGEABLE", SUBSIDY_BLOCK_MESSAGE)
         result = repo.client.rpc("merchant_manual_voucher_charge", {
             "p_actor_id": actor.id, "p_merchant_id": merchant_id, "p_user_id": str(payload.user_id),
             "p_product_id": str(payload.product_id), "p_quantity": payload.quantity, "p_kind": payload.kind,

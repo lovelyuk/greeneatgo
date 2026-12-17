@@ -280,6 +280,49 @@ def delete_bulk_invite(invite_id: str, token: str = Depends(bearer_token)):
         raise _error(502, "SUPABASE_ERROR", "삭제하지 못했어요") from exc
 
 
+@router.delete("/employees/{user_id}")
+def remove_employee(user_id: str, token: str = Depends(bearer_token)):
+    """Take a member off this company (사원 삭제).
+
+    The person's app account stays: they become a personal member again, so another
+    company can register and link them (e.g. test company → the real one). Past meals,
+    settlements and vouchers keep their records. Company points must be settled first,
+    because they are the company's money."""
+    repo = JoinRepository()
+    try:
+        actor = _company_admin(repo, token, acting="employees.remove")
+        try:
+            uuid.UUID(user_id)
+        except ValueError as exc:
+            raise _error(404, "EMPLOYEE_NOT_FOUND", "직원을 찾을 수 없어요") from exc
+        own = {"id": f"eq.{user_id}", "company_id": f"eq.{actor.company_id}", "role": "eq.employee"}
+        rows = repo.client.rest_get("app_users", {"select": "id,display_name,point_balance,point_reserved", **own, "limit": "1"})
+        if not rows:
+            raise _error(404, "EMPLOYEE_NOT_FOUND", "이미 삭제됐거나 이 회사 직원이 아니에요")
+        points = int(rows[0].get("point_balance") or 0)
+        if points > 0 or int(rows[0].get("point_reserved") or 0) > 0:
+            raise _error(409, "EMPLOYEE_HAS_POINTS", f"포인트 {points:,} P가 남아 있어요. 직원 관리에서 목표 잔액을 0으로 조정한 뒤 삭제해 주세요")
+        # The filter repeats company and role, so a member who moved a moment ago is left alone.
+        patched = repo.client.rest_patch("app_users", own, {
+            "role": "customer", "company_id": None, "group_id": None, "employee_no": None,
+            "department": None, "monthly_limit": None, "approved_at": None, "rejected_at": None, "status": "active",
+        })
+        if not patched:
+            raise _error(404, "EMPLOYEE_NOT_FOUND", "이미 삭제됐거나 이 회사 직원이 아니에요")
+        # This company's registration row for the person goes too, so the app does not offer it again.
+        repo.client.rest_delete("employee_bulk_invites", {"company_id": f"eq.{actor.company_id}", "claimed_by": f"eq.{user_id}"})
+        logger.info("employee removed: company=%s user=%s by=%s", actor.company_id, user_id, actor.id)
+        return {"ok": True, "data": {"removed": True}, "error": None}
+    except HTTPException:
+        raise
+    except JoinFlowError as exc:
+        raise _handle_join_error(exc) from exc
+    except SupabaseHttpError as exc:
+        if exc.status in (401, 403):
+            raise _error(401, "UNAUTHENTICATED", "로그인이 필요해요") from exc
+        raise _error(502, "SUPABASE_ERROR", "직원을 삭제하지 못했어요") from exc
+
+
 @router.get("/employees")
 def list_employees(token: str = Depends(bearer_token)):
     repo = JoinRepository()

@@ -4012,6 +4012,21 @@ function Dashboard({ session, onLogout }) {
     } catch (deleteError) { setError(deleteError.message); } finally { setBusy(false); }
   }
 
+  // 사원 삭제: 회사에서만 빼고 앱 계정은 개인 회원으로 남긴다(다른 회사가 다시 연결할 수 있게).
+  async function removeEmployee(employee) {
+    const name = employee.display_name ?? '직원';
+    const points = Number(employee.point_balance ?? 0);
+    if (points > 0) { setError(`${name}님에게 포인트 ${points.toLocaleString()} P가 남아 있어요. 목표 잔액을 0으로 조정해 저장한 뒤 삭제해 주세요.`); return; }
+    if (!window.confirm(`${name}님을 사원에서 삭제할까요?\n\n· 이 회사 식대·보조금으로 더는 결제할 수 없어요.\n· 앱 계정은 개인 회원으로 남고, 다른 회사에 다시 등록될 수 있어요.\n· 지난 식사·정산·식권 기록은 그대로 남아요.`)) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await apiFetch(`/admin/employees/${encodeURIComponent(employee.id)}`, token, { method: 'DELETE' });
+      setEmployeeManageModal(null);
+      await load(); // load() clears the message, so set it afterwards
+      setMessage(`${name}님을 사원에서 삭제했어요.`);
+    } catch (removeError) { setError(removeError.message); } finally { setBusy(false); }
+  }
+
   // A registered member declined the switch in the app: offer it again.
   async function reinviteEmployee(employee) {
     setBusy(true); setError(''); setMessage('');
@@ -4676,6 +4691,7 @@ function Dashboard({ session, onLogout }) {
           {!acting && <label>조정 후 목표 잔액<input type="number" min="0" step="1" value={employeeManageForm.target_balance} placeholder={`현재 ${Number(employeeManageModal.point_balance ?? 0).toLocaleString()} P · 조정하지 않으면 비워두세요`} onChange={(event) => setEmployeeManageForm((form) => ({ ...form, target_balance: event.target.value }))} /></label>}
           <div className="row-actions invite-modal-actions"><button className="primary" disabled={busy}>저장</button><button className="ghost" type="button" onClick={() => setEmployeeManageModal(null)}>닫기</button></div>
         </form>
+        <div className="company-manage-row employee-remove-row"><p><strong>사원 삭제</strong><span>이 회사에서만 빠지고 앱 계정은 개인 회원으로 남아요. 지난 기록은 그대로예요.{Number(employeeManageModal.point_balance ?? 0) > 0 ? ' 남은 포인트를 0으로 조정한 뒤 삭제할 수 있어요.' : ''}</span></p><button type="button" className="ghost danger-text" disabled={busy || Number(employeeManageModal.point_balance ?? 0) > 0} onClick={() => removeEmployee(employeeManageModal)}>사원 삭제</button></div>
       </section>
     </div>}
 

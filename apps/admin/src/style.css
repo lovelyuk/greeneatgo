@@ -2428,3 +2428,6 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 .contact-email-cell .contact-email-edit { padding: 2px 10px; font-size: 12px; min-height: 0; }
 .contact-email-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .contact-email-form input { flex: 1 1 200px; min-width: 0; }
+
+/* 직원 관리 — 사원 삭제 */
+.employee-remove-row { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border, #e5e7eb); }

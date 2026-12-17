@@ -1809,3 +1809,29 @@ for (const [label, saved] of [
   expect(await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), recoveryStorageKey)).toEqual(saved);
   expect(errors).toEqual([]); expect(context.pages()).toHaveLength(1);
 });
+
+test("bank-transfer-only products are paper tickets and the colour key shows only when both kinds are on sale", async ({ page }) => {
+  await fixture(page);
+  await catalogFixture(page);
+  const items = [{ ...product, id: "total-fixture", is_event: false }];
+  await page.route("**/api-fixture/vouchers/products", (route) =>
+    route.fulfill({ json: { ok: true, data: { purchase_mode: "voucher", items } } }));
+  await login(page);
+  const tickets = page.locator(".purchase-products .product-ticket");
+  await expect(tickets).toHaveCount(1);
+  await expect(page.locator(".product-ticket.bank")).toHaveCount(0);
+  await expect(page.locator(".pay-kind-legend")).toHaveCount(0);
+
+  items.push({ ...product, id: "bank-fixture", name: "테스트 계좌이체 식권", is_event: false, kiwoom_pay_method: "BANK" });
+  await page.reload();
+  await page.getByRole("button", { name: "구매", exact: true }).click().catch(() => {});
+  await expect(tickets).toHaveCount(2);
+  await expect(page.locator(".pay-kind-legend span")).toHaveText(["통합결제", "계좌이체 전용"]);
+  const bank = page.locator(".product-ticket.bank");
+  await expect(bank).toHaveCount(1);
+  await expect(bank).toContainText("테스트 계좌이체 식권");
+  await expect(bank).toHaveCSS("background-color", "rgb(244, 241, 233)");
+  await expect(bank.locator(".product-price")).toHaveCSS("color", "rgb(19, 26, 42)");
+  await expect(tickets.first().locator(".product-price")).toHaveCSS("color", "rgb(255, 255, 255)");
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/shop-paper-ticket.png` });
+});

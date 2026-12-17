@@ -165,9 +165,10 @@ export default function PurchaseCatalog({
         <>
           {catalog.items.length === 0 && <p>현재 판매 중인 식권 상품이 없어요.</p>}
           {eventsOnly && catalog.items.length > 0 && visibleProducts.length === 0 && <p>현재 판매 중인 이벤트 식권이 없어요. 구매 탭에서 전체 상품을 확인하세요.</p>}
+          {!item && visibleProducts.some(product => product.kiwoom_pay_method === 'BANK') && visibleProducts.some(product => product.kiwoom_pay_method !== 'BANK') && <p className="pay-kind-legend" aria-label="식권 색 안내"><span className="total">통합결제</span><span className="bank">계좌이체 전용</span></p>}
           {!item && <div className="purchase-products">
             {visibleProducts.map(product => (
-              <button key={product.id} aria-label={`${product.name} 선택`} className={`product-ticket ${product.is_event ? 'event' : ''}`} onClick={() => change(() => { setItem(product); setCoupon(''); setQuantity(1); })}>
+              <button key={product.id} aria-label={`${product.name} 선택`} className={`product-ticket ${product.is_event ? 'event' : ''} ${product.kiwoom_pay_method === 'BANK' ? 'bank' : ''}`} onClick={() => change(() => { setItem(product); setCoupon(''); setQuantity(1); })}>
                 <span className="product-rail" aria-hidden="true"><span>TICKET</span></span>
                 <span className="product-copy">
                   <span className="product-ticket-top"><span>{totalCount(product)}장 식권</span><span className="purchase-pill" aria-hidden="true">구매하기 ›</span></span>

@@ -5132,10 +5132,23 @@ class VoucherCatalogList extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
       children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: Text('${catalog.items.length}종', style: AppTextStyles.caption),
-        ),
+        Row(children: [
+          // The colour key appears only when both kinds are on sale.
+          if (catalog.items.any((p) => p.kiwoomPayMethod == 'BANK') &&
+              catalog.items.any((p) => p.kiwoomPayMethod != 'BANK')) ...const [
+            _PayKindChip(
+                key: ValueKey('pay-kind-total'),
+                color: Color(0xFF315DDB),
+                label: '통합결제'),
+            SizedBox(width: 8),
+            _PayKindChip(
+                key: ValueKey('pay-kind-bank'),
+                color: AppColors.paper,
+                label: '계좌이체 전용'),
+          ],
+          const Spacer(),
+          Text('${catalog.items.length}종', style: AppTextStyles.caption),
+        ]),
         const SizedBox(height: 18),
         for (final product in catalog.items)
           VoucherProductCard(
@@ -5197,6 +5210,12 @@ class VoucherProductCard extends StatelessWidget {
   final VoucherPurchaseMode purchaseMode;
   final VoidCallback onBuy;
 
+  /// Bank-transfer-only products are a paper ticket, so they are told apart from 통합결제 (blue) at a glance.
+  bool get _bank => product.kiwoomPayMethod == 'BANK';
+  Color get _strong => _bank ? AppColors.ink : Colors.white;
+  Color get _soft => _bank ? const Color(0xFF5D6577) : Colors.white70;
+  Color get _edge => _bank ? AppColors.ticketLine : Colors.white24;
+
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -5211,14 +5230,17 @@ class VoucherProductCard extends StatelessWidget {
                 key: ValueKey('voucher-product-${product.id}'),
                 height: 154,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: product.isEvent
-                        ? const [Color(0xFF6948EF), Color(0xFF315DDB)]
-                        : const [Color(0xFF315DDB), Color(0xFF243B9D)],
-                  ),
-                  border: Border.all(color: Colors.white24),
+                  color: _bank ? AppColors.paper : null,
+                  gradient: _bank
+                      ? null
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: product.isEvent
+                              ? const [Color(0xFF6948EF), Color(0xFF315DDB)]
+                              : const [Color(0xFF315DDB), Color(0xFF243B9D)],
+                        ),
+                  border: Border.all(color: _edge),
                 ),
                 child: Row(children: [
                   SizedBox(
@@ -5228,11 +5250,14 @@ class VoucherProductCard extends StatelessWidget {
                       child: Center(
                         child: Text('TICKET',
                             style: AppTextStyles.overline.copyWith(
-                                color: Colors.white70, letterSpacing: 2.8)),
+                                color: _bank
+                                    ? const Color(0xFF8A8371)
+                                    : Colors.white70,
+                                letterSpacing: 2.8)),
                       ),
                     ),
                   ),
-                  Container(width: 1, color: Colors.white24),
+                  Container(width: 1, color: _edge),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 14, 14, 13),
@@ -5244,8 +5269,8 @@ class VoucherProductCard extends StatelessWidget {
                               child: Text('${product.totalCount}장 식권',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: Colors.white70,
+                                  style: TextStyle(
+                                      color: _soft,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700)),
                             ),
@@ -5253,7 +5278,7 @@ class VoucherProductCard extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                  color: Colors.white24,
+                                  color: _bank ? AppColors.ink : Colors.white24,
                                   borderRadius: BorderRadius.circular(99)),
                               child: const Text('구매하기  ›',
                                   style: TextStyle(
@@ -5266,8 +5291,8 @@ class VoucherProductCard extends StatelessWidget {
                           Text(_productPrice(product, purchaseMode),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: Colors.white,
+                              style: TextStyle(
+                                  color: _strong,
                                   fontSize: 30,
                                   height: 1,
                                   fontWeight: FontWeight.w800,
@@ -5276,16 +5301,16 @@ class VoucherProductCard extends StatelessWidget {
                           Text(product.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: Colors.white,
+                              style: TextStyle(
+                                  color: _strong,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800)),
                           const Spacer(),
                           Text(_voucherPurchaseMeta(product),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: Colors.white70,
+                              style: TextStyle(
+                                  color: _soft,
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600)),
                         ],
@@ -5297,6 +5322,34 @@ class VoucherProductCard extends StatelessWidget {
             ),
           ),
         ),
+      );
+}
+
+class _PayKindChip extends StatelessWidget {
+  const _PayKindChip({super.key, required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+            color: AppColors.card,
+            border: Border.all(color: AppColors.line),
+            borderRadius: BorderRadius.circular(99)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          const SizedBox(width: 6),
+          Text(label,
+              style: const TextStyle(
+                  color: Color(0xFFC9D0DE),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700)),
+        ]),
       );
 }
 

@@ -614,6 +614,10 @@ class MerchantCompanyCreateAndLinkRequest(BaseModel):
     owner_phone: str | None = Field(default=None, max_length=40)
 
 
+class MerchantCompanyContactEmailUpdateRequest(BaseModel):
+    contact_email: str = Field(min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
 class SettlementPaymentConfirmRequest(BaseModel):
     paid_at: str = Field(min_length=8, max_length=40)
 

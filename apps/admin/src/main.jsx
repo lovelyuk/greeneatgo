@@ -3657,6 +3657,7 @@ function Dashboard({ session, onLogout }) {
   const [companyUsageTab, setCompanyUsageTab] = useState('employee-usage');
   const companyContentSection = companySection === 'company-usage' ? companyUsageTab : companySection;
   const [newCompanyForm, setNewCompanyForm] = useState({ name: '', contact_email: '', contact_phone: '' });
+  const [contactEmailEdit, setContactEmailEdit] = useState(null);
   const [transactions, setTransactions] = useState(null);
   const [employees, setEmployees] = useState(null);
   const [mealPolicy, setMealPolicy] = useState(null);
@@ -4200,6 +4201,28 @@ function Dashboard({ session, onLogout }) {
     }
   }
 
+  // 업체 추가 뒤 담당자 이메일 고치기 — 가입 전이면 초대도 새 주소로 다시 나간다
+  async function saveCompanyContactEmail(event) {
+    event.preventDefault();
+    const item = contractModal;
+    const email = (contactEmailEdit ?? '').trim();
+    if (!item || !email) return;
+    const name = item.company?.name ?? '이 업체';
+    const joined = companyInviteState(item).key === 'joined';
+    const ask = joined
+      ? `${name} 담당자 이메일을 ${email}(으)로 바꿀까요?\n\n업체 관리자가 이미 가입해서 로그인 계정은 그대로예요. 연락용 이메일만 바뀌어요.`
+      : `${name} 담당자 이메일을 ${email}(으)로 바꿀까요?\n\n예전 주소로 보낸 초대는 더 쓸 수 없게 되고, 새 주소로 초대 메일이 바로 나가요.`;
+    if (!window.confirm(ask)) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const data = await apiFetch(`/admin/merchant/companies/${item.company_id}/contact-email`, token, { method: 'PATCH', body: JSON.stringify({ contact_email: email }) });
+      setContactEmailEdit(null);
+      setContractModal((current) => current && current.company_id === item.company_id ? { ...current, company: { ...(current.company ?? {}), ...data.company }, invite: data.invite ?? current.invite } : current);
+      await load(); // load() clears the message, so set it afterwards
+      setMessage(!data.invite_reissued ? '담당자 이메일을 바꿨어요.' : data.invite?.email_send_status === 'sent' ? '담당자 이메일을 바꾸고 새 주소로 초대 메일을 보냈어요.' : `담당자 이메일은 바꿨지만 초대 메일 전송에 실패했어요: ${data.invite?.email_error || '-'}`);
+    } catch (saveError) { setError(saveError.message); } finally { setBusy(false); }
+  }
+
   async function resendCompanyInvite(companyId) {
     setBusy(true); setError(''); setMessage('');
     try {
@@ -4241,6 +4264,7 @@ function Dashboard({ session, onLogout }) {
 
   function openContractModal(item) {
     setError(''); // the popup shows action errors itself; do not carry an old one in
+    setContactEmailEdit(null);
     setContractModal(item);
     setContractForm(contractFormFromItem(item));
   }
@@ -4582,7 +4606,9 @@ function Dashboard({ session, onLogout }) {
             <span>종목</span><strong>{contractModal.company?.business_item ?? '-'}</strong>
             <span>사업장주소</span><strong>{contractModal.company?.address ?? '-'}</strong>
             <span>담당자명</span><strong>{contractModal.company?.contact_name ?? '-'}</strong>
-            <span>담당자 이메일</span><strong>{contractModal.company?.contact_email ?? contractModal.invite?.email ?? '-'}</strong>
+            <span>담당자 이메일</span>{contactEmailEdit === null
+              ? <strong className="contact-email-cell">{contractModal.company?.contact_email ?? contractModal.invite?.email ?? '-'}{contractModal.status === 'active' && <button type="button" className="ghost contact-email-edit" disabled={busy} onClick={() => setContactEmailEdit(contractModal.company?.contact_email ?? contractModal.invite?.email ?? '')}>변경</button>}</strong>
+              : <form className="contact-email-form" onSubmit={saveCompanyContactEmail}><input type="email" value={contactEmailEdit} onChange={(event) => setContactEmailEdit(event.target.value)} aria-label="새 담당자 이메일" placeholder="새 담당자 이메일" required autoFocus /><button className="primary" disabled={busy}>이메일 저장</button><button type="button" className="ghost" onClick={() => setContactEmailEdit(null)}>취소</button></form>}
             <span>연락처</span><strong>{contractModal.company?.contact_phone ?? '-'}</strong>
             <span>세금계산서 이메일</span><strong>{contractModal.company?.tax_invoice_email ?? '-'}</strong>
             <span>회사 상태</span><strong>{contractModal.company?.status ?? '-'}</strong>

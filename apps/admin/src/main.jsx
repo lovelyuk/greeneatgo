@@ -464,7 +464,7 @@ function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
     setError('');
     setMessage('');
     try {
-      if (session) await supabase.auth.signOut();
+      if (session) await supabase.auth.signOut({ scope: 'local' });
       // The server creates the account from the invite (public signup is disabled).
       let accepted;
       try {
@@ -478,7 +478,7 @@ function InviteClaimScreen({ token, missingEnv, session, onClaimed }) {
         const { data: signedIn, error: existingError } = await supabase.auth.signInWithPassword({ email: invite.email, password });
         if (existingError || !signedIn?.session) throw new Error('이미 관리자 계정이 있는 이메일이에요. 그 계정의 비밀번호를 입력하면 이 업체가 같은 계정에 추가됩니다.');
         try { await apiFetch(`/invites/${token}/claim`, signedIn.session.access_token, { method: 'POST', body: JSON.stringify({}) }); }
-        catch (joinError) { await supabase.auth.signOut(); throw joinError; }
+        catch (joinError) { await supabase.auth.signOut({ scope: 'local' }); throw joinError; }
         setMessage('기존 계정에 이 업체를 추가했어요. 왼쪽 메뉴의 업체 전환에서 바꿔 볼 수 있습니다.');
         setTimeout(onClaimed, 900);
         return;
@@ -4878,8 +4878,10 @@ function App() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  // This device only. The default (global) scope ends the account's sessions everywhere,
+  // which logged the restaurant's counter screen out whenever the admin logged out on a PC.
   async function logout() {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     setSession(null);
   }
 

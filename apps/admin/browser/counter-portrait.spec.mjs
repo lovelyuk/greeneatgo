@@ -60,3 +60,13 @@ for (const [width, height] of [[540, 960], [1080, 1920]]) {
     await shot(page, `counter-portrait-${width}-error`);
   });
 }
+
+test('logging out of the admin page ends only that browser session (the counter stays logged in elsewhere)', async ({ page, context }) => {
+  const { adminLogin } = await import('./admin-fixture.mjs');
+  const logouts = [];
+  await adminLogin(page, context, { role: 'merchant_admin' });
+  page.on('request', (request) => { if (request.url().includes('/auth/v1/logout')) logouts.push(new URL(request.url()).searchParams.get('scope')); });
+  await page.getByRole('navigation', { name: '식당 관리자 메뉴' }).getByRole('button', { name: '로그아웃', exact: true }).click();
+  await expect(page.getByRole('button', { name: '운영 시작하기', exact: true })).toBeVisible();
+  expect(logouts).toEqual(['local']);
+});

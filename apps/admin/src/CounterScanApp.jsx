@@ -28,7 +28,7 @@ export default function CounterScanApp({ supabase, apiBaseUrl }) {
   if (booting) return <main className="counter-app counter-center">불러오는 중…</main>;
   if (!supabase || !apiBaseUrl) return <main className="counter-app counter-center">설정이 없어 사용할 수 없어요.</main>;
   if (!session) return <CounterLogin supabase={supabase} />;
-  return <CounterScanner session={session} apiBaseUrl={apiBaseUrl} onLogout={() => supabase.auth.signOut()} />;
+  return <CounterScanner session={session} apiBaseUrl={apiBaseUrl} onLogout={() => supabase.auth.signOut({ scope: 'local' })} />;
 }
 
 function CounterLogin({ supabase }) {

@@ -363,11 +363,18 @@ class LegacyVoucherClassifyRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+# How many of one voucher product a single app/web order may buy. A bundle
+# product (10+1) counts as one unit, so 30 bundles = 330 vouchers at most.
+MAX_VOUCHER_PURCHASE_QUANTITY = 30
+
+
 class VoucherPurchaseRequest(BaseModel):
     product_id: str = Field(min_length=8, max_length=80)
     coupon_id: str | None = Field(default=None, min_length=8, max_length=80)
     user_coupon_id: str | None = Field(default=None, min_length=8, max_length=80)
     requested_point_amount: int | None = Field(default=None, ge=0, le=100000000)
+    # Omitted by older clients: one unit of the product, exactly as before.
+    quantity: int = Field(default=1, ge=1, le=MAX_VOUCHER_PURCHASE_QUANTITY)
 
     model_config = {"extra": "forbid"}
 
@@ -377,6 +384,7 @@ class VoucherQuoteRequest(BaseModel):
     coupon_id: str | None = Field(default=None, min_length=8, max_length=80)
     user_coupon_id: str | None = Field(default=None, min_length=8, max_length=80)
     requested_point_amount: int | None = Field(default=None, ge=0, le=100000000)
+    quantity: int = Field(default=1, ge=1, le=MAX_VOUCHER_PURCHASE_QUANTITY)
 
     model_config = {"extra": "forbid"}
 
@@ -386,6 +394,7 @@ class LegacyCompatibleVoucherPurchaseRequest(BaseModel):
     coupon_id: str | None = Field(default=None, min_length=8, max_length=80)
     user_coupon_id: str | None = Field(default=None, min_length=8, max_length=80)
     requested_point_amount: int | None = Field(default=None, ge=0, le=100000000)
+    quantity: int = Field(default=1, ge=1, le=MAX_VOUCHER_PURCHASE_QUANTITY)
 
     model_config = {"extra": "forbid"}
 

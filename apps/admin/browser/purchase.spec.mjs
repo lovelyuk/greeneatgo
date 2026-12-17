@@ -1650,6 +1650,50 @@ test("ordinary package selection shows API terms and coupon quote without client
     page.locator(".purchase-quote").getByText("테스트 식당", { exact: true }),
   ).toBeVisible();
 });
+test("quantity stepper sends quantity to quote and shows N-unit voucher count", async ({
+  page,
+}) => {
+  await fixture(page);
+  await publishedLegal(page);
+  await catalogFixture(page);
+  const quotes = [];
+  await page.route("**/api-fixture/vouchers/quote", async (route) => {
+    const body = route.request().postDataJSON();
+    quotes.push(body);
+    const n = body.quantity ?? 1;
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          merchant_id: "merchant-fixture",
+          merchant_name: "테스트 식당",
+          product_id: product.id,
+          purchase_mode: "voucher",
+          gross_amount: 72000 * n,
+          coupon_discount_amount: 0,
+          point_amount: 0,
+          payment_amount: 72000 * n,
+          quantity: n,
+          total_count: 11 * n,
+        },
+      },
+    });
+  });
+  await login(page);
+  await page.getByRole("button", { name: "테스트 10+1 식권 선택" }).click();
+  await expect(page.getByLabel("수량 줄이기")).toBeDisabled();
+  await expect(page.getByText("식권 11장 (보너스 1장 포함)")).toBeVisible();
+  await page.getByLabel("수량 늘리기").click();
+  await page.getByLabel("수량 늘리기").click();
+  await expect(page.getByText("식권 33장 (보너스 3장 포함)")).toBeVisible();
+  await expect(page.getByText("3개 · 식권 33장")).toBeVisible();
+  await expect(page.getByText("최종 결제 216,000원")).toBeVisible();
+  expect(quotes.at(-1)).toEqual({ product_id: product.id, quantity: 3, requested_point_amount: 0 });
+  await page.getByLabel("수량 줄이기").click();
+  await expect(page.getByText("최종 결제 144,000원")).toBeVisible();
+  expect(quotes.at(-1)).toEqual({ product_id: product.id, quantity: 2, requested_point_amount: 0 });
+});
+
 test("employee requests membership then sees pending server state without catalog", async ({
   page,
 }) => {

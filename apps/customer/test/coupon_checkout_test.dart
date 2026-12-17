@@ -65,6 +65,7 @@ void main() {
       required String productId,
       String? couponId,
       required int pointAmount,
+      int quantity = 1,
     }) async {
       calls.add((couponId, pointAmount));
       final discount = couponId == null ? 0 : 1500;
@@ -123,6 +124,7 @@ void main() {
           required String productId,
           String? couponId,
           required int pointAmount,
+          int quantity = 1,
         }) async {
           quoteCalls++;
           return const VoucherQuote(
@@ -212,6 +214,7 @@ void main() {
           required String productId,
           String? couponId,
           required int pointAmount,
+          int quantity = 1,
         }) async =>
             const VoucherQuote(
           grossAmount: 10000,
@@ -224,6 +227,7 @@ void main() {
           String? couponId,
           String? userCouponId,
           required int pointAmount,
+          int quantity = 1,
         }) async {
           quotedUserCouponId = userCouponId;
           return const VoucherQuote(
@@ -241,5 +245,111 @@ void main() {
 
     expect(quotedUserCouponId, 'user-coupon-77');
     expect(find.text('9,000원 결제하기'), findsOneWidget);
+  });
+
+  testWidgets('quantity stepper requotes N units and returns the quantity',
+      (tester) async {
+    final quantities = <int>[];
+    CheckoutSelection? selection;
+    Future<VoucherQuote> quote({
+      required String productId,
+      String? couponId,
+      required int pointAmount,
+      int quantity = 1,
+    }) async {
+      quantities.add(quantity);
+      // Subsidized employee: 8,000원 x N, company pays 1,500 per voucher.
+      return VoucherQuote(
+        grossAmount: 6500 * quantity,
+        couponDiscountAmount: 0,
+        pointAmount: 0,
+        amount: 6500 * quantity,
+        quantity: quantity,
+        listAmount: 8000 * quantity,
+        totalCount: quantity,
+        companySubsidyAmount: 1500 * quantity,
+      );
+    }
+
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            selection = await Navigator.of(context).push<CheckoutSelection>(
+              MaterialPageRoute(
+                builder: (_) => CheckoutOptionsScreen(
+                  productId: 'product-1',
+                  productName: '8,000원 식권',
+                  pointBalance: 0,
+                  maxQuantity: 3,
+                  loadCoupons: () async =>
+                      const CouponWallet(merchantName: '돈토식당', items: []),
+                  loadQuote: quote,
+                ),
+              ),
+            );
+          },
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(quantities, [1]);
+    expect(find.text('식권 1장'), findsOneWidget);
+    final decrease = tester
+        .widget<IconButton>(find.byKey(const Key('quantity-decrease')));
+    expect(decrease.onPressed, isNull);
+
+    await tester.tap(find.byKey(const Key('quantity-increase')));
+    await tester.tap(find.byKey(const Key('quantity-increase')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    // Rapid taps settle into one quote for the final quantity.
+    expect(quantities, [1, 3]);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('식권 3장'), findsOneWidget);
+    final increase = tester
+        .widget<IconButton>(find.byKey(const Key('quantity-increase')));
+    expect(increase.onPressed, isNull, reason: 'capped at maxQuantity');
+
+    await tester.drag(find.byType(ListView), const Offset(0, -420));
+    await tester.pumpAndSettle();
+    expect(find.text('3개 · 식권 3장'), findsOneWidget);
+    expect(find.text('24,000원'), findsOneWidget);
+    expect(find.text('-4,500원'), findsOneWidget);
+    expect(find.text('19,500원'), findsNWidgets(2));
+    expect(find.text('19,500원 결제하기'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('continue-to-payment')));
+    await tester.pumpAndSettle();
+    expect(selection?.quantity, 3);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('quote parses quantity fields and stays compatible without them', () {
+    final legacy = VoucherQuote.fromJson({
+      'gross_amount': 8000,
+      'coupon_discount_amount': 0,
+      'point_amount': 0,
+      'amount': 8000,
+    });
+    expect(legacy.quantity, 1);
+    expect(legacy.totalCount, isNull);
+    expect(legacy.subsidyAmount, 0);
+    final bundle = VoucherQuote.fromJson({
+      'gross_amount': 150000,
+      'coupon_discount_amount': 0,
+      'point_amount': 0,
+      'amount': 150000,
+      'quantity': 2,
+      'list_amount': 150000,
+      'total_count': 22,
+      'bonus_voucher_count': 2,
+    });
+    expect((bundle.quantity, bundle.totalCount, bundle.bonusCount), (2, 22, 2));
   });
 }

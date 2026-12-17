@@ -12,7 +12,7 @@ from app.config import get_settings
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
 from app.routers.merchant_admin import _merchant_admin
-from app.schemas import LegacyCompatibleVoucherPurchaseRequest, VoucherProductCreateRequest, VoucherProductUpdateRequest, VoucherPurchaseRequest, VoucherQuoteRequest
+from app.schemas import MAX_VOUCHER_PURCHASE_QUANTITY, LegacyCompatibleVoucherPurchaseRequest, VoucherProductCreateRequest, VoucherProductUpdateRequest, VoucherPurchaseRequest, VoucherQuoteRequest
 from app.services.coupon_pricing import build_quote, coupon_is_valid, coupon_snapshot
 from app.services.join_flow import JoinFlowError
 from app.services.product_images import managed_image_path
@@ -131,8 +131,9 @@ def purchase_subsidized(payload: LegacyCompatibleVoucherPurchaseRequest | None =
         if not _is_exposed(product):
             raise _error(404, "VOUCHER_PRODUCT_NOT_EXPOSED", "현재 판매 기간이 아닌 식권 상품이에요")
         _require_classified_product(product)
-        paid, bonus = int(product["voucher_count"]), int(product.get("bonus_count") or 0)
-        gross_amount = krw_amount(product["sale_price"]) - (company + restaurant) * paid
+        units = _order_units(product, payload.quantity if payload is not None else 1)
+        paid, bonus = units["paid"], units["bonus"]
+        gross_amount = units["list_amount"] - (company + restaurant) * paid
         if gross_amount <= 0:
             raise _error(409, "INVALID_SUBSIDIZED_PRICE", "직원 결제 금액이 올바르지 않아요")
         coupon = _selected_coupon(
@@ -151,7 +152,7 @@ def purchase_subsidized(payload: LegacyCompatibleVoucherPurchaseRequest | None =
         order = repo.client.rest_post("payment_orders", {
             "order_id": order_id, "checkout_token": checkout_token, "user_id": profile.id,
             "merchant_id": merchant["id"], "company_id": profile.company_id, "product_id": None,
-            "voucher_product_id": product["id"], "merchant_name": merchant["name"], "product_name": product["name"],
+            "voucher_product_id": product["id"], "merchant_name": merchant["name"], "product_name": units["product_name"],
             "amount": employee_due, "gross_amount": gross_amount,
             "coupon_id": coupon["id"] if coupon else None,
             "user_coupon_id": coupon.get("_user_coupon_id") if coupon else None,
@@ -181,8 +182,9 @@ def purchase_subsidized(payload: LegacyCompatibleVoucherPurchaseRequest | None =
             "coupon_discount_amount": int(quote["coupon_discount_amount"]),
             "requested_point_amount": requested_points, "point_amount": point_amount,
             "card_amount": card_amount, "point_only": card_amount == 0,
-            "product_id": product["id"], "product_name": product["name"], "total_count": paid + bonus,
-            "paid_voucher_count": paid, "bonus_voucher_count": bonus,
+            "product_id": product["id"], "product_name": units["product_name"], "total_count": paid + bonus,
+            "paid_voucher_count": paid, "bonus_voucher_count": bonus, "quantity": units["quantity"],
+            "total_company_subsidy_amount": company * paid, "total_restaurant_subsidy_amount": restaurant * paid,
             "payment_method": product.get("kiwoom_pay_method") or "TOTAL",
             "checkout_url": None if card_amount == 0 else f"{settings.public_api_base_url}/payments/checkout/{checkout_token}",
             "fulfillment": fulfilled,
@@ -198,6 +200,25 @@ def purchase_subsidized(payload: LegacyCompatibleVoucherPurchaseRequest | None =
 
 def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+def _order_units(product: dict, quantity: int) -> dict:
+    """One order of `quantity` units of a product (a bundle is one unit).
+
+    Price and counts scale linearly: list price = sale price x N, paid/bonus
+    vouchers = product counts x N. Subsidies stay per paid voucher, so they
+    scale with the paid count. A coupon remains one discount per order.
+    """
+    quantity = int(quantity or 1)
+    if quantity < 1 or quantity > MAX_VOUCHER_PURCHASE_QUANTITY:
+        raise _error(422, "INVALID_QUANTITY", f"수량은 1~{MAX_VOUCHER_PURCHASE_QUANTITY}개까지 선택할 수 있어요")
+    paid = int(product["voucher_count"]) * quantity
+    bonus = int(product.get("bonus_count") or 0) * quantity
+    return {
+        "quantity": quantity, "paid": paid, "bonus": bonus, "total": paid + bonus,
+        "list_amount": krw_amount(product["sale_price"]) * quantity,
+        "product_name": product["name"] if quantity == 1 else f"{product['name']} {quantity}개",
+    }
 
 
 def _selected_coupon(repo: JoinRepository, merchant_id: str, coupon_id: str | None,
@@ -303,7 +324,8 @@ def _available_points(repo: JoinRepository, user_id: str) -> int:
 
 
 def _quote_payload(*, product: dict, merchant: dict, gross: int, coupon: dict | None,
-                   requested_points: int | None, available_points: int, points_allowed: bool) -> dict:
+                   requested_points: int | None, available_points: int, points_allowed: bool,
+                   units: dict | None = None) -> dict:
     quote = build_quote(
         gross_amount=gross, coupon=coupon, requested_point_amount=requested_points,
         available_point_amount=available_points, points_allowed=points_allowed,
@@ -314,6 +336,11 @@ def _quote_payload(*, product: dict, merchant: dict, gross: int, coupon: dict | 
         "product_id": product["id"], "product_name": product["name"],
         "coupon": coupon_snapshot(coupon) if coupon else None,
         "user_coupon_id": coupon.get("_user_coupon_id") if coupon else None,
+        **({
+            "quantity": units["quantity"], "list_amount": units["list_amount"],
+            "paid_voucher_count": units["paid"], "bonus_voucher_count": units["bonus"],
+            "total_count": units["total"],
+        } if units else {}),
     }
 
 
@@ -624,30 +651,35 @@ def quote_purchase(payload: VoucherQuoteRequest, token: str = Depends(bearer_tok
             raise _error(404, "VOUCHER_PRODUCT_NOT_FOUND", "판매 중인 식권 상품을 찾을 수 없어요")
         product = products[0]
         _require_classified_product(product)
+        units = _order_units(product, payload.quantity)
         coupon = _selected_coupon(repo, merchant["id"], payload.coupon_id, payload.user_coupon_id, profile.id)
         contract = _subsidy_contract(repo, profile, merchant["id"])
+        subsidy = {}
         if contract is None:
             # Personal customer, or an employee without a subsidy contract here
             # (ledger company): the listed price, no company points.
             if payload.requested_point_amount not in (None, 0):
                 raise _error(422, "POINTS_NOT_AVAILABLE", "개인 식권에는 포인트를 사용할 수 없어요")
-            gross, available, points_allowed = krw_amount(product["sale_price"]), 0, False
+            gross, available, points_allowed = units["list_amount"], 0, False
             purchase_mode = "voucher"
         else:
-            paid = int(product["voucher_count"])
-            gross = krw_amount(product["sale_price"]) - (
-                int(contract.get("company_subsidy_amount") or 0)
-                + int(contract.get("restaurant_subsidy_amount") or 0)
-            ) * paid
+            paid = units["paid"]
+            company = int(contract.get("company_subsidy_amount") or 0)
+            restaurant = int(contract.get("restaurant_subsidy_amount") or 0)
+            gross = units["list_amount"] - (company + restaurant) * paid
+            subsidy = {
+                "total_company_subsidy_amount": company * paid,
+                "total_restaurant_subsidy_amount": restaurant * paid,
+            }
             if gross <= 0:
                 raise _error(409, "INVALID_SUBSIDIZED_PRICE", "직원 결제 금액이 올바르지 않아요")
             available, points_allowed, purchase_mode = _available_points(repo, profile.id), True, "subsidized"
         result = _quote_payload(
             product=product, merchant=merchant, gross=gross, coupon=coupon,
             requested_points=payload.requested_point_amount, available_points=available,
-            points_allowed=points_allowed,
+            points_allowed=points_allowed, units=units,
         )
-        return {"ok": True, "data": {**result, "purchase_mode": purchase_mode}, "error": None}
+        return {"ok": True, "data": {**result, **subsidy, "purchase_mode": purchase_mode}, "error": None}
     except HTTPException:
         raise
     except SupabaseHttpError as exc:
@@ -682,8 +714,9 @@ def purchase(payload: VoucherPurchaseRequest, token: str = Depends(bearer_token)
         if not _is_exposed(product):
             raise _error(404, "VOUCHER_PRODUCT_NOT_EXPOSED", "현재 판매 기간이 아닌 식권 상품이에요")
         _require_classified_product(product)
-        total_count = int(product["voucher_count"]) + int(product.get("bonus_count") or 0)
-        gross_amount = krw_amount(product["sale_price"])
+        units = _order_units(product, payload.quantity)
+        total_count = units["total"]
+        gross_amount = units["list_amount"]
         if payload.requested_point_amount not in (None, 0):
             raise _error(422, "POINTS_NOT_AVAILABLE", "개인 식권 계정에는 포인트를 사용할 수 없어요")
         coupon = _selected_coupon(repo, merchant["id"], payload.coupon_id, payload.user_coupon_id, profile.id)
@@ -699,7 +732,7 @@ def purchase(payload: VoucherPurchaseRequest, token: str = Depends(bearer_token)
         order = repo.client.rest_post("payment_orders", {
             "order_id": order_id, "checkout_token": checkout_token, "user_id": profile.id,
             "merchant_id": merchant["id"], "product_id": None, "voucher_product_id": product["id"],
-            "merchant_name": merchant["name"], "product_name": product["name"], "amount": amount,
+            "merchant_name": merchant["name"], "product_name": units["product_name"], "amount": amount,
             "gross_amount": gross_amount, "coupon_id": coupon["id"] if coupon else None,
             "user_coupon_id": coupon.get("_user_coupon_id") if coupon else None,
             "coupon_discount_amount": int(quote["coupon_discount_amount"]),
@@ -707,10 +740,10 @@ def purchase(payload: VoucherPurchaseRequest, token: str = Depends(bearer_token)
             "requested_point_amount": 0,
             "status": "ready", "pay_type": "voucher", "voucher_count": total_count,
             "requested_payment_method": product.get("kiwoom_pay_method") or "TOTAL",
-            "paid_voucher_count": int(product["voucher_count"]),
-            "bonus_voucher_count": int(product.get("bonus_count") or 0),
+            "paid_voucher_count": units["paid"],
+            "bonus_voucher_count": units["bonus"],
             # Paid vouchers conserve the exact charged KRW; bonus vouchers carry zero purchase cost.
-            "voucher_purchase_price": str(per_voucher_price(amount, int(product["voucher_count"]))),
+            "voucher_purchase_price": str(per_voucher_price(amount, units["paid"])),
         })[0]
         _reserve_issued_coupon(repo, order, coupon, profile.id, merchant["id"])
         return {"ok": True, "data": {
@@ -719,7 +752,9 @@ def purchase(payload: VoucherPurchaseRequest, token: str = Depends(bearer_token)
             "user_coupon_id": coupon.get("_user_coupon_id") if coupon else None,
             "coupon_discount_amount": int(quote["coupon_discount_amount"]),
             "point_amount": 0, "product_id": product["id"],
-            "product_name": product["name"], "total_count": total_count,
+            "product_name": units["product_name"], "total_count": total_count,
+            "quantity": units["quantity"], "paid_voucher_count": units["paid"],
+            "bonus_voucher_count": units["bonus"],
             "checkout_url": f"{settings.public_api_base_url}/payments/checkout/{checkout_token}",
         }, "error": None}
     except HTTPException:

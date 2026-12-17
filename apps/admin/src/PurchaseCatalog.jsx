@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 // Native ticket values are presentation only; every payable amount still comes from /quote.
 const paymentMethod = product => product.kiwoom_pay_method === 'BANK' ? '계좌이체 전용' : '통합결제창';
 const totalCount = product => product.total_count ?? product.voucher_count + product.bonus_count;
+const MAX_QUANTITY = 30;
 function couponBenefit(data) {
   // The API serializes issued snapshot decimals as strings.
   const value = typeof data.discount_value === 'number' || typeof data.discount_value === 'string'
@@ -43,6 +44,8 @@ export default function PurchaseCatalog({
   const liveScope = useRef(accountScope);
   liveScope.current = accountScope;
   const [points, setPoints] = useState("0");
+  // Units of the chosen product in one order (a bundle is one unit); the API caps it too.
+  const [quantity, setQuantity] = useState(1);
   const [returnNotice, setReturnNotice] = useState('');
   const generation = useRef(0);
   useEffect(() => {
@@ -80,6 +83,7 @@ export default function PurchaseCatalog({
   const payload = item
     ? {
         product_id: item.id,
+        ...(quantity !== 1 ? { quantity } : {}),
         requested_point_amount:
           catalog?.purchase_mode === "subsidized" ? Number(points) : 0,
         ...(couponId
@@ -94,7 +98,7 @@ export default function PurchaseCatalog({
   // Bind display and checkout in render, not only in an effect: an old amount
   // must never remain payable for a render after any source/input changes.
   const signature = item && eligible && sourceScope === accountScope && coupons?.merchant?.id && validPoints
-    ? JSON.stringify([accountScope, item, catalog.purchase_mode, coupons.merchant, coupon, points]) : null;
+    ? JSON.stringify([accountScope, item, catalog.purchase_mode, coupons.merchant, coupon, points, quantity]) : null;
   const currentSignature = useRef(signature);
   currentSignature.current = purchaseActive ? signature : null;
   const quote = signature && priced?.signature === signature ? priced.result : null;
@@ -146,7 +150,7 @@ export default function PurchaseCatalog({
   return (
     <section className="purchase-catalog">
       <header className="catalog-header">
-        {item && <button className="catalog-back" aria-label="상품 다시 선택" onClick={() => change(() => { setItem(null); setCoupon(''); })}><ArrowLeft size={24} /></button>}
+        {item && <button className="catalog-back" aria-label="상품 다시 선택" onClick={() => change(() => { setItem(null); setCoupon(''); setQuantity(1); })}><ArrowLeft size={24} /></button>}
         {!item && onClose && <button className="catalog-back" aria-label="홈으로" onClick={onClose}><ArrowLeft size={24} /></button>}
         <h2>{item ? '할인 선택' : eventsOnly ? '이벤트 식권' : '식권 구매'}</h2>
       </header>
@@ -163,7 +167,7 @@ export default function PurchaseCatalog({
           {eventsOnly && catalog.items.length > 0 && visibleProducts.length === 0 && <p>현재 판매 중인 이벤트 식권이 없어요. 구매 탭에서 전체 상품을 확인하세요.</p>}
           {!item && <div className="purchase-products">
             {visibleProducts.map(product => (
-              <button key={product.id} aria-label={`${product.name} 선택`} className={`product-ticket ${product.is_event ? 'event' : ''}`} onClick={() => change(() => { setItem(product); setCoupon(''); })}>
+              <button key={product.id} aria-label={`${product.name} 선택`} className={`product-ticket ${product.is_event ? 'event' : ''}`} onClick={() => change(() => { setItem(product); setCoupon(''); setQuantity(1); })}>
                 <span className="product-rail" aria-hidden="true"><span>TICKET</span></span>
                 <span className="product-copy">
                   <span className="product-ticket-top"><span>{totalCount(product)}장 식권</span><span className="purchase-pill" aria-hidden="true">구매하기 ›</span></span>
@@ -177,7 +181,16 @@ export default function PurchaseCatalog({
           {item && (
             <div className="purchase-detail">
               <h3 className="discount-product-title">{item.name}</h3>
-              <p className="discount-caption">결제 전에 쿠폰과 포인트를 선택해 주세요.</p>
+              <p className="discount-caption">결제 전에 수량과 쿠폰·포인트를 선택해 주세요.</p>
+              <div className="quantity-stepper" role="group" aria-label="구매 수량">
+                <div className="quantity-copy">
+                  <h3>수량</h3>
+                  <span>식권 {totalCount(item) * quantity}장{item.bonus_count > 0 ? ` (보너스 ${item.bonus_count * quantity}장 포함)` : ''}</span>
+                </div>
+                <button type="button" aria-label="수량 줄이기" disabled={quantity <= 1} onClick={() => change(() => setQuantity(q => Math.max(1, q - 1)))}>−</button>
+                <output aria-label="구매 수량">{quantity}</output>
+                <button type="button" aria-label="수량 늘리기" disabled={quantity >= MAX_QUANTITY} onClick={() => change(() => setQuantity(q => Math.min(MAX_QUANTITY, q + 1)))}>+</button>
+              </div>
               <fieldset className="coupon-options">
                 <legend>쿠폰</legend>
                 <label className={`no-coupon-tile ${coupon === '' ? 'selected' : ''}`}>
@@ -207,12 +220,13 @@ export default function PurchaseCatalog({
                 <div className="points-heading"><h3>포인트</h3><span>보유 {me.point_balance ?? '—'}P</span></div>
                 <label>사용 포인트<input inputMode="numeric" value={points} onChange={e => change(() => setPoints(e.target.value))} /></label>
                 <p>실제 사용 가능 금액은 서버에서 확인합니다.</p>
-                <div className="product-terms"><p>직원 부담 {won(item.employee_pay_amount)}</p><p>회사 지원 합계 {won(item.total_company_subsidy_amount)}</p><p>식당 지원 합계 {won(item.total_restaurant_subsidy_amount)}</p></div>
+                <div className="product-terms"><p>직원 부담 {won(item.employee_pay_amount * quantity)}</p><p>회사 지원 합계 {won(item.total_company_subsidy_amount * quantity)}</p><p>식당 지원 합계 {won(item.total_restaurant_subsidy_amount * quantity)}</p></div>
               </div>}
               {busy && <p role="status">금액 확인 중…</p>}
               {error && signature && <button onClick={() => { setError(''); setRetry(value => value + 1); }}>금액 다시 확인</button>}
               {quote && <div className="purchase-quote" role="status">
                 <p className="quote-merchant">{quote.merchant_name}</p>
+                {Number.isSafeInteger(quote.total_count) && <p className="quote-row"><span>수량</span>{' '}<b>{quote.quantity ?? 1}개 · 식권 {quote.total_count}장</b></p>}
                 <p className="quote-row"><span>상품 금액</span>{' '}<b>{won(quote.gross_amount)}</b></p>
                 <p className="quote-row quote-discount"><span>쿠폰 할인</span>{' '}<b>{won(quote.coupon_discount_amount)}</b></p>
                 {catalog.purchase_mode === 'subsidized' && <p className="quote-row quote-discount"><span>포인트 사용</span>{' '}<b>{Number(quote.point_amount).toLocaleString('ko-KR')}P</b></p>}
@@ -239,11 +253,11 @@ export default function PurchaseCatalog({
         recoveryTarget={recoveryTarget}
         onRecoveryNeeded={onRecoveryNeeded}
         onCheckoutEnded={kind => {
-          generation.current++; setQuote(null); setItem(null); setCoupon(''); setPoints('0'); setError('');
+          generation.current++; setQuote(null); setItem(null); setCoupon(''); setPoints('0'); setQuantity(1); setError('');
           setReturnNotice(kind === 'mobile_cancel' ? '구매 진행을 취소했어요' : kind === 'locally_abandoned' ? '구매 진행을 중단했어요. PG 취소·환불 확정은 아니에요.' : kind === 'verified_closed' ? '이전 주문의 종료를 확인했어요.' : '구매 진행이 종료됐어요');
           onRecoveryEnded?.();
         }}
-        clearQuote={() => { generation.current++; setQuote(null); setItem(null); setCoupon(''); setPoints('0'); }}
+        clearQuote={() => { generation.current++; setQuote(null); setItem(null); setCoupon(''); setPoints('0'); setQuantity(1); }}
         userId={me.user_id}
         refresh={refresh}
         api={api}

@@ -4,6 +4,11 @@ paid  - the restaurant took the money itself (cash, bank transfer): counted as a
 free  - service or compensation: amount 0, never revenue.
 A charge is a voucher order with payment_method MANUAL_PAID / MANUAL_FREE and no provider key, so the provider
 refund path never applies to it. It can be taken back here while none of its vouchers was used.
+
+An employee of a company with an active subsidy contract at this restaurant gets COMPANY vouchers (migration 0095):
+a subsidized order (pay_type 'subsidized') carrying the contract's company / restaurant subsidy per voucher, used by
+the app's company QR (consume_subsidized_voucher) and billed to the company like a bought subsidized voucher.
+paid = what the employee paid (default: product price - company - restaurant subsidy), free = the employee paid 0.
 """
 import re
 from uuid import UUID
@@ -37,6 +42,7 @@ _RPC_ERRORS = {
     "MANUAL_CHARGE_ALREADY_USED": (409, "이미 사용한 식권이 있어 회수할 수 없어요"),
 }
 _MIGRATION_MESSAGE = "식권충전을 쓰려면 DB 설정(0090)이 필요해요"
+SUBSIDY_MEMBER_TYPE = "보조금 회사 직원"
 
 
 def is_manual_charge(order: dict) -> bool:
@@ -92,22 +98,39 @@ def _products(repo: JoinRepository, merchant_id: str) -> list[dict]:
     return [{"id": row["id"], "name": row.get("name") or "식권", "unit_price": _unit_price(row)} for row in rows]
 
 
-def _balance(repo: JoinRepository, user_id: str, merchant_id: str) -> int:
-    """Unused vouchers of the member's own at this restaurant (the same count the app shows)."""
+def _balance(repo: JoinRepository, user_id: str, merchant_id: str, company_id: str | None = None) -> int:
+    """Unused vouchers at this restaurant of the wallet a charge goes to: the member's own (company_id null),
+    or for a subsidized employee the company's (the ones the app's company QR uses)."""
     rows = repo.client.rest_get("vouchers", {
         "select": "id", "user_id": f"eq.{user_id}", "merchant_id": f"eq.{merchant_id}",
-        "status": "eq.unused", "company_id": "is.null", "limit": "1000",
+        "status": "eq.unused", "company_id": f"eq.{company_id}" if company_id else "is.null", "limit": "1000",
     })
     return len(rows)
 
 
-def _charge_row(order: dict, users: dict[str, dict], used: dict[str, int]) -> dict:
+def _subsidy_contract(repo: JoinRepository, member: dict, merchant_id: str) -> dict | None:
+    """The active subsidy contract of the member's company here (same test as the DB function), else None."""
+    if member.get("role") != "employee" or not member.get("company_id"):
+        return None
+    rows = repo.client.rest_get("merchant_companies", {
+        "select": "company_id,subsidy_enabled,company_subsidy_amount,restaurant_subsidy_amount,status",
+        "merchant_id": f"eq.{merchant_id}", "company_id": f"eq.{member['company_id']}", "status": "eq.active",
+        "subsidy_enabled": "is.true", "limit": "1",
+    })
+    return rows[0] if rows and rows[0].get("subsidy_enabled") else None
+
+
+def _charge_row(order: dict, users: dict[str, dict], used: dict[str, int], companies: dict[str, str] | None = None) -> dict:
+    companies = companies or {}
     manual = (order.get("provider_response") or {}).get("manual") or {}
     revoked = (order.get("provider_response") or {}).get("manual_revoked") or {}
     member = users.get(str(order.get("user_id")), {})
     by = users.get(str(manual.get("charged_by")), {})
     used_count = used.get(str(order["id"]), 0)
     status = "revoked" if order.get("status") == "canceled" else "active"
+    company_mode = order.get("pay_type") == "subsidized"
+    company_subsidy = int(order.get("company_subsidy_amount") or 0) if company_mode else 0
+    quantity = int(order.get("voucher_count") or 0)
     return {
         "order_id": order.get("order_id"), "created_at": order.get("approved_at") or order.get("created_at"),
         "kind": "paid" if str(order.get("payment_method")).upper() == "MANUAL_PAID" else "free",
@@ -117,12 +140,16 @@ def _charge_row(order: dict, users: dict[str, dict], used: dict[str, int]) -> di
         "memo": manual.get("memo"), "charged_by": by.get("display_name") or "-",
         "status": status, "revoke_reason": revoked.get("reason"), "revoked_at": revoked.get("revoked_at"),
         "can_revoke": status == "active" and used_count == 0,
+        "mode": "company" if company_mode else "personal",
+        "company_name": companies.get(str(order.get("company_id"))) if company_mode else None,
+        "company_subsidy_amount": company_subsidy, "company_charge_amount": company_subsidy * quantity,
     }
 
 
 def _charges(repo: JoinRepository, merchant_id: str, limit: int) -> list[dict]:
     orders = repo.client.rest_get("payment_orders", {
-        "select": "id,order_id,user_id,amount,status,payment_method,voucher_count,voucher_purchase_price,provider_response,approved_at,created_at",
+        "select": "id,order_id,user_id,amount,status,pay_type,company_id,company_subsidy_amount,payment_method,voucher_count,"
+                  "voucher_purchase_price,provider_response,approved_at,created_at",
         "merchant_id": f"eq.{merchant_id}", "payment_method": f"in.({','.join(MANUAL_METHODS)})",
         "status": "in.(done,canceled)", "order": "created_at.desc", "limit": str(limit),
     })
@@ -137,7 +164,10 @@ def _charges(repo: JoinRepository, merchant_id: str, limit: int) -> list[dict]:
         str(((row.get("provider_response") or {}).get("manual") or {}).get("charged_by")) for row in orders} - {"None"})
     users = {str(row["id"]): row for row in repo.client.rest_get("app_users", {
         "select": "id,display_name,phone", "id": f"in.({','.join(people)})"})} if people else {}
-    return [_charge_row(order, users, used) for order in orders]
+    company_ids = sorted({str(row["company_id"]) for row in orders if row.get("pay_type") == "subsidized" and row.get("company_id")})
+    companies = {str(row["id"]): row.get("name") for row in repo.client.rest_get("companies", {
+        "select": "id,name", "id": f"in.({','.join(company_ids)})"})} if company_ids else {}
+    return [_charge_row(order, users, used, companies) for order in orders]
 
 
 def _guard(call):
@@ -186,10 +216,20 @@ def voucher_charge_member(phone: str = Query(min_length=9, max_length=20), token
         if member.get("company_id"):
             found = repo.client.rest_get("companies", {"select": "name", "id": f"eq.{member['company_id']}", "limit": "1"})
             company = found[0].get("name") if found else None
+        contract = _subsidy_contract(repo, member, merchant_id)
+        if contract is None:
+            member_type = "회사 직원" if member.get("role") == "employee" else "개인 회원"
+            subsidy = {"charge_mode": "personal", "company_subsidy_amount": 0, "restaurant_subsidy_amount": 0}
+        else:
+            # Goes into the company (subsidy) vouchers the app's company QR uses, so that is the balance shown.
+            member_type = SUBSIDY_MEMBER_TYPE
+            subsidy = {"charge_mode": "company", "company_subsidy_amount": int(contract.get("company_subsidy_amount") or 0),
+                       "restaurant_subsidy_amount": int(contract.get("restaurant_subsidy_amount") or 0)}
         return {"ok": True, "data": {
             "user_id": member["id"], "name": _masked_name(member.get("display_name")), "phone": _masked_phone(member.get("phone")),
-            "member_type": "회사 직원" if member.get("role") == "employee" else "개인 회원", "company_name": company,
-            "voucher_balance": _balance(repo, member["id"], merchant_id),
+            "member_type": member_type, "company_name": company,
+            "voucher_balance": _balance(repo, member["id"], merchant_id, member["company_id"] if contract else None),
+            **subsidy,
         }, "error": None}
     return _guard(run)
 

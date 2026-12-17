@@ -176,4 +176,53 @@ void main() {
     expect(stops, 0);
     expect(store.load('user-1'), isNotNull);
   });
+
+  test('paid order with a confirmer: confirmed, record removed (no lingering banner)',
+      () async {
+    final store = await _store();
+    final confirmed = <String>[];
+    final outcome = await settleClosedCheckout(
+      payment: _payment,
+      store: store,
+      readRecovery: (_, __) async => {..._ready(), 'status': 'done', 'recovery_action': 'complete'},
+      abandon: (_, __) async => fail('a paid order is never stopped'),
+      confirm: (orderId, amount) async {
+        confirmed.add('$orderId:$amount');
+        return {'status': 'done'};
+      },
+      sleep: (_) async {},
+    );
+    expect(outcome, PendingSettleOutcome.completed);
+    expect(confirmed, ['GE-V-ORDER1:100']);
+    expect(store.load('user-1'), isNull);
+  });
+
+  test('paid order whose confirm fails keeps the record', () async {
+    final store = await _store();
+    final outcome = await settleClosedCheckout(
+      payment: _payment,
+      store: store,
+      readRecovery: (_, __) async => {..._ready(), 'status': 'done', 'recovery_action': 'complete'},
+      abandon: (_, __) async => _stopped(),
+      confirm: (_, __) async => throw Exception('offline'),
+      sleep: (_) async {},
+    );
+    expect(outcome, PendingSettleOutcome.paid);
+    expect(store.load('user-1'), isNotNull);
+  });
+
+  test('refunded order: nothing waits for approval, the record is removed', () async {
+    for (final status in ['refunded', 'refund_processing']) {
+      final store = await _store();
+      final outcome = await settleClosedCheckout(
+        payment: _payment,
+        store: store,
+        readRecovery: (_, __) async => {..._ready(), 'status': status},
+        abandon: (_, __) async => fail('a refunded order is never stopped'),
+        sleep: (_) async {},
+      );
+      expect(outcome, PendingSettleOutcome.cleared, reason: status);
+      expect(store.load('user-1'), isNull, reason: status);
+    }
+  });
 }

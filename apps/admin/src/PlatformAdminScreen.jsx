@@ -1,6 +1,6 @@
 // Platform admin screen built on the astryx design system (pilot, D-27).
 // Loaded lazily from main.jsx so the other admin roles never download astryx.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
 import '@astryxdesign/theme-matcha/theme.css';
@@ -153,7 +153,101 @@ function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany }) {
   </Panel>;
 }
 
-export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany, themeId = 'default', themeSaving = false, onChangeTheme, onChangePassword }) {
+// 취소 후 승인(자동환불): Kiwoom approvals that arrived after the buyer had given up the order (0096).
+export const LATE_APPROVAL_STATUS = {
+  not_attempted: ['warning', '환불 대기'],
+  provider_in_flight: ['warning', '환불 요청 중 · 결과 확인 필요'],
+  succeeded: ['success', '자동 환불됨'],
+  failed: ['error', '환불 실패'],
+  reconciliation_required: ['error', '결과 확인 필요'],
+  review_required: ['warning', '확인 필요'],
+};
+export const LATE_APPROVAL_REVIEW_REASON = {
+  CPID_MISMATCH: '다른 가맹점(CPID) 거래',
+  ORDER_NOT_FOUND: '주문 없음',
+  ORDER_NOT_CANCELED: '주문이 취소·실패 상태가 아님',
+  AMOUNT_MISMATCH: '금액 불일치',
+  PAYMENT_METHOD_MISMATCH: '결제수단 불일치',
+  ORDER_HAS_APPROVAL: '같은 주문에 다른 승인 있음',
+  VOUCHERS_ISSUED: '식권이 발급됨',
+  ORDER_HAS_REFUND: '같은 주문에 환불 기록 있음',
+  ORDER_STOP_UNPROVEN: '취소·포기 기록 없음',
+};
+
+function kstTime(value) {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime())
+    ? date.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : '-';
+}
+
+export function lateApprovalResultMessage(result) {
+  const status = result?.status;
+  if (status === 'succeeded') return result.attempted ? '키움페이 결제를 취소(환불)했어요.' : '이미 환불된 거래예요.';
+  if (status === 'review_required') return `자동 환불 대상이 아니에요: ${LATE_APPROVAL_REVIEW_REASON[result.review_reason] ?? result.review_reason ?? '확인 필요'}. 키움페이 관리자에서 직접 확인해 주세요.`;
+  if (status === 'failed') return `키움페이가 취소를 거절했어요: ${result.failure_message ?? result.failure_code ?? ''}`.trim();
+  if (status === 'reconciliation_required' || status === 'provider_in_flight') return '취소 결과를 확인하지 못했어요. 다시 보내지 말고 키움페이 관리자에서 거래 상태를 확인해 주세요.';
+  return '처리 결과를 확인하지 못했어요.';
+}
+
+function LateApprovalPanel({ busy, onLoad, onRefund }) {
+  const [items, setItems] = useState(null);
+  const [problem, setProblem] = useState('');
+  const [notice, setNotice] = useState('');
+  const [sending, setSending] = useState('');
+
+  async function load() {
+    setProblem('');
+    try { setItems(await onLoad()); } catch (loadError) { setItems([]); setProblem(loadError.message); }
+  }
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function refund(item) {
+    const order = item.order?.order_id ?? '주문 없음';
+    if (!window.confirm(`거래 ${item.transaction_id} (${order}, ${Number(item.amount).toLocaleString('ko-KR')}원)을 키움페이에서 취소(환불)할까요?\n주문 상태를 다시 확인하고, 자동 환불 대상일 때만 취소를 보내요.`)) return;
+    setSending(item.id); setProblem(''); setNotice('');
+    try {
+      const result = await onRefund(item.id);
+      await load();
+      (result?.status === 'succeeded' ? setNotice : setProblem)(lateApprovalResultMessage(result));
+    } catch (refundError) { setProblem(refundError.message); } finally { setSending(''); }
+  }
+
+  const list = items ?? [];
+  return <Panel>
+    <VStack gap={4}>
+      <HStack gap={2} align="center">
+        <Heading level={2}>취소 후 승인(자동환불)</Heading>
+        <Badge variant={list.some((i) => i.status !== 'succeeded') ? 'warning' : 'neutral'} label={`${list.length}건`} />
+        <div style={{ flex: 1 }} />
+        <Button variant="secondary" label="취소 후 승인 다시 조회" onClick={load} isDisabled={busy || !!sending} />
+      </HStack>
+      <Text color="secondary">앱에서 결제를 취소한 뒤 은행 이체 등이 늦게 승인된 거래예요. 취소·포기가 확인된 주문은 자동으로 키움페이 취소(환불)하고, 판단할 수 없는 건은 「확인 필요」로 남겨요.</Text>
+      {problem && <Banner status="error" title={problem} />}
+      {notice && <Banner status="success" title={notice} />}
+      {items === null
+        ? <Text color="secondary">불러오는 중이에요.</Text>
+        : list.length === 0
+          ? <Text color="secondary">취소 후 승인된 거래가 없어요.</Text>
+          : <Table
+              data={list}
+              dividers="rows"
+              verticalAlign="middle"
+              columns={[
+                { key: 'received_at', header: '승인 수신', width: pixel(150), renderCell: (i) => <Text>{kstTime(i.received_at)}</Text> },
+                { key: 'order', header: '주문', width: proportional(3), renderCell: (i) => <VStack gap={0}><Text weight="semibold">{i.order?.product_name ?? '-'}</Text><Text color="secondary" size="sm">{i.order?.order_id ?? '-'} · {i.order?.merchant_name ?? ''}</Text></VStack> },
+                { key: 'transaction', header: '거래', width: proportional(2), renderCell: (i) => <VStack gap={0}><Text>{`${Number(i.amount).toLocaleString('ko-KR')}원 · ${i.payment_method}${i.bank_name ? ` (${i.bank_name})` : ''}`}</Text><Text color="secondary" size="sm">{i.transaction_id}</Text></VStack> },
+                { key: 'status', header: '상태', width: proportional(2), renderCell: (i) => { const [variant, label] = LATE_APPROVAL_STATUS[i.status] ?? ['neutral', i.status]; return <VStack gap={1}><Badge variant={variant} label={label} />{i.refund?.review_reason && <Text color="secondary" size="sm">{LATE_APPROVAL_REVIEW_REASON[i.refund.review_reason] ?? i.refund.review_reason}</Text>}{i.refund?.failure_message && <Text color="secondary" size="sm">{i.refund.failure_message}</Text>}</VStack>; } },
+                { key: 'action', header: '처리', width: pixel(150), renderCell: (i) => i.can_retry
+                  ? <Button variant="secondary" label={sending === i.id ? '환불 요청 중…' : i.status === 'not_attempted' ? '환불하기' : '환불 재시도'} onClick={() => refund(i)} isDisabled={busy || !!sending} />
+                  : <Text color="secondary" size="sm">{i.status === 'succeeded' ? kstTime(i.refund?.completed_at) : '키움페이에서 확인'}</Text> },
+              ]}
+            />}
+    </VStack>
+  </Panel>;
+}
+
+export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany, onLoadLateApprovals, onRefundLateApproval, themeId = 'default', themeSaving = false, onChangeTheme, onChangePassword }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The astryx screen follows only the light/dark side of the chosen admin theme.
   const dark = themeById(themeId).scheme === 'dark';
@@ -266,6 +360,8 @@ export default function PlatformAdminScreen({ email, me, merchants, busy, error,
               />}
             </VStack>
           </Panel>
+
+          {onLoadLateApprovals && onRefundLateApproval && <LateApprovalPanel busy={busy} onLoad={onLoadLateApprovals} onRefund={onRefundLateApproval} />}
 
           {onLoadCompanies && <CompanyPicker merchants={items} busy={busy} onLoadCompanies={onLoadCompanies} onOpenCompany={onOpenCompany} />}
 

@@ -2687,6 +2687,7 @@ class _PendingPaymentRecoveryScreenState
       case PendingSettleOutcome.cleared:
         Navigator.of(context).pop(false);
       case PendingSettleOutcome.paid:
+      case PendingSettleOutcome.completed:
         await _confirm();
       case PendingSettleOutcome.unknown:
         setState(() => _error =
@@ -3053,6 +3054,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       widget.onRefresh(),
       _ignoreTodayMenuError(menuFuture),
       _ignoreCouponError(couponFuture),
+      _loadPendingPayment(),
     ]);
   }
 
@@ -3138,10 +3140,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         readRecovery: api.getPaymentRecovery,
         abandon: api.abandonCheckout,
         allowAbandon: age > const Duration(minutes: 2),
+        confirm: (orderId, amount) =>
+            api.confirmPayment(orderId: orderId, amount: amount),
       );
       if (!mounted || widget.session.uid != expectedUid) return;
-      if (outcome == PendingSettleOutcome.cleared) {
+      if (outcome == PendingSettleOutcome.cleared ||
+          outcome == PendingSettleOutcome.completed) {
         setState(() => _pendingLoad = null);
+        // Paid: the vouchers are in, so show the new balance at once.
+        if (outcome == PendingSettleOutcome.completed) {
+          unawaited(widget.onRefresh());
+        }
         return;
       }
     }
@@ -5986,6 +5995,8 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
         store: store,
         readRecovery: api.getPaymentRecovery,
         abandon: api.abandonCheckout,
+        confirm: (orderId, amount) =>
+            api.confirmPayment(orderId: orderId, amount: amount),
       );
     }());
   }

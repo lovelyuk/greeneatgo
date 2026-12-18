@@ -6,9 +6,11 @@
 // clears itself for the next guest. One scan = one voucher; the server binds
 // the QR's one-time nonce to the idempotency key, so a double scan never
 // charges twice.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { classifyScan, counterResultView, isRepeatScan, scanKeyChar, counterHistoryText } from './counterScan.js';
-import { installCounterManifest, keepScreenAwake, unlockAudio, LOGOUT_HOLD_MS } from './counterKiosk.js';
+import { installCounterManifest, keepScreenAwake, unlockAudio } from './counterKiosk.js';
+import { Settings } from 'lucide-react';
+import { tvBridge, tvUpdateView, TV_APK_ADDRESS } from './counterTv.js';
 import './counter.css';
 
 const RESET_AFTER_MS = 4000;
@@ -25,13 +27,82 @@ export default function CounterScanApp({ supabase, apiBaseUrl }) {
     const { data } = supabase.auth.onAuthStateChange((_e, next) => setSession(next));
     return () => data.subscription.unsubscribe();
   }, [supabase]);
+  const app = useTvApp();
   if (booting) return <main className="counter-app counter-center">불러오는 중…</main>;
   if (!supabase || !apiBaseUrl) return <main className="counter-app counter-center">설정이 없어 사용할 수 없어요.</main>;
-  if (!session) return <CounterLogin supabase={supabase} />;
-  return <CounterScanner session={session} apiBaseUrl={apiBaseUrl} onLogout={() => supabase.auth.signOut({ scope: 'local' })} />;
+  if (!session) return <CounterSignedOut supabase={supabase} app={app} />;
+  return <CounterScanner session={session} apiBaseUrl={apiBaseUrl} app={app} onLogout={() => supabase.auth.signOut({ scope: 'local' })} />;
 }
 
-function CounterLogin({ supabase }) {
+// The TV app's updater (if this page runs inside it): one check when the screen opens, then on request.
+function useTvApp() {
+  const tv = useMemo(() => tvBridge(), []);
+  const [update, setUpdate] = useState({ state: 'idle' });
+  useEffect(() => {
+    if (tv.kind !== 'app') return undefined;
+    const onState = (event) => setUpdate(event.detail ?? {});
+    window.addEventListener('bapdaeri-tv', onState);
+    tv.check();
+    return () => window.removeEventListener('bapdaeri-tv', onState);
+  }, [tv]);
+  return { tv, update };
+}
+
+// App version and update. Inside the TV app the app checks, downloads and installs by itself;
+// in a browser the page is always current, so the button just reloads it.
+function AppUpdateSection({ app }) {
+  const { tv, update } = app;
+  if (tv.kind === 'app') {
+    const view = tvUpdateView(update, tv);
+    return <section className="counter-set-block" aria-label="앱 업데이트">
+      <h3>앱 업데이트<small>지금 버전 {tv.version || '-'}</small></h3>
+      <p className={`counter-set-update ${view.error ? 'error' : ''} ${view.highlight ? 'new' : ''}`} role="status">{view.text}</p>
+      {view.action && <button type="button" className={view.highlight ? 'primary' : ''} onClick={() => (view.action === 'install' ? tv.install() : tv.check())}>{view.label}</button>}
+    </section>;
+  }
+  if (tv.kind === 'old-app') return <section className="counter-set-block" aria-label="앱 업데이트">
+    <h3>앱 업데이트<small>지금 버전 {tv.version}</small></h3>
+    <p className="counter-set-update new" role="status">이 TV 앱은 자동 업데이트가 없는 예전 버전이에요. 새 버전을 한 번만 직접 설치해 주세요. 그다음부터는 여기서 업데이트할 수 있어요.</p>
+    <p className="counter-set-address">{TV_APK_ADDRESS}</p>
+  </section>;
+  return <section className="counter-set-block" aria-label="앱 업데이트">
+    <h3>업데이트</h3>
+    <p className="counter-set-update" role="status">웹 화면은 열 때마다 최신 버전이에요. 화면이 이상하면 새로 불러와 주세요.</p>
+    <button type="button" onClick={() => window.location.reload()}>업데이트 확인 (새로 불러오기)</button>
+  </section>;
+}
+
+// The settings popup. Signed out it is the whole screen's only control: log in, or check for an update.
+function CounterSettings({ app, onClose, children, title, note }) {
+  const box = useRef(null);
+  useEffect(() => {
+    if (!onClose) return undefined;
+    box.current?.querySelector('[data-autofocus]')?.focus?.();
+    const onKey = (event) => { if (event.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return <div className="counter-set-backdrop" onMouseDown={(event) => { if (onClose && event.target === event.currentTarget) onClose(); }}>
+    <div className="counter-set" role="dialog" aria-modal="true" aria-labelledby="counter-set-title" ref={box}>
+      <div className="counter-set-head">
+        <div><h1 id="counter-set-title">{title}</h1>{note && <p>{note}</p>}</div>
+        {onClose && <button type="button" className="counter-set-close" onClick={onClose} aria-label="닫기" data-autofocus>닫기</button>}
+      </div>
+      <div className="counter-set-body">
+        {children}
+        <div className="counter-set-side">
+          <AppUpdateSection app={app} />
+          {app.tv.rotate && <section className="counter-set-block" aria-label="화면 방향">
+            <h3>화면 방향</h3>
+            <button type="button" onClick={() => app.tv.rotate()}>화면 90° 돌리기</button>
+          </section>}
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
+function CounterSignedOut({ supabase, app }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError('');
@@ -39,31 +110,27 @@ function CounterLogin({ supabase }) {
     if (err) setError('이메일 또는 비밀번호를 확인해 주세요.');
     setBusy(false);
   }
-  return <main className="counter-app counter-center">
-    <form className="counter-login" onSubmit={submit}>
-      <img src="/brand/bapdaeri_full_counter_light.png" alt="밥대리" />
-      <h1>식권 스캔 카운터</h1>
-      <p>식당관리자 계정으로 로그인해 주세요.</p>
-      <label>이메일<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required /></label>
-      <label>비밀번호<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
-      {error && <p role="alert">{error}</p>}
-      <button disabled={busy}>로그인</button>
-    </form>
+  return <main className="counter-app counter-ready counter-signedout">
+    <section className="counter-stage" aria-hidden="true" inert=""><ReadyGuide /><div className="counter-wave" /></section>
+    <CounterSettings app={app} title="식권 스캔 카운터" note="식당관리자 계정으로 로그인해 주세요.">
+      <form className="counter-login" onSubmit={submit}>
+        <label>이메일<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required /></label>
+        <label>비밀번호<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>로그인</button>
+      </form>
+    </CounterSettings>
   </main>;
 }
 
-// Press and hold (1.5 s) so a stray tap at the counter cannot log out.
-function HoldButton({ onHold, label, hint }) {
-  const timer = useRef(null), [holding, setHolding] = useState(false);
-  const start = e => { e.preventDefault(); setHolding(true); timer.current = setTimeout(() => { setHolding(false); onHold(); }, LOGOUT_HOLD_MS); };
-  const stop = () => { clearTimeout(timer.current); setHolding(false); };
+// Logging out takes two presses inside the popup, so neither a stray tap nor a held remote button does it.
+function LogoutButton({ onLogout }) {
+  const [armed, setArmed] = useState(false), timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
-  return <button type="button" className={`counter-hold ${holding ? 'holding' : ''}`} aria-label={hint} title={hint}
-    onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-    onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) start(e); }} onKeyUp={stop}
-    style={{ '--hold-ms': `${LOGOUT_HOLD_MS}ms` }}>
-    <span className="counter-hold-fill" aria-hidden="true" />{label}
-  </button>;
+  return <button type="button" className={armed ? 'danger' : ''} onClick={() => {
+    if (armed) { clearTimeout(timer.current); onLogout(); return; }
+    setArmed(true); timer.current = setTimeout(() => setArmed(false), 5000);
+  }}>{armed ? '한 번 더 누르면 로그아웃돼요' : '로그아웃'}</button>;
 }
 
 // The mascot art (public/counter/mascot-*.webp) is decoration: every word on the
@@ -100,13 +167,15 @@ function ReadyGuide() {
   </div>;
 }
 
-function CounterScanner({ session, apiBaseUrl, onLogout }) {
+function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
   const buffer = useRef(''), idle = useRef(null), resetTimer = useRef(null), inFlight = useRef(false), submit = useRef(null), lastUsed = useRef(null);
   const [state, setState] = useState({ kind: 'ready' }), [history, setHistory] = useState([]);
   const chime = useRef(typeof Audio !== 'undefined' ? new Audio('/audio/payment-success.mp3') : null);
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [wake, setWake] = useState('pending');
+  const [settings, setSettings] = useState(false);
+  const attention = app.update.state === 'available' || app.update.state === 'confirm' || app.tv.kind === 'old-app';
 
   // Kiosk: keep the tablet screen on, watch the connection, check the chime.
   useEffect(() => keepScreenAwake({ onChange: setWake }), []);
@@ -183,14 +252,24 @@ function CounterScanner({ session, apiBaseUrl, onLogout }) {
   submit.current = redeem;
 
   return <main className={`counter-app counter-${state.kind}`}>
-    <header className="counter-head">
-      <strong>식권 스캔 카운터</strong>
-      <div className="counter-head-right">
-        <span className={`counter-net ${online ? 'on' : 'off'}`} role="status" aria-label={online ? '인터넷 연결됨' : '인터넷 연결 끊김'}><i aria-hidden="true" />{online ? '연결됨' : '연결 끊김'}</span>
-        {wake === 'off' && <span className="counter-net warn" title="화면 꺼짐 방지가 해제됐어요">화면 꺼짐 주의</span>}
-        <HoldButton onHold={onLogout} label="로그아웃" hint="길게 눌러 로그아웃" />
+    <button type="button" className={`counter-gear ${attention ? 'attention' : ''}`} onClick={() => setSettings(true)} aria-label={attention ? '설정 (새 버전이 있어요)' : '설정'} title="설정"><Settings aria-hidden="true" /></button>
+    {settings && <CounterSettings app={app} title="설정" onClose={() => setSettings(false)}>
+      <div className="counter-set-main">
+        <section className="counter-set-block" aria-label="로그인 계정">
+          <h3>로그인 계정</h3>
+          <p className="counter-set-account">{session.user?.email ?? '-'}</p>
+          <LogoutButton onLogout={onLogout} />
+        </section>
+        <section className="counter-set-block" aria-label="상태">
+          <h3>상태</h3>
+          <div className="counter-set-chips">
+            <span className={`counter-net ${online ? 'on' : 'off'}`} role="status" aria-label={online ? '인터넷 연결됨' : '인터넷 연결 끊김'}><i aria-hidden="true" />{online ? '인터넷 연결됨' : '인터넷 연결 끊김'}</span>
+            {wake === 'off' && app.tv.kind === 'web' && <span className="counter-net warn" title="화면 꺼짐 방지가 해제됐어요">화면 꺼짐 주의</span>}
+            {soundBlocked && <span className="counter-net warn">효과음 꺼짐</span>}
+          </div>
+        </section>
       </div>
-    </header>
+    </CounterSettings>}
     {!online && <div className="counter-banner offline" role="alert">인터넷 연결이 끊겼어요. 와이파이를 확인해 주세요. 연결되면 자동으로 다시 찍을 수 있어요.</div>}
     {online && soundBlocked && <button type="button" className="counter-banner sound" onClick={enableSound}>🔈 효과음이 꺼져 있어요. 눌러서 소리 켜기</button>}
     <section className="counter-stage" aria-live="assertive">

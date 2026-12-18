@@ -18,6 +18,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -39,6 +40,9 @@ import android.widget.Toast;
  * A TV mounted upright: Google TV never turns the picture, so the app turns its own
  * screen. Hold the remote's OK button (or press MENU) to turn it a quarter each time;
  * the choice is remembered. The page then sees an upright screen and lays itself out for it.
+ *
+ * The page's settings popup talks to the app through {@code window.BapdaeriTv}: the installed
+ * version, "check for an update", "install it" (see Updater) and "turn the screen".
  */
 public class MainActivity extends Activity {
     static final String COUNTER_URL = "https://greeneatgo.vercel.app/counter";
@@ -108,6 +112,35 @@ public class MainActivity extends Activity {
         }
         AutoStart.startWakeService(this);
         askAutoStartOnce();
+        // Update progress goes to the page, which shows it in its settings popup.
+        Updater.listen(json -> handler.post(() -> {
+            if (web != null) {
+                web.evaluateJavascript("window.dispatchEvent(new CustomEvent('bapdaeri-tv',{detail:" + json + "}))", null);
+            }
+        }));
+    }
+
+    /** Called by the counter page. Every method does one fixed thing: the page cannot pass an address or a file. */
+    private final class Bridge {
+        @JavascriptInterface
+        public String info() {
+            return Updater.info();
+        }
+
+        @JavascriptInterface
+        public void checkUpdate() {
+            Updater.check();
+        }
+
+        @JavascriptInterface
+        public void installUpdate() {
+            Updater.install(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void rotate() {
+            handler.post(MainActivity.this::turnScreen);
+        }
     }
 
     /**
@@ -222,6 +255,7 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         // Lets the page know it runs inside this app (screen is kept on natively).
         settings.setUserAgentString(settings.getUserAgentString() + " BapdaeriCounterTV/" + BuildConfig.VERSION_NAME);
+        web.addJavascriptInterface(new Bridge(), "BapdaeriTv");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -313,6 +347,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Updater.listen(null);
         handler.removeCallbacksAndMessages(null);
         if (web != null) {
             stage.removeView(web);

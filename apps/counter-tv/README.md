@@ -12,6 +12,23 @@ the counter screen need no new APK.
   `app/build/outputs/apk/release/app-release.apk`.
 - Raise `versionCode` in `app/build.gradle.kts` for every new build.
 
+## Updates (the app is not on a store)
+The app updates itself from the counter web site. `Updater` reads
+`https://greeneatgo.vercel.app/counter/app/version.json` (`build`, `version`, `file`, `size`,
+`sha256`), downloads the named file from the same folder, checks the hash and hands it to the
+system installer. The counter page's settings popup (gear, top right) shows the installed
+version and the "업데이트 확인" / "지금 업데이트" buttons through `window.BapdaeriTv`.
+
+Releasing a new build:
+1. Raise `versionCode` / `versionName`, build the release APK.
+2. Copy it to `apps/admin/public/counter/app/bapdaeri-counter-tv.apk` and write the new
+   `build`, `version`, `size`, `sha256` into `version.json` next to it
+   (`apps/admin/test/counterTv.test.js` fails when they do not match).
+3. Merge to main: the web deploy publishes both, and every TV offers the update.
+
+A TV with a build older than 1.3.0 has no updater: install the file once by hand
+(Downloader: `greeneatgo.vercel.app/counter/app/bapdaeri-counter-tv.apk`).
+
 ## Opening when the TV is switched on
 `AutoStart` opens the counter after a boot (`BootReceiver`) and when the TV wakes from
 standby (`WakeService`, a foreground service listening for the screen coming on).

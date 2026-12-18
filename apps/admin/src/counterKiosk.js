@@ -2,7 +2,6 @@
 // - installCounterManifest: makes /counter installable as a full-screen app.
 // - keepScreenAwake: Screen Wake Lock, re-acquired when the tab is visible again.
 // - unlockAudio: probes whether the chime may play without a tap.
-// - holdAction: press-and-hold so a stray tap cannot log the counter out.
 
 export function installCounterManifest(doc = document) {
   const added = [];
@@ -52,5 +51,3 @@ export async function unlockAudio(audio) {
     audio.muted = false; audio.volume = volume;
   }
 }
-
-export const LOGOUT_HOLD_MS = 1500;

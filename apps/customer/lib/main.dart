@@ -627,6 +627,22 @@ bool shouldConfirmPaymentOnResume({
 }) =>
     !externalAppOpened && approvalPending;
 
+/// After a card or security app hands back to us: reload the provider's page
+/// only when the WebView really left it (it navigated to the app's own
+/// `intent:`/custom scheme and shows an error, or shows nothing).
+///
+/// While the provider's page is still on screen it is waiting for the card
+/// app's answer and sends the approval itself. Loading its address again
+/// throws that away: the provider answers "page not found" or starts over, and
+/// the payment is never approved.
+bool shouldReloadProviderPageAfterExternalApp({
+  required Uri? current,
+  required bool pageLost,
+}) =>
+    pageLost ||
+    current == null ||
+    (current.scheme != 'https' && current.scheme != 'http');
+
 bool shouldRetryPaymentConfirmation(ApiException error, int attempt) =>
     error.isPaymentPending && attempt + 1 < paymentConfirmationMaxAttempts;
 
@@ -5719,6 +5735,8 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
   bool _externalLaunchInProgress = false;
   bool _mVaccineExternal = false;
   bool _externalReturnRestored = false;
+  // The WebView itself navigated to a card app's address and lost the page.
+  bool _providerPageLost = false;
   bool _approvalPending = false;
   bool _cancellationAttempted = false;
   bool _checkoutStarted = false;
@@ -5764,6 +5782,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
           final uri = Uri.tryParse(error.url ?? '');
           if (uri != null && uri.scheme == 'intent') {
             if (error.isForMainFrame == true) {
+              _providerPageLost = true;
               _scheduleExternalPageRestore();
             }
             unawaited(_recoverExternalNavigation(uri));
@@ -5880,6 +5899,13 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
       await _controller.reload();
       return;
     }
+    final current = Uri.tryParse(await _controller.currentUrl() ?? '');
+    if (!shouldReloadProviderPageAfterExternalApp(
+        current: current, pageLost: _providerPageLost)) {
+      debugPrint('[GreenEatPaymentWebView] provider page kept after app');
+      return;
+    }
+    _providerPageLost = false;
     final providerUri = _lastProviderWebUri;
     if (providerUri != null) await _controller.loadRequest(providerUri);
   }
@@ -5922,6 +5948,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
       _externalLaunchInProgress = false;
       _mVaccineExternal = false;
       _externalReturnRestored = false;
+      _providerPageLost = false;
       _approvalPending = false;
       _checkoutStarted = false;
       _checkoutTerminated = false;

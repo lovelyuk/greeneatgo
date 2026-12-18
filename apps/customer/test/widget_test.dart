@@ -725,6 +725,27 @@ void main() {
     }
   });
 
+  test('back from a card app: the provider page is reloaded only when the WebView lost it', () {
+    final page = Uri.parse('https://ssl.kiwoompay.co.kr/card/auth.do');
+    // Still on the provider's page: it finishes the approval itself.
+    expect(
+        shouldReloadProviderPageAfterExternalApp(current: page, pageLost: false),
+        isFalse);
+    // The WebView navigated to the card app's address and failed.
+    expect(
+        shouldReloadProviderPageAfterExternalApp(current: page, pageLost: true),
+        isTrue);
+    expect(
+        shouldReloadProviderPageAfterExternalApp(
+            current: Uri.parse(
+                'intent://pay#Intent;scheme=hdcardappcardansimclick;end'),
+            pageLost: false),
+        isTrue);
+    expect(
+        shouldReloadProviderPageAfterExternalApp(current: null, pageLost: false),
+        isTrue);
+  });
+
   test('only the exact mVaccine intent uses history restoration', () {
     expect(
       isMVaccineIntent(

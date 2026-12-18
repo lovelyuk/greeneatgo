@@ -725,6 +725,55 @@ void main() {
     }
   });
 
+  test('back from a card app: the provider page is reloaded only when the WebView lost it', () {
+    final page = Uri.parse('https://ssl.kiwoompay.co.kr/card/auth.do');
+    // Still on the provider's page: it finishes the approval itself.
+    expect(
+        shouldReloadProviderPageAfterExternalApp(current: page, pageLost: false),
+        isFalse);
+    // The WebView navigated to the card app's address and failed.
+    expect(
+        shouldReloadProviderPageAfterExternalApp(current: page, pageLost: true),
+        isTrue);
+    expect(
+        shouldReloadProviderPageAfterExternalApp(
+            current: Uri.parse(
+                'intent://pay#Intent;scheme=hdcardappcardansimclick;end'),
+            pageLost: false),
+        isTrue);
+    expect(
+        shouldReloadProviderPageAfterExternalApp(current: null, pageLost: false),
+        isTrue);
+  });
+
+  testWidgets('a card page alert is shown; a confirm returns what was pressed',
+      (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (c) {
+      context = c;
+      return const SizedBox();
+    })));
+    var alert = showPaymentPageDialog(context, '카드 인증이 완료되었습니다.', confirm: false);
+    await tester.pumpAndSettle();
+    expect(find.text('카드 인증이 완료되었습니다.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('payment-page-dialog-cancel')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('payment-page-dialog-ok')));
+    await tester.pumpAndSettle();
+    expect(await alert, isTrue);
+
+    for (final (key, expected) in [
+      ('payment-page-dialog-ok', true),
+      ('payment-page-dialog-cancel', false),
+    ]) {
+      final answer = showPaymentPageDialog(context, '결제를 진행하시겠습니까?', confirm: true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      expect(await answer, expected);
+    }
+  });
+
   test('only the exact mVaccine intent uses history restoration', () {
     expect(
       isMVaccineIntent(

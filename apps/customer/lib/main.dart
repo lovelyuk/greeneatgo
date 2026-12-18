@@ -627,6 +627,64 @@ bool shouldConfirmPaymentOnResume({
 }) =>
     !externalAppOpened && approvalPending;
 
+/// After a card or security app hands back to us: reload the provider's page
+/// only when the WebView really left it (it navigated to the app's own
+/// `intent:`/custom scheme and shows an error, or shows nothing).
+///
+/// While the provider's page is still on screen it is waiting for the card
+/// app's answer and sends the approval itself. Loading its address again
+/// throws that away: the provider answers "page not found" or starts over, and
+/// the payment is never approved.
+bool shouldReloadProviderPageAfterExternalApp({
+  required Uri? current,
+  required bool pageLost,
+}) =>
+    pageLost ||
+    current == null ||
+    (current.scheme != 'https' && current.scheme != 'http');
+
+/// A message the payment provider's or card company's page raised with
+/// `alert()` / `confirm()`. Returns the answer (always true for an alert).
+///
+/// iOS shows neither by itself inside a WebView: an alert is dropped and a
+/// confirm is answered "no", so a card page that asks before it continues can
+/// never finish.
+Future<bool> showPaymentPageDialog(
+  BuildContext context,
+  String message, {
+  required bool confirm,
+}) async {
+  final answer = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('payment-page-dialog'),
+      backgroundColor: AppColors.card,
+      content: Text(message,
+          style: const TextStyle(
+              fontFamily: 'Pretendard',
+              color: AppColors.fg,
+              fontSize: 15,
+              height: 1.5)),
+      actions: [
+        if (confirm)
+          TextButton(
+            key: const ValueKey('payment-page-dialog-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소', style: TextStyle(color: AppColors.fg2)),
+          ),
+        TextButton(
+          key: const ValueKey('payment-page-dialog-ok'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child:
+              const Text('확인', style: TextStyle(color: AppColors.blueSoft)),
+        ),
+      ],
+    ),
+  );
+  return answer ?? !confirm;
+}
+
 bool shouldRetryPaymentConfirmation(ApiException error, int attempt) =>
     error.isPaymentPending && attempt + 1 < paymentConfirmationMaxAttempts;
 
@@ -5719,6 +5777,8 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
   bool _externalLaunchInProgress = false;
   bool _mVaccineExternal = false;
   bool _externalReturnRestored = false;
+  // The WebView itself navigated to a card app's address and lost the page.
+  bool _providerPageLost = false;
   bool _approvalPending = false;
   bool _cancellationAttempted = false;
   bool _checkoutStarted = false;
@@ -5764,6 +5824,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
           final uri = Uri.tryParse(error.url ?? '');
           if (uri != null && uri.scheme == 'intent') {
             if (error.isForMainFrame == true) {
+              _providerPageLost = true;
               _scheduleExternalPageRestore();
             }
             unawaited(_recoverExternalNavigation(uri));
@@ -5788,7 +5849,27 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
         },
         onNavigationRequest: _navigate,
       ));
+    _showPageMessages();
     _createOrder();
+  }
+
+  /// The card page's own alert()/confirm() (see [showPaymentPageDialog]).
+  void _showPageMessages() {
+    Future<bool> ask(String message, {required bool confirm}) async {
+      debugPrint('[GreenEatPaymentWebView] page ${confirm ? 'confirm' : 'alert'}');
+      if (!mounted) return !confirm;
+      return showPaymentPageDialog(context, message, confirm: confirm);
+    }
+
+    // A platform without these hooks keeps its own behaviour.
+    unawaited(_controller
+        .setOnJavaScriptAlertDialog(
+            (request) async => ask(request.message, confirm: false))
+        .catchError((Object _) {}));
+    unawaited(_controller
+        .setOnJavaScriptConfirmDialog(
+            (request) => ask(request.message, confirm: true))
+        .catchError((Object _) {}));
   }
 
   @override
@@ -5880,6 +5961,13 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
       await _controller.reload();
       return;
     }
+    final current = Uri.tryParse(await _controller.currentUrl() ?? '');
+    if (!shouldReloadProviderPageAfterExternalApp(
+        current: current, pageLost: _providerPageLost)) {
+      debugPrint('[GreenEatPaymentWebView] provider page kept after app');
+      return;
+    }
+    _providerPageLost = false;
     final providerUri = _lastProviderWebUri;
     if (providerUri != null) await _controller.loadRequest(providerUri);
   }
@@ -5922,6 +6010,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
       _externalLaunchInProgress = false;
       _mVaccineExternal = false;
       _externalReturnRestored = false;
+      _providerPageLost = false;
       _approvalPending = false;
       _checkoutStarted = false;
       _checkoutTerminated = false;

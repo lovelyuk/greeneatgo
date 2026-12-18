@@ -150,13 +150,46 @@ test('counter shows clear errors: no voucher, expired, store QR scanned', async 
   expect(calls).toBe(2);
 });
 
-test('zero vouchers: QR tab and home QR button open a purchase popup instead of the QR', async ({ page }) => {
+test('zero vouchers: the QR tab shows a notice with a purchase button where the QR would be, and makes no QR', async ({ page }) => {
   await base(page);
-  let issued = 0;
+  let issued = 0, held = 0;
   await page.route('**/api-fixture/**', async route => {
     const path = new URL(route.request().url()).pathname.replace('/api-fixture', '');
     if (path === '/transactions/member-qr') { issued++; return route.fulfill({ json: { ok: true, data: { code: CODE, expires_at: Math.floor(Date.now() / 1000) + 60, ttl: 60 } } }); }
-    if (path === '/me') return route.fulfill({ json: { ok: true, data: { user_id: user.id, role: 'customer', status: 'active', display_name: '김구매', account_type: 'voucher', voucher_balance: 0, point_balance: 0, voucher_use_history: [], recent_transactions: [] } } });
+    if (path === '/me') return route.fulfill({ json: { ok: true, data: { user_id: user.id, role: 'customer', status: 'active', display_name: '김구매', account_type: 'voucher', voucher_balance: held, point_balance: 0, voucher_use_history: [], recent_transactions: [] } } });
+    return route.fulfill({ json: { ok: true, data: path === '/vouchers/products' ? { purchase_mode: 'voucher', items: [] } : {} } });
+  });
+  await page.goto('/shop');
+  await page.getByLabel('이메일', { exact: true }).fill('fixture@example.invalid');
+  await page.getByLabel('비밀번호', { exact: true }).fill('mock-only-password');
+  await page.getByRole('button', { name: '로그인', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: '구매자 탭' });
+  await page.locator('.ticket-qr').click();                                     // the home card's QR button opens the same tab
+  const notice = page.getByRole('status', { name: 'QR 안내' });
+  await expect(notice.getByRole('heading', { name: '식권이 없어요' })).toBeVisible();
+  await expect(notice).toContainText('식권을 구매하면 이 자리에 QR이 나와요.');
+  await expect(page.getByRole('heading', { name: '내 식권 QR' })).toBeVisible();   // the QR page itself, not a popup over 홈
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('img', { name: '식권 사용 QR 코드' })).toHaveCount(0);
+  expect(issued).toBe(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/shop-qr-notice-empty.png` });
+  await notice.getByRole('button', { name: '식권 구매하기' }).click();
+  await expect(nav.getByRole('button', { name: '구매', exact: true })).toHaveAttribute('aria-current', 'page');
+  expect(issued).toBe(0);
+  // Vouchers were bought: the same tab now shows the QR.
+  held = 2;
+  await nav.getByRole('button', { name: 'QR', exact: true }).click();
+  await expect(page.getByRole('img', { name: '식권 사용 QR 코드' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test('ledger employee: when the company allowance cannot pay now the QR tab says why and makes no QR', async ({ page }) => {
+  await base(page);
+  let issued = 0, meal = { limit_block: { code: 'MONTHLY_LIMIT', message: '이번 달 한도 200,000원을 모두 썼어요' }, windows: [], weekend_allowed: true };
+  await page.route('**/api-fixture/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api-fixture', '');
+    if (path === '/transactions/member-qr') { issued++; return route.fulfill({ json: { ok: true, data: { code: CODE, expires_at: Math.floor(Date.now() / 1000) + 60, ttl: 60 } } }); }
+    if (path === '/me') return route.fulfill({ json: { ok: true, data: { user_id: user.id, role: 'employee', status: 'active', display_name: '김직원', account_type: 'ledger', company: { name: '그린잇' }, voucher_balance: null, personal_voucher_balance: 0, subsidized_voucher_balance: 0, month_used: 200000, monthly_limit: 200000, company_meal: meal, point_balance: 0, voucher_use_history: [], recent_transactions: [] } } });
     return route.fulfill({ json: { ok: true, data: path === '/vouchers/products' ? { purchase_mode: 'voucher', items: [] } : {} } });
   });
   await page.goto('/shop');
@@ -165,19 +198,18 @@ test('zero vouchers: QR tab and home QR button open a purchase popup instead of 
   await page.getByRole('button', { name: '로그인', exact: true }).click();
   const nav = page.getByRole('navigation', { name: '구매자 탭' });
   await nav.getByRole('button', { name: 'QR', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '식권이 없어요' });
-  await expect(dialog).toBeVisible();
-  await expect(page.getByRole('heading', { name: '내 식권 QR' })).toHaveCount(0);
+  const notice = page.getByRole('status', { name: 'QR 안내' });
+  await expect(notice.getByRole('heading', { name: '지금은 회사 식대를 쓸 수 없어요' })).toBeVisible();
+  await expect(notice).toContainText('이번 달 한도 200,000원을 모두 썼어요');
+  await expect(notice.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('img', { name: '식권 사용 QR 코드' })).toHaveCount(0);
   expect(issued).toBe(0);
-  await dialog.getByRole('button', { name: '닫기' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.meal-ticket')).toBeVisible(); // still on 홈
-  await page.locator('.ticket-qr').click(); // home card QR button is guarded too
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: '식권 구매하기' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(nav.getByRole('button', { name: '구매', exact: true })).toHaveAttribute('aria-current', 'page');
-  expect(issued).toBe(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/shop-qr-notice-blocked.png` });
+  // The company can pay again (a new month): leaving and reopening the tab shows the QR.
+  meal = { windows: [], weekend_allowed: true };
+  await nav.getByRole('button', { name: '홈', exact: true }).click();
+  await nav.getByRole('button', { name: 'QR', exact: true }).click();
+  await expect(page.getByRole('img', { name: '식권 사용 QR 코드' })).toBeVisible();
 });
 
 test('counter kiosk: installable manifest, no top bar, offline banner, two-press logout in the settings popup', async ({ page, context }) => {

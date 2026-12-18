@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:greeneatgo_customer/theme/app_colors.dart';
 import 'package:greeneatgo_customer/screens/user_dashboard_shell.dart';
 import 'package:greeneatgo_customer/widgets/dashboard_components.dart';
 
@@ -117,10 +116,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('zero vouchers: QR opens a purchase popup instead of the QR page',
+  testWidgets('zero vouchers: QR opens the QR page (which shows the notice), no popup',
       (tester) async {
-    var qrOpened = 0;
-    var buys = 0;
     await pumpDashboard(
       tester,
       data: <String, dynamic>{
@@ -130,29 +127,13 @@ void main() {
         'voucher_balance': 0,
         'voucher_use_history': const [],
       },
-      onBuyVoucher: () async => buys++,
-      onScanQr: () async => qrOpened++,
+      qrPageBuilder: (close) => const Text('QR 화면', key: ValueKey('qr-page')),
     );
     await tester.tap(find.text('QR').last);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('no-voucher-dialog')), findsOneWidget);
-    expect(find.text('식권이 없어요'), findsOneWidget);
-    final buyButton = tester
-        .widget<FilledButton>(find.byKey(const ValueKey('no-voucher-buy')));
-    expect(buyButton.style?.backgroundColor?.resolve({}), AppColors.blue);
-    expect(qrOpened, 0);
-
-    await tester.tap(find.byKey(const ValueKey('no-voucher-close')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('qr-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('no-voucher-dialog')), findsNothing);
-
-    await tester.ensureVisible(find.byKey(const ValueKey('use-ticket-qr-button')));
-    await tester.tap(find.byKey(const ValueKey('use-ticket-qr-button')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('no-voucher-buy')));
-    await tester.pumpAndSettle();
-    expect(buys, 1);
-    expect(qrOpened, 0);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

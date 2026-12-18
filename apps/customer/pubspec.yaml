@@ -1,7 +1,7 @@
 name: greeneatgo_customer
 description: greeneatGo employee Flutter app
 publish_to: none
-version: 1.0.1+73
+version: 1.0.2+74
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -44,3 +44,8 @@ flutter:
           weight: 700
         - asset: assets/fonts/Pretendard-ExtraBold.otf
           weight: 800
+    # Pretendard Black cut down to the letters of the start-screen poster (5 KB).
+    - family: PretendardPoster
+      fonts:
+        - asset: assets/fonts/PretendardPoster-Black.otf
+          weight: 900

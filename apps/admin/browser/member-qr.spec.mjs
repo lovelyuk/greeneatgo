@@ -180,32 +180,41 @@ test('zero vouchers: QR tab and home QR button open a purchase popup instead of 
   expect(issued).toBe(0);
 });
 
-test('counter kiosk: installable manifest, offline banner, hold-to-logout', async ({ page, context }) => {
+test('counter kiosk: installable manifest, no top bar, offline banner, two-press logout in the settings popup', async ({ page, context }) => {
   await base(page);
   await page.goto('/counter');
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/counter/manifest.webmanifest');
   const manifest = await (await page.request.get('/counter/manifest.webmanifest')).json();
   expect(manifest).toMatchObject({ start_url: '/counter', scope: '/counter', display: 'fullscreen', orientation: 'any' });
   for (const icon of manifest.icons) expect((await page.request.get(icon.src)).status()).toBe(200);
+  // Signed out: the settings popup is the screen, with the login in it and no way to close it.
+  const popup = page.getByRole('dialog');
+  await expect(popup.getByRole('heading', { name: '식권 스캔 카운터' })).toBeVisible();
+  await expect(popup.getByRole('button', { name: '닫기' })).toHaveCount(0);
   await page.getByLabel('이메일').fill('owner@example.invalid');
   await page.getByLabel('비밀번호').fill('mock-only-password');
   await page.getByRole('button', { name: '로그인' }).click();
-  await expect(page.getByRole('status', { name: '인터넷 연결됨' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'QR은 스캐너에 대 주세요' })).toBeVisible();
+  // Signed in: no bar across the top, only the small settings button in the corner.
+  await expect(page.locator('.counter-head, header')).toHaveCount(0);
+  await expect(popup).toHaveCount(0);
+  const gear = page.getByRole('button', { name: '설정' });
+  const box = await gear.boundingBox(), view = page.viewportSize();
+  expect(box.width).toBeLessThanOrEqual(56); expect(box.x + box.width).toBeGreaterThan(view.width - 40); expect(box.y).toBeLessThan(24);
   await context.setOffline(true);
   await expect(page.getByRole('alert').filter({ hasText: '인터넷 연결이 끊겼어요' })).toBeVisible();
-  await expect(page.getByRole('status', { name: '인터넷 연결 끊김' })).toBeVisible();
+  await gear.click();
+  await expect(popup.getByRole('status', { name: '인터넷 연결 끊김' })).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByRole('alert').filter({ hasText: '인터넷 연결이 끊겼어요' })).toHaveCount(0);
-  // A quick tap does not log out; holding does.
-  const logout = page.getByRole('button', { name: '길게 눌러 로그아웃' });
-  await logout.click();
-  await page.waitForTimeout(300);
-  await expect(page.getByRole('heading', { name: 'QR은 스캐너에 대 주세요' })).toBeVisible();
+  await expect(popup.getByRole('status', { name: '인터넷 연결됨' })).toBeVisible();
+  await expect(popup).toContainText('fixture@example.invalid');
+  // One press does not log out; the second does.
+  await popup.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await expect(page.getByLabel('비밀번호')).toHaveCount(0);
   expect(await page.evaluate(() => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName))).toBe(false);
-  const box = await logout.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down(); await page.waitForTimeout(1700); await page.mouse.up();
-  await expect(page.getByRole('heading', { name: '식권 스캔 카운터' })).toBeVisible();
+  await popup.getByRole('button', { name: '한 번 더 누르면 로그아웃돼요' }).click();
+  await expect(popup.getByRole('heading', { name: '식권 스캔 카운터' })).toBeVisible();
   await expect(page.getByLabel('비밀번호')).toBeVisible();
 });
 
@@ -298,10 +307,11 @@ test('counter reads the scanner without a text field: no Enter suffix, focus on 
   await page.keyboard.type(CODE, { delay: 1 });
   await expect(page.getByRole('heading', { name: '식권 1장 사용 완료' })).toBeVisible();
   expect(bodies).toEqual([{ code: CODE }]);
-  // Focus parked on the logout button (a tap, or a TV remote) must not swallow the scan or log out.
+  // Focus parked on the logout button in the open settings popup (a tap, or a TV remote) must not swallow the scan or log out.
   // (Different guests' codes: a repeat of the code just used is ignored for 10 s.)
   const SECOND = '81' + '0'.repeat(37) + '22222222' + '3'.repeat(34), THIRD = '81' + '0'.repeat(37) + '33333333' + '4'.repeat(34);
-  await page.getByRole('button', { name: '길게 눌러 로그아웃' }).focus();
+  await page.getByRole('button', { name: '설정' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '로그아웃', exact: true }).focus();
   await page.keyboard.type(SECOND + '\n', { delay: 1 });
   await expect.poll(() => bodies.length).toBe(2);
   await expect(page.getByLabel('이메일')).toHaveCount(0);

@@ -137,6 +137,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('subsidized employee: the home card counts the vouchers held and offers to buy',
+      (tester) async {
+    await pumpDashboard(tester,
+        data: <String, dynamic>{
+          ...fixture,
+          'voucher_balance': null,
+          'personal_voucher_balance': 0,
+          'subsidized_voucher_balance': 12,
+        },
+        subsidized: true);
+    expect(find.byKey(const ValueKey('ticket-balance-digit-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ticket-balance-digit-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ticket-balance-digit-2')), findsNothing);
+    expect(find.byKey(const ValueKey('buy-ticket-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pay-source-company')), findsNothing);
+
+    // An older server that does not send the count: a dash, as before.
+    await pumpDashboard(tester,
+        data: <String, dynamic>{...fixture, 'personal_voucher_balance': 0},
+        subsidized: true);
+    // One tile holding the dash.
+    expect(find.byKey(const ValueKey('ticket-balance-digit-1')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('vouchers left or ledger employee: QR opens normally', (tester) async {
     var qrOpened = 0;
     await pumpDashboard(

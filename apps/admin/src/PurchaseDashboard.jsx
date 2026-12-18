@@ -130,8 +130,9 @@ export default function PurchaseDashboard({ me, api, supabase, apiBaseUrl, legal
   const rows = dashboardTransactions(me), name = me.display_name || '사용자', isVoucher = me.account_type === 'voucher';
   const avatar = AVATARS[avatarKind(me.role, purchaseMode)];
   // Vouchers the home card counts: a buyer's own, or a subsidized employee's (bought with the company's subsidy, plus any of their own).
-  const subsidized = me.role === 'employee' && purchaseMode === 'subsidized' && me.subsidized_voucher_balance != null;
-  const held = isVoucher ? me.voucher_balance : subsidized ? me.subsidized_voucher_balance + (me.personal_voucher_balance ?? 0) : null;
+  // (A server answer without the separate count falls back to voucher_balance.)
+  const subsidized = me.role === 'employee' && purchaseMode === 'subsidized' && (me.subsidized_voucher_balance != null || me.voucher_balance != null);
+  const held = isVoucher ? me.voucher_balance : !subsidized ? null : me.subsidized_voucher_balance != null ? me.subsidized_voucher_balance + (me.personal_voucher_balance ?? 0) : me.voucher_balance;
   const holdsVouchers = isVoucher || subsidized;
   useEffect(() => {
     let alive = true; setReadError(''); setWallet(null); setMenu(null);

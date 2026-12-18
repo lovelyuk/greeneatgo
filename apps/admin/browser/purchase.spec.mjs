@@ -1439,7 +1439,8 @@ test("point-only employee order completes from authoritative issuance without fo
   expect(confirmBody).toBeUndefined();
   await page.getByRole("dialog", { name: "결제 완료" }).getByRole("button", { name: "확인", exact: true }).click();
   await page.getByRole("navigation").getByRole("button", { name: "홈", exact: true }).click();
-  await expect(page.getByText('보유 보조금 식권 11장 · 실제 결제 방식은 서버에서 확인해요.')).toBeVisible();
+  // The home card itself now counts a subsidized employee's vouchers (it used to be a line under a dash).
+  await expect(page.locator('.ticket-balance')).toHaveAttribute('aria-label', '11장');
   await expect(page.locator(".ticket-wallet")).toContainText("0P");
   expect(page.context().pages()).toHaveLength(1);
 });

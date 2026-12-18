@@ -90,6 +90,10 @@ class CompanyMealStatus {
       .map((w) => [if (w.name.isNotEmpty) w.name, '${w.start}~${w.end}'].join('\u00A0'))
       .join(' · ');
 
+  /// Two statuses that say the same thing have the same signature.
+  String get signature =>
+      '$limitMessage|$weekendAllowed|$remainingTodayCount|$_hours';
+
   CompanyMealView at(DateTime now) {
     const blocked = '지금은 회사 식대를 쓸 수 없어요';
     if (limitMessage != null) {

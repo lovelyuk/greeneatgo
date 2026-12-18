@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Home, ShoppingBag, ScanLine, ReceiptText, UserRound, Ticket, PartyPopper, Megaphone, MessageSquare, Menu, ChevronRight, Utensils, QrCode, ArrowLeft } from 'lucide-react';
 import PurchaseCatalog, { won } from './PurchaseCatalog.jsx';
 import MemberQr from './MemberQr.jsx';
+import { qrNotice } from './companyMeal.js';
 import PurchaseHistory from './PurchaseHistory.jsx';
 import HistoryPanel from './PurchaseOrders.jsx';
 import LocalAbandonmentHistory from './LocalAbandonmentHistory.jsx';
@@ -33,15 +34,37 @@ function ReadBoard({ api, kind }) {
     {error ? <><p role="alert">{error}</p><button onClick={() => setRevision(revision + 1)}>다시 시도</button></> : !data ? <p role="status">불러오는 중…</p> : !data.items?.length ? <p className="empty-state">등록된 {kind === '리뷰' ? '리뷰가' : '공지가'} 없어요.</p> : data.items.map(row => <article key={row.id} className="purchase-card"><h2>{row.title || `${row.rating} / 5`}</h2><p className="pre-line">{row.content}</p>{row.owner_reply && <p>사장님 답변 · {row.owner_reply}</p>}</article>)}</>;
 }
 // QR tab: default = member QR for the counter scanner; fallback = scan the store QR.
-function QrTab({ api, refresh, me, active }) {
+function QrTab({ api, refresh, me, active, purchaseMode, onBuy }) {
   const [mode, setMode] = useState('member');
   const canShowMemberQr = me.account_type === 'voucher' || me.role === 'employee';
+  // Meal hours are judged on the clock: look again while the tab is open.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!active) return undefined;
+    const id = setInterval(() => setTick(n => n + 1), 20000);
+    return () => clearInterval(id);
+  }, [active]);
+  // No vouchers, or the company cannot pay now: say so where the QR would be, and make no QR.
+  const found = qrNotice(me, purchaseMode);
+  // A QR that is already open stays when its last voucher is used: its "used" card is the answer,
+  // and the notice waits until the tab is opened again.
+  const [qrShown, setQrShown] = useState(false);
+  const qrVisible = active && canShowMemberQr && mode === 'member' && !found;
+  useEffect(() => { if (qrVisible) setQrShown(true); else if (!active || mode !== 'member') setQrShown(false); }, [qrVisible, active, mode]);
+  const notice = found?.kind === 'empty' && qrShown ? null : found;
   return <>
     {canShowMemberQr && <div className="qr-mode" role="tablist" aria-label="QR 결제 방식">
       <button role="tab" aria-selected={mode === 'member'} className={mode === 'member' ? 'active' : ''} onClick={() => setMode('member')}>내 QR 보여주기</button>
       <button role="tab" aria-selected={mode === 'store'} className={mode === 'store' ? 'active' : ''} onClick={() => setMode('store')}>매장 QR로 결제</button>
     </div>}
-    {canShowMemberQr && mode === 'member' ? (active ? <><h1>내 식권 QR</h1><MemberQr api={api} refresh={refresh} balance={me.voucher_balance} /></> : null)
+    {canShowMemberQr && mode === 'member' ? (active ? <><h1>{notice?.kind === 'blocked' ? '회사 장부 QR' : '내 식권 QR'}</h1>
+      {notice ? <section className={`purchase-card qr-notice ${notice.kind}`} role="status" aria-label="QR 안내">
+        <span className="qr-notice-icon" aria-hidden="true">!</span>
+        <h2>{notice.title}</h2>
+        {notice.reason && <p className="qr-notice-reason">{notice.reason}</p>}
+        {notice.body && <p className="muted">{notice.body}</p>}
+        {notice.buy && <button className="qr-notice-buy" onClick={onBuy}>식권 구매하기</button>}
+      </section> : <MemberQr api={api} refresh={refresh} balance={me.voucher_balance} />}</> : null)
       : <QrPayment api={api} refresh={refresh} userId={me.user_id} />}
   </>;
 }
@@ -113,12 +136,9 @@ export default function PurchaseDashboard({ me, api, supabase, apiBaseUrl, legal
     return () => { alive = false; };
   }, [revision]);
   const [recoveryTarget, setRecoveryTarget] = useState(null), [recoveryNotice, setRecoveryNotice] = useState('');
-  // No vouchers left → don't open QR; offer purchase instead (user rule).
-  // Ledger employees (no voucher balance concept) are never blocked.
-  const [noVoucherOpen, setNoVoucherOpen] = useState(false);
-  const walletEmpty = me.voucher_balance === 0 && (isVoucher || (me.role === 'employee' && purchaseMode === 'subsidized'));
   function go(index) {
-    if (index === 2 && walletEmpty) { setNoVoucherOpen(true); return; }
+    // The QR tab decides what to show from the newest balance and company status.
+    if (index === 2 && tab !== 2) refresh();
     setPage(''); setTab(index); setRecoveryNotice('');
   }
   function open(destination) { setPage(destination); setTab(0); }
@@ -157,7 +177,7 @@ export default function PurchaseDashboard({ me, api, supabase, apiBaseUrl, legal
         legal={legal} refresh={refresh} eventsOnly={page === '이벤트'}
       />
     </div>
-    <div hidden={tab !== 2}><QrTab api={api} refresh={refresh} me={me} active={tab === 2} /></div>
+    <div hidden={tab !== 2}><QrTab api={api} refresh={refresh} me={me} active={tab === 2} purchaseMode={purchaseMode} onBuy={() => go(1)} /></div>
     <div hidden={tab !== 3}>{recoveryNotice && tab === 3 && <p role="status">{recoveryNotice}</p>}<div ref={setRecoveryTarget} /><HistoryPanel me={me} api={api} active={tab === 3} />{tab === 3 && <LocalAbandonmentHistory api={api} userId={me.user_id} />}</div>
     <div hidden={tab !== 4}><h1>내정보</h1><div className="profile-heading"><span className="avatar"><img src={avatar.src} alt={avatar.label} /></span><div><h2>{name}</h2><p>{me.company?.name || (me.role === 'employee' ? '회사 임직원' : '개인 구매자')}</p></div></div><section className="purchase-card setting-group"><p><span>휴대폰 번호</span><strong>{me.phone || '—'}</strong></p><p><span>인증수단</span><strong>이메일 (웹)</strong></p><p><span>결제수단</span><strong>{me.account_type === 'ledger' ? '회사 장부' : '식권'}</strong></p></section><section className="purchase-card setting-group" aria-label="알림 및 초대"><button onClick={() => open('계정 설정')}>계정 설정<strong>이름 · 비밀번호</strong></button>{me.role === 'customer' && <button onClick={() => open('초대코드')}>초대코드 입력<ChevronRight size={16} /></button>}</section><section className="purchase-card setting-group">{[['쿠폰함', () => open('쿠폰함')], ['식권 상품', () => go(1)], ['공지사항', () => open('공지사항')], ['구매 인증 리뷰', () => open('리뷰')]].map(([label, action]) => <button key={label} onClick={action}>{label}<ChevronRight size={16} /></button>)}</section><section className="purchase-card setting-group"><a href="/privacy.html" target="_blank" rel="noreferrer">개인정보 처리방침<ChevronRight size={16} /></a><a href="/terms.html" target="_blank" rel="noreferrer">이용약관<ChevronRight size={16} /></a><p><span>웹 버전</span><strong>구매자 웹</strong></p><button className="danger-text" onClick={logout}>로그아웃<ChevronRight size={16} /></button></section><p className="muted">결제 알림(푸시)은 앱에서만 받을 수 있어요.</p></div>
     {page === '쿠폰함' && <>{readError && <><p role="alert">{readError}</p><button onClick={refresh} disabled={loading}>다시 시도</button></>}{wallet ? <CouponWallet wallet={wallet} /> : !readError && <p role="status">쿠폰 확인 중…</p>}</>}
@@ -165,15 +185,6 @@ export default function PurchaseDashboard({ me, api, supabase, apiBaseUrl, legal
     {page === '리뷰' && <ReviewBoard api={api} />}
     {page === '계정 설정' && <AccountSettings me={me} api={api} supabase={supabase} refresh={refresh} />}
     {page === '초대코드' && <InviteCodeEntry me={me} api={api} refresh={refresh} />}
-    {noVoucherOpen && <div className="done-overlay" onKeyDown={e => { if (e.key === 'Escape') setNoVoucherOpen(false); }}>
-      <section className="purchase-card done-dialog" role="dialog" aria-modal="true" aria-labelledby="no-voucher-title">
-        <span className="done-check no-voucher-icon" aria-hidden="true">!</span>
-        <h2 id="no-voucher-title">식권이 없어요</h2>
-        <p className="done-sub">식권을 구매한 뒤 QR로 사용할 수 있어요.</p>
-        <button className="done-ok" autoFocus onClick={() => { setNoVoucherOpen(false); go(1); }}>식권 구매하기</button>
-        <button className="no-voucher-close" onClick={() => setNoVoucherOpen(false)}>닫기</button>
-      </section>
-    </div>}
     <nav className="app-tab-bar" aria-label="구매자 탭">{tabs.map(([label, Icon], index) => <button key={label} aria-current={tab === index && !page ? 'page' : undefined} onClick={() => go(index)}><Icon size={21} aria-hidden="true" /><span>{label}</span></button>)}</nav>
   </div>;
 }

@@ -32,6 +32,7 @@ import 'restaurants.dart';
 import 'screens/coupon_wallet.dart';
 import 'screens/invite_code_entry_screen.dart';
 import 'screens/member_qr_screen.dart';
+import 'screens/qr_notice.dart';
 import 'screens/purchase_receipt.dart';
 import 'screens/user_dashboard_shell.dart';
 import 'theme/app_colors.dart';
@@ -3256,6 +3257,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               session: session,
               personalBalance:
                   (me['personal_voucher_balance'] as num?)?.round() ?? 0,
+              subsidizedBalance:
+                  (me['subsidized_voucher_balance'] as num?)?.round(),
               subsidizedFuture: _subsidizedFuture,
               companyMeal: CompanyMealStatus.fromMe(me),
               onClose: close,
@@ -3269,7 +3272,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 await onRefresh();
               },
             )
-          : MemberQrScreen(
+          // No vouchers: a notice with a purchase button in the QR's place.
+          : VoucherQrGate(
+              initialBalance: (me['voucher_balance'] as num?)?.round(),
+              readBalance: () async =>
+                  ((await ApiClient(session).getMe())['voucher_balance']
+                          as num?)
+                      ?.round(),
+              onClose: close,
+              onBuy: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => VoucherPurchaseScreen(
+                        session: session,
+                        pointBalance:
+                            (me['point_balance'] as num?)?.round() ?? 0,
+                        onPurchaseCompleted: _refreshHome)));
+                await onRefresh();
+              },
+              qrBuilder: (_) => MemberQrScreen(
               loadCode: (quantity) =>
                   ApiClient(session).getMemberQr(quantity: quantity),
               readBalance: () async =>
@@ -3286,7 +3306,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         )));
                 await onRefresh();
               },
-            ),
+            )),
       onScanQr: () async {
         await Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => UnifiedQrScanScreen(
@@ -4161,13 +4181,14 @@ class PaySourceToggle extends StatelessWidget {
             border: Border.all(color: AppColors.line),
           ),
           child: Row(children: [
+            // Still selectable while blocked: that tab says why and what to do.
             _option(PaySource.company, '회사 장부',
-                blocked ? '지금 사용 불가' : '회사가 결제해요',
-                enabled: !blocked),
+                blocked ? '지금 사용 불가' : '회사가 결제해요'),
             _option(PaySource.personal, '내 식권', '보유 $personalBalance장'),
           ]),
         ),
-        if (reason != null)
+        // On the company tab the reason is the screen itself.
+        if (reason != null && value == PaySource.personal)
           Padding(
             key: const ValueKey('pay-source-company-blocked'),
             padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
@@ -4250,17 +4271,27 @@ class LedgerPayChoiceScreen extends StatefulWidget {
     this.now = DateTime.now,
     this.loadCompanyCode,
     this.readCompanyUsage,
+    this.subsidizedBalance,
+    this.loadMe,
   });
 
   final User session;
   final int personalBalance;
+
+  /// Vouchers bought with the company's subsidy, as far as the caller knows.
+  final int? subsidizedBalance;
+
+  /// A fresh `/me`, read when the tab opens and after a purchase (default: the
+  /// API). The home screen's copy may be minutes old.
+  final Future<Map<String, dynamic>> Function()? loadMe;
 
   /// Test seams for the company QR (default: the API).
   final Future<Map<String, dynamic>> Function(int quantity)? loadCompanyCode;
   final Future<int?> Function()? readCompanyUsage;
 
   /// `/me.company_meal`. When it says the company allowance cannot pay now,
-  /// 회사 장부 is disabled and 내 식권 is selected.
+  /// the 회사 장부 tab shows why instead of a QR; 내 식권 is used only when the
+  /// holder chooses it.
   final CompanyMealStatus? companyMeal;
   final DateTime Function() now;
 
@@ -4274,24 +4305,47 @@ class LedgerPayChoiceScreen extends StatefulWidget {
 }
 
 class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
-  // Judged synchronously from the /me already on screen: no flash of the
-  // company tab before it turns grey.
-  late String? _blocked =
-      companyMealBlockReason(widget.companyMeal, widget.now());
-  late PaySource _source =
-      _blocked == null ? PaySource.company : PaySource.personal;
+  late CompanyMealStatus? _meal = widget.companyMeal;
+  // Judged synchronously from the /me already on screen: no flash of a QR the
+  // counter would refuse.
+  late String? _blocked = companyMealBlockReason(_meal, widget.now());
+  // Never switched for the holder: paying with their own voucher is a choice.
+  PaySource _source = PaySource.company;
   bool _subsidized = false;
   late int _balance = widget.personalBalance;
+  late int? _subsidizedBalance = widget.subsidizedBalance;
   Timer? _clock;
 
   /// Meal hours are judged on the device clock: re-judge while the tab is open.
   void _rejudge() {
-    final blocked = companyMealBlockReason(widget.companyMeal, widget.now());
+    final blocked = companyMealBlockReason(_meal, widget.now());
     if (blocked == _blocked) return;
-    setState(() {
-      _blocked = blocked;
-      if (blocked != null) _source = PaySource.personal;
-    });
+    setState(() => _blocked = blocked);
+  }
+
+  /// A limit may have been reached since the home screen loaded.
+  Future<void> _refreshMe() async {
+    try {
+      final me =
+          await (widget.loadMe ?? ApiClient(widget.session).getMe).call();
+      if (!mounted) return;
+      setState(() {
+        _meal = CompanyMealStatus.fromMe(me) ?? _meal;
+        _blocked = companyMealBlockReason(_meal, widget.now());
+        _balance =
+            (me['personal_voucher_balance'] as num?)?.round() ?? _balance;
+        _subsidizedBalance =
+            (me['subsidized_voucher_balance'] as num?)?.round() ??
+                _subsidizedBalance;
+      });
+    } catch (_) {
+      // Offline or refused: keep what the home screen knew.
+    }
+  }
+
+  Future<void> _buy() async {
+    await widget.onBuyVoucher();
+    await _refreshMe();
   }
 
   @override
@@ -4309,6 +4363,7 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
     widget.subsidizedFuture.then((value) {
       if (mounted && value) setState(() => _subsidized = true);
     }).catchError((_) {});
+    unawaited(_refreshMe());
   }
 
   @override
@@ -4317,7 +4372,15 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
     if (oldWidget.personalBalance != widget.personalBalance) {
       _balance = widget.personalBalance;
     }
-    if (oldWidget.companyMeal != widget.companyMeal) _rejudge();
+    if (oldWidget.subsidizedBalance != widget.subsidizedBalance) {
+      _subsidizedBalance = widget.subsidizedBalance;
+    }
+    // Only when the home screen learned something new: its unchanged (older)
+    // copy must not undo what this screen read itself.
+    if (oldWidget.companyMeal?.signature != widget.companyMeal?.signature) {
+      _meal = widget.companyMeal;
+      _rejudge();
+    }
   }
 
   Future<int?> _readBalance() async {
@@ -4376,7 +4439,7 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
         // allows. Subsidized: as many vouchers as are held.
         maxQuantity: subsidized
             ? null
-            : (widget.companyMeal?.remainingTodayCount ?? maxQrQuantity),
+            : (_meal?.remainingTodayCount ?? maxQrQuantity),
         unit: subsidized ? '장' : '끼',
         loadCode: widget.loadCompanyCode ??
             (quantity) =>
@@ -4396,6 +4459,19 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
   @override
   Widget build(BuildContext context) {
     if (_subsidized && _balance <= 0) {
+      // No vouchers: a QR would only be refused at the counter.
+      if (_subsidizedBalance == 0) {
+        return QrNoticeScreen(
+          key: const ValueKey('no-voucher-notice'),
+          heading: '식권이 없어요',
+          body: '식권을 구매하면 이 자리에 QR이 나와요.',
+          actionLabel: '식권 구매하기',
+          actionKey: const ValueKey('no-voucher-buy'),
+          onAction: () => unawaited(_buy()),
+          onClose: widget.onClose,
+          showHome: true,
+        );
+      }
       return _companyQr(subsidized: true);
     }
     final toggle = PaySourceToggle(
@@ -4405,18 +4481,45 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
       onChanged: (source) => setState(() => _source = source),
     );
     if (_source == PaySource.company) {
-      return _companyQr(header: toggle, subsidized: false);
+      final blocked = _blocked;
+      if (blocked == null) return _companyQr(header: toggle, subsidized: false);
+      final hours = blocked.startsWith('사용 시간');
+      final held = _balance > 0;
+      return QrNoticeScreen(
+        key: const ValueKey('company-blocked-notice'),
+        header: toggle,
+        overline: 'COMPANY',
+        title: '회사 장부 QR',
+        icon: hours ? Icons.schedule_rounded : Icons.priority_high_rounded,
+        waiting: true,
+        heading: '지금은 회사 식대를 쓸 수 없어요',
+        reason: blocked,
+        body: !held
+            ? '내 식권을 사 두면 지금 바로 결제할 수 있어요.'
+            : hours
+                ? '사용 시간이 되면 이 자리에 QR이 나와요.'
+                : '내 식권으로는 지금 바로 결제할 수 있어요.',
+        actionLabel: held ? '내 식권으로 결제하기' : '식권 구매하기',
+        actionCaption: held ? '$_balance장 보유' : null,
+        actionKey: ValueKey(
+            held ? 'pay-with-personal-voucher' : 'buy-personal-voucher'),
+        onAction: held
+            ? () => setState(() => _source = PaySource.personal)
+            : () => unawaited(_buy()),
+        hint: '내 식권은 회사 장부에 기록되지 않아요.',
+        onClose: widget.onClose,
+      );
     }
     if (_balance <= 0) {
-      return _NoPersonalVoucher(
-        toggle: toggle,
+      return QrNoticeScreen(
+        key: const ValueKey('no-personal-voucher-notice'),
+        header: toggle,
+        heading: '내 식권이 없어요',
+        body: '식권을 사 두면 회사 한도를 넘긴 날에도 결제할 수 있어요.',
+        actionLabel: '식권 구매하기',
+        actionKey: const ValueKey('buy-personal-voucher'),
+        onAction: () => unawaited(_buy()),
         onClose: widget.onClose,
-        onBuy: () async {
-          await widget.onBuyVoucher();
-          try {
-            await _readBalance();
-          } catch (_) {}
-        },
       );
     }
     return MemberQrScreen(
@@ -4440,61 +4543,6 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
       },
     );
   }
-}
-
-class _NoPersonalVoucher extends StatelessWidget {
-  const _NoPersonalVoucher(
-      {required this.toggle, required this.onBuy, this.onClose});
-  final Widget toggle;
-  final VoidCallback onBuy;
-  final VoidCallback? onClose;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          backgroundColor: AppColors.bg,
-          foregroundColor: AppColors.fg,
-          surfaceTintColor: AppColors.bg,
-          leading: onClose == null
-              ? null
-              : IconButton(
-                  tooltip: '홈으로',
-                  onPressed: onClose,
-                  icon: const Icon(Icons.arrow_back_rounded),
-                ),
-          title: const Text('QR 사용하기'),
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 112),
-          children: [
-            toggle,
-            const SizedBox(height: 16),
-            DarkCard(
-              child: Column(children: [
-                const Icon(Icons.confirmation_number_outlined,
-                    color: AppColors.blueSoft, size: 38),
-                const SizedBox(height: 12),
-                const Text('내 식권이 없어요',
-                    textAlign: TextAlign.center, style: AppTextStyles.body),
-                const SizedBox(height: 6),
-                const Text('식권을 사 두면 회사 한도를 넘긴 날에도 결제할 수 있어요.',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.caption),
-                const SizedBox(height: 16),
-                FilledButton(
-                  key: const ValueKey('buy-personal-voucher'),
-                  style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.blue,
-                      foregroundColor: Colors.white),
-                  onPressed: onBuy,
-                  child: const Text('식권 구매하기'),
-                ),
-              ]),
-            ),
-          ],
-        ),
-      );
 }
 
 class UnifiedQrScanScreen extends StatefulWidget {

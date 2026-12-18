@@ -51,27 +51,29 @@ void main() {
     });
   });
 
-  testWidgets('blocked 회사 장부 option is grey, cannot be chosen, and says why',
+  testWidgets('blocked 회사 장부 option says so and can still be opened',
       (tester) async {
     PaySource? chosen;
-    await tester.pumpWidget(MaterialApp(
+    Widget toggle(PaySource value) => MaterialApp(
         home: Scaffold(
             body: PaySourceToggle(
-      value: PaySource.personal,
-      personalBalance: 2,
-      companyBlockedReason: '오늘 한도 10,000원을 모두 썼어요',
-      onChanged: (source) => chosen = source,
-    ))));
+          value: value,
+          personalBalance: 2,
+          companyBlockedReason: '오늘 한도 10,000원을 모두 썼어요',
+          onChanged: (source) => chosen = source,
+        )));
+    await tester.pumpWidget(toggle(PaySource.personal));
     expect(find.text('지금 사용 불가'), findsOneWidget);
     expect(find.text('회사가 결제해요'), findsNothing);
-    expect(find.byKey(const ValueKey('pay-source-company-blocked')),
-        findsOneWidget);
+    // On 내 식권 the reason is a line under the choice.
     expect(find.text('지금은 회사 식대를 쓸 수 없어요 · 오늘 한도 10,000원을 모두 썼어요'),
         findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('pay-source-company')));
-    expect(chosen, isNull);
-    final ink = tester.widget<InkWell>(find.byKey(const ValueKey('pay-source-company')));
-    expect(ink.onTap, isNull);
+    expect(chosen, PaySource.company);
+    // On 회사 장부 the screen below says it: no second copy here.
+    await tester.pumpWidget(toggle(PaySource.company));
+    expect(find.text('지금 사용 불가'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pay-source-company-blocked')), findsNothing);
   });
 
   testWidgets('usable company: toggle behaves as before', (tester) async {
@@ -89,7 +91,7 @@ void main() {
     expect(chosen, PaySource.company);
   });
 
-  testWidgets('QR tab opens on 내 식권 when the company cannot pay now',
+  testWidgets('company cannot pay now: the 회사 장부 tab shows why, never a QR',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: LedgerPayChoiceScreen(
@@ -107,12 +109,14 @@ void main() {
     ));
     // First frame already shows the blocked state (no flash of the company QR).
     expect(find.byKey(const ValueKey('ledger-company-qr')), findsNothing);
+    expect(find.byKey(const ValueKey('company-blocked-notice')), findsOneWidget);
+    expect(find.text('이번 달 한도 200,000원을 모두 썼어요'), findsOneWidget);
     expect(find.byKey(const ValueKey('buy-personal-voucher')), findsOneWidget);
-    expect(find.text('지금은 회사 식대를 쓸 수 없어요 · 이번 달 한도 200,000원을 모두 썼어요'),
-        findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('pay-source-company')));
+    // 내 식권 with none held: the same kind of notice.
+    await tester.tap(find.byKey(const ValueKey('pay-source-personal')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('ledger-company-qr')), findsNothing);
+    expect(find.byKey(const ValueKey('no-personal-voucher-notice')), findsOneWidget);
+    expect(find.byKey(const ValueKey('member-qr-image')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

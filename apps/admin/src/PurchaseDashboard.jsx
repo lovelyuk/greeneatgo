@@ -34,7 +34,7 @@ function ReadBoard({ api, kind }) {
     {error ? <><p role="alert">{error}</p><button onClick={() => setRevision(revision + 1)}>다시 시도</button></> : !data ? <p role="status">불러오는 중…</p> : !data.items?.length ? <p className="empty-state">등록된 {kind === '리뷰' ? '리뷰가' : '공지가'} 없어요.</p> : data.items.map(row => <article key={row.id} className="purchase-card"><h2>{row.title || `${row.rating} / 5`}</h2><p className="pre-line">{row.content}</p>{row.owner_reply && <p>사장님 답변 · {row.owner_reply}</p>}</article>)}</>;
 }
 // QR tab: default = member QR for the counter scanner; fallback = scan the store QR.
-function QrTab({ api, refresh, me, active, purchaseMode, onBuy }) {
+function QrTab({ api, refresh, me, active, purchaseMode, held, onBuy }) {
   const [mode, setMode] = useState('member');
   const canShowMemberQr = me.account_type === 'voucher' || me.role === 'employee';
   // Meal hours are judged on the clock: look again while the tab is open.
@@ -64,7 +64,7 @@ function QrTab({ api, refresh, me, active, purchaseMode, onBuy }) {
         {notice.reason && <p className="qr-notice-reason">{notice.reason}</p>}
         {notice.body && <p className="muted">{notice.body}</p>}
         {notice.buy && <button className="qr-notice-buy" onClick={onBuy}>식권 구매하기</button>}
-      </section> : <MemberQr api={api} refresh={refresh} balance={me.voucher_balance} />}</> : null)
+      </section> : <MemberQr api={api} refresh={refresh} balance={held ?? me.voucher_balance} />}</> : null)
       : <QrPayment api={api} refresh={refresh} userId={me.user_id} />}
   </>;
 }
@@ -129,6 +129,11 @@ export default function PurchaseDashboard({ me, api, supabase, apiBaseUrl, legal
   const [tab, setTab] = useState(0), [purchaseMode, setPurchaseMode] = useState(null), [page, setPage] = useState(''), [wallet, setWallet] = useState(null), [menu, setMenu] = useState(null), [readError, setReadError] = useState('');
   const rows = dashboardTransactions(me), name = me.display_name || '사용자', isVoucher = me.account_type === 'voucher';
   const avatar = AVATARS[avatarKind(me.role, purchaseMode)];
+  // Vouchers the home card counts: a buyer's own, or a subsidized employee's (bought with the company's subsidy, plus any of their own).
+  // (A server answer without the separate count falls back to voucher_balance.)
+  const subsidized = me.role === 'employee' && purchaseMode === 'subsidized' && (me.subsidized_voucher_balance != null || me.voucher_balance != null);
+  const held = isVoucher ? me.voucher_balance : !subsidized ? null : me.subsidized_voucher_balance != null ? me.subsidized_voucher_balance + (me.personal_voucher_balance ?? 0) : me.voucher_balance;
+  const holdsVouchers = isVoucher || subsidized;
   useEffect(() => {
     let alive = true; setReadError(''); setWallet(null); setMenu(null);
     api('/coupons').then(d => { if (alive) setWallet(d); }).catch(e => { if (alive && !e.stale) setReadError('쿠폰을 불러오지 못했어요. 새로고침해 주세요.'); });
@@ -147,9 +152,8 @@ export default function PurchaseDashboard({ me, api, supabase, apiBaseUrl, legal
     {page && <button className="back-button" onClick={() => { setPage(''); refresh(); }}><ArrowLeft size={18} />홈으로</button>}
     <div hidden={tab !== 0 || !!page}>
       <div className="dashboard-header"><button className="avatar" aria-label="프로필 열기" onClick={() => go(4)}><img src={avatar.src} alt="" data-kind={avatarKind(me.role, purchaseMode)} /></button><div><strong>{name}님</strong><p>{headerSubtitle(me.company?.name, wallet?.merchant?.name)}</p></div><button className="icon-control" aria-label="내정보 메뉴" onClick={() => go(4)}><Menu /></button></div>
-      <section className={`meal-ticket ${isVoucher && me.voucher_balance === 0 ? 'empty-ticket' : ''}`} aria-label="내 지갑"><p className="ticket-head" aria-hidden="true"><span>MEAL TICKETS</span><span>남은 식권</span></p><h2 className="sr-only">남은 식권</h2><strong className="ticket-balance" aria-label={isVoucher && me.voucher_balance != null ? `${me.voucher_balance}장` : '정보 없음'}>{Array.from(String(isVoucher ? me.voucher_balance ?? '—' : '—')).map((ch, i) => <span className="flip-tile" key={i} aria-hidden="true">{ch}</span>)}{isVoucher && me.voucher_balance != null && <small aria-hidden="true">장</small>}</strong><div className="ticket-wallet"><div><span>쿠폰</span><strong>{couponCount(wallet) ?? '—'}장</strong></div><div><span>포인트</span><strong>{me.point_balance == null ? '—' : Number(me.point_balance).toLocaleString('ko-KR') + 'P'}</strong></div><div><span>이번 달</span><strong className="ticket-usage">{monthUsage}</strong></div></div><div className="ticket-actions">{isVoucher && <button className="ticket-buy" onClick={() => go(1)}><ShoppingBag size={15} />식권 구매</button>}<button className="ticket-qr" onClick={() => go(2)}><QrCode size={16} />QR 사용하기</button></div></section>
-      <p className="wallet-caption">{isVoucher ? '보유 식권 · QR 한 번에 1장 사용' : '회사 장부 결제 · 매장 계약 단가 적용'}</p>
-      {!isVoucher && me.voucher_balance != null && <p className="muted">보유 보조금 식권 {me.voucher_balance}장 · 실제 결제 방식은 서버에서 확인해요.</p>}
+      <section className={`meal-ticket ${holdsVouchers && held === 0 ? 'empty-ticket' : ''}`} aria-label="내 지갑"><p className="ticket-head" aria-hidden="true"><span>MEAL TICKETS</span><span>남은 식권</span></p><h2 className="sr-only">남은 식권</h2><strong className="ticket-balance" aria-label={holdsVouchers && held != null ? `${held}장` : '정보 없음'}>{Array.from(String(holdsVouchers ? held ?? '—' : '—')).map((ch, i) => <span className="flip-tile" key={i} aria-hidden="true">{ch}</span>)}{holdsVouchers && held != null && <small aria-hidden="true">장</small>}</strong><div className="ticket-wallet"><div><span>쿠폰</span><strong>{couponCount(wallet) ?? '—'}장</strong></div><div><span>포인트</span><strong>{me.point_balance == null ? '—' : Number(me.point_balance).toLocaleString('ko-KR') + 'P'}</strong></div><div><span>이번 달</span><strong className="ticket-usage">{monthUsage}</strong></div></div><div className="ticket-actions">{holdsVouchers && <button className="ticket-buy" onClick={() => go(1)}><ShoppingBag size={15} />식권 구매</button>}<button className="ticket-qr" onClick={() => go(2)}><QrCode size={16} />QR 사용하기</button></div></section>
+      <p className="wallet-caption">{holdsVouchers ? '보유 식권 · QR 한 번에 1장 사용' : '회사 장부 결제 · 매장 계약 단가 적용'}</p>
       <div className="home-shortcuts">{[['쿠폰함', Ticket], ['이벤트', PartyPopper], ['공지사항', Megaphone], ['리뷰', MessageSquare]].map(([label, Icon]) => <button key={label} onClick={() => open(label)}><span><Icon size={21} /></span>{label}</button>)}</div>
       {readError && <p role="alert">{readError}</p>}
       <section className="purchase-card today-menu" aria-label="오늘 메뉴"><div className="buffet-head"><span className="buffet-tag">TODAY BUFFET</span><Utensils size={16} aria-hidden="true" /></div>{!menu ? <p role="status">메뉴 확인 중…</p> : menu.unavailable ? <p>메뉴를 불러오지 못했어요. 새로고침해 주세요.</p> : !menu.today_menu ? <><h3>오늘 등록된 뷔페 메뉴가 없어요</h3><p className="muted">식당관리자가 오늘 메뉴를 등록하면 여기에 표시돼요.</p></> : <><Picture src={menu.today_menu.image_url} alt={menu.today_menu.title || '오늘 메뉴'} /><h3>{menu.today_menu.title}</h3><p className="pre-line">{menu.today_menu.menu_text}</p></>}</section>
@@ -177,7 +181,7 @@ export default function PurchaseDashboard({ me, api, supabase, apiBaseUrl, legal
         legal={legal} refresh={refresh} eventsOnly={page === '이벤트'}
       />
     </div>
-    <div hidden={tab !== 2}><QrTab api={api} refresh={refresh} me={me} active={tab === 2} purchaseMode={purchaseMode} onBuy={() => go(1)} /></div>
+    <div hidden={tab !== 2}><QrTab api={api} refresh={refresh} me={me} active={tab === 2} purchaseMode={purchaseMode} held={held} onBuy={() => go(1)} /></div>
     <div hidden={tab !== 3}>{recoveryNotice && tab === 3 && <p role="status">{recoveryNotice}</p>}<div ref={setRecoveryTarget} /><HistoryPanel me={me} api={api} active={tab === 3} />{tab === 3 && <LocalAbandonmentHistory api={api} userId={me.user_id} />}</div>
     <div hidden={tab !== 4}><h1>내정보</h1><div className="profile-heading"><span className="avatar"><img src={avatar.src} alt={avatar.label} /></span><div><h2>{name}</h2><p>{me.company?.name || (me.role === 'employee' ? '회사 임직원' : '개인 구매자')}</p></div></div><section className="purchase-card setting-group"><p><span>휴대폰 번호</span><strong>{me.phone || '—'}</strong></p><p><span>인증수단</span><strong>이메일 (웹)</strong></p><p><span>결제수단</span><strong>{me.account_type === 'ledger' ? '회사 장부' : '식권'}</strong></p></section><section className="purchase-card setting-group" aria-label="알림 및 초대"><button onClick={() => open('계정 설정')}>계정 설정<strong>이름 · 비밀번호</strong></button>{me.role === 'customer' && <button onClick={() => open('초대코드')}>초대코드 입력<ChevronRight size={16} /></button>}</section><section className="purchase-card setting-group">{[['쿠폰함', () => open('쿠폰함')], ['식권 상품', () => go(1)], ['공지사항', () => open('공지사항')], ['구매 인증 리뷰', () => open('리뷰')]].map(([label, action]) => <button key={label} onClick={action}>{label}<ChevronRight size={16} /></button>)}</section><section className="purchase-card setting-group"><a href="/privacy.html" target="_blank" rel="noreferrer">개인정보 처리방침<ChevronRight size={16} /></a><a href="/terms.html" target="_blank" rel="noreferrer">이용약관<ChevronRight size={16} /></a><p><span>웹 버전</span><strong>구매자 웹</strong></p><button className="danger-text" onClick={logout}>로그아웃<ChevronRight size={16} /></button></section><p className="muted">결제 알림(푸시)은 앱에서만 받을 수 있어요.</p></div>
     {page === '쿠폰함' && <>{readError && <><p role="alert">{readError}</p><button onClick={refresh} disabled={loading}>다시 시도</button></>}{wallet ? <CouponWallet wallet={wallet} /> : !readError && <p role="status">쿠폰 확인 중…</p>}</>}

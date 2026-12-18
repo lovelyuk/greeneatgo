@@ -464,9 +464,19 @@ class _HomeTab extends StatelessWidget {
                       onBuyTicket: onBuyVoucher,
                     );
                   }
+                  // Subsidized employee: the vouchers bought with the company's
+                  // subsidy (and any of their own) are what the QR spends.
+                  final subsidizedHeld = data['subsidized_voucher_balance'];
+                  final held = subsidizedHeld is num
+                      ? subsidizedHeld.round() + personalBalance.round()
+                      : null;
                   return MealTicketCard(
-                    remainingCountLabel:
-                        personal ? '${personalBalance.round()}' : ticketLabel,
+                    remainingCountLabel: personal
+                        // Still asking whether the company subsidizes: no number yet.
+                        ? '-'
+                        : held == null
+                            ? ticketLabel
+                            : '$held',
                     couponCountLabel: couponSnapshot.connectionState ==
                                 ConnectionState.done &&
                             couponSnapshot.hasData
@@ -474,12 +484,17 @@ class _HomeTab extends StatelessWidget {
                         : '-',
                     pointBalanceLabel:
                         pointBalance == null ? '-' : _points(pointBalance!),
-                    caption:
-                        personal ? '내 식권 · 회사 장부로도 결제할 수 있어요' : ticketCaption,
+                    caption: personal
+                        ? '내 식권 · 회사 장부로도 결제할 수 있어요'
+                        : held == null
+                            ? ticketCaption
+                            : '보유 식권 · QR 한 번에 1장 사용',
                     monthUsage: monthUsage,
                     onTapQr: onScanQr,
-                    onBuyTicket: personal ? onBuyVoucher : null,
-                    state: TicketState.active,
+                    onBuyTicket: onBuyVoucher,
+                    state: !personal && held == 0
+                        ? TicketState.empty
+                        : TicketState.active,
                   );
                 },
               ),

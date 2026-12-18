@@ -153,3 +153,15 @@ test('subsidized employee gets the ₩ subsidy character', async ({ page }) => {
   await page.getByRole('navigation').getByRole('button', { name: '홈', exact: true }).click();
   await expect(page.locator('.dashboard-header .avatar img')).toHaveAttribute('src', '/brand/avatar_subsidy.png');
 });
+
+test('subsidized employee: the home card counts the vouchers bought with the subsidy and offers to buy', async ({ page }) => {
+  await fixture(page, true);
+  // What the server really sends an employee: no voucher_balance, the two counts apart.
+  await page.route('**/api-fixture/me', route => route.fulfill({ json: { ok: true, data: { user_id: '11111111-1111-4111-8111-111111111111', role: 'employee', status: 'active', display_name: '테스트 직원', point_balance: 0, voucher_balance: null, personal_voucher_balance: 0, subsidized_voucher_balance: 4, account_type: 'ledger', month_used: 7500, voucher_use_history: [], recent_transactions: [] } } }));
+  await page.reload();
+  await page.getByRole('navigation').getByRole('button', { name: '홈', exact: true }).click();
+  const card = page.getByRole('region', { name: '내 지갑' });
+  await expect(card.locator('.ticket-balance')).toHaveAttribute('aria-label', '4장');
+  await expect(card.getByRole('button', { name: '식권 구매' })).toBeVisible();
+  await expect(page.locator('.wallet-caption')).toHaveText('보유 식권 · QR 한 번에 1장 사용');
+});

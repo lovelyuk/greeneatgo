@@ -6630,67 +6630,143 @@ class _HistoryTile extends StatelessWidget {
       ]));
 }
 
+/// Poster lettering: our heaviest font file (ExtraBold) with a thin outline in
+/// the same ink, which reads as the poster's Black weight.
+class _PosterText extends StatelessWidget {
+  const _PosterText(this.text,
+      {required this.fontSize, required this.height, this.letterSpacing = 0});
+  final String text;
+  final double fontSize;
+  final double height;
+  final double letterSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = TextStyle(
+        fontFamily: 'Pretendard',
+        fontSize: fontSize,
+        height: height,
+        letterSpacing: letterSpacing,
+        fontWeight: FontWeight.w800);
+    // The system text size must not change a poster: it is laid out to fit.
+    return Stack(children: [
+      Text(text,
+          textScaler: TextScaler.noScaling,
+          style: base.copyWith(
+              foreground: Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = fontSize * 0.045
+                ..strokeJoin = StrokeJoin.round
+                ..color = BrandLoadingScreen.ink)),
+      Text(text,
+          textScaler: TextScaler.noScaling,
+          style: base.copyWith(color: BrandLoadingScreen.ink)),
+    ]);
+  }
+}
+
+/// The first screen while the app starts: the brand's yellow poster.
 class BrandLoadingScreen extends StatelessWidget {
   const BrandLoadingScreen({super.key});
+
+  static const yellow = Color(0xFFFDE403);
+  static const ink = Color(0xFF111111);
+
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        // Dark status-bar icons on the yellow ground.
+        value: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: yellow,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
         child: Scaffold(
           key: const Key('brand-loading-screen'),
-          backgroundColor: AppColors.navyBase,
-          body: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                key: const Key('splash-circle-top'),
-                top: -52,
-                right: -52,
-                child: Container(
-                  width: 150,
-                  height: 150,
-                  decoration: const BoxDecoration(
-                    color: AppColors.navySurface,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-              Positioned(
-                key: const Key('splash-circle-bottom'),
-                bottom: -60,
-                left: -60,
-                child: Container(
-                  width: 180,
-                  height: 180,
-                  decoration: const BoxDecoration(
-                    color: AppColors.navySurfaceAlt,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-              Center(
+          backgroundColor: yellow,
+          body: SafeArea(
+            child: LayoutBuilder(builder: (context, box) {
+              final width = box.maxWidth;
+              final side = width * 0.068;
+              return Padding(
+                padding: EdgeInsets.fromLTRB(side, 0, side * 0.5, 0),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/brand/bapdaeri_full_light.png',
-                      key: const Key('splash-logo'),
-                      width: 230,
-                      fit: BoxFit.contain,
-                    ),
-                    const SizedBox(height: 30),
-                    const SizedBox.square(
-                      dimension: 26,
-                      child: CircularProgressIndicator(
-                        key: Key('splash-spinner'),
-                        color: AppColors.limeGreen,
-                        backgroundColor: AppColors.spinnerTrack,
-                        strokeWidth: 3,
+                    SizedBox(height: box.maxHeight * 0.085),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Image.asset(
+                        'assets/brand/bapdaeri_logo.png',
+                        key: const Key('splash-logo'),
+                        height: width * 0.17,
+                        fit: BoxFit.contain,
                       ),
+                      SizedBox(width: width * 0.012),
+                      _PosterText('밥대리',
+                          fontSize: width * 0.125,
+                          height: 1,
+                          letterSpacing: -width * 0.003),
+                    ]),
+                    SizedBox(height: box.maxHeight * 0.035),
+                    // The widest line decides the size: it always fits the screen.
+                    SizedBox(
+                      width: width * 0.87,
+                      child: const FittedBox(
+                        key: Key('splash-headline'),
+                        fit: BoxFit.fitWidth,
+                        alignment: Alignment.topLeft,
+                        child: _PosterText('식사 결제,\nQR 한 번이면\n끝!',
+                            fontSize: 60, height: 1.2, letterSpacing: -0.5),
+                      ),
+                    ),
+                    Image.asset('assets/brand/splash_stroke.png',
+                        width: width * 0.4,
+                        height: width * 0.4 * 105 / 600,
+                        fit: BoxFit.contain),
+                    // Whatever height is left: the picture never covers the words.
+                    Expanded(
+                      child: Stack(children: [
+                        Positioned.fill(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                                top: box.maxHeight * 0.02,
+                                bottom: box.maxHeight * 0.045),
+                            child: Align(
+                              alignment: Alignment.bottomRight,
+                              child: ConstrainedBox(
+                                constraints:
+                                    BoxConstraints(maxWidth: width * 0.68),
+                                // Sized before the picture loads.
+                                child: AspectRatio(
+                                  key: const Key('splash-mascot'),
+                                  aspectRatio: 1000 / 1020,
+                                  child: Image.asset(
+                                      'assets/brand/splash_bowl.png',
+                                      fit: BoxFit.contain),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Small sign that the app is working (not in the poster).
+                        Positioned(
+                          left: 0,
+                          bottom: box.maxHeight * 0.05,
+                          child: const SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(
+                              key: Key('splash-spinner'),
+                              color: ink,
+                              backgroundColor: Color(0x22111111),
+                              strokeWidth: 2.5,
+                            ),
+                          ),
+                        ),
+                      ]),
                     ),
                   ],
                 ),
-              ),
-            ],
+              );
+            }),
           ),
         ),
       );

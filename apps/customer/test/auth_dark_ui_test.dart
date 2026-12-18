@@ -100,21 +100,23 @@ void main() {
         tester
             .widget<Scaffold>(find.byKey(const Key('brand-loading-screen')))
             .backgroundColor,
-        AppColors.navyBase,
+        BrandLoadingScreen.yellow,
       );
-      expect(tester.getSize(find.byKey(const Key('splash-logo'))).width, 230);
-      expect(tester.getSize(find.byKey(const Key('splash-spinner'))),
-          const Size.square(26));
+      // The headline is sized by its widest line and stays inside the screen,
+      // above the picture, whatever the system text size is.
+      final headline = tester.getRect(find.byKey(const Key('splash-headline')));
+      final mascot = tester.getRect(find.byKey(const Key('splash-mascot')));
+      final logo = tester.getRect(find.byKey(const Key('splash-logo')));
+      expect(headline.width, closeTo(size.width * 0.87, 0.5));
+      expect(headline.right, lessThanOrEqualTo(size.width));
+      expect(logo.bottom, lessThanOrEqualTo(headline.top));
+      expect(mascot.top, greaterThanOrEqualTo(headline.bottom));
+      expect(mascot.bottom, lessThanOrEqualTo(size.height));
+      expect(mascot.height, greaterThan(size.height * 0.12));
+      expect(find.text('식사 결제,\nQR 한 번이면\n끝!'), findsNWidgets(2)); // ink + outline
       final spinner = tester.widget<CircularProgressIndicator>(
           find.byKey(const Key('splash-spinner')));
-      expect(spinner.color, AppColors.limeGreen);
-      expect(spinner.backgroundColor, AppColors.spinnerTrack);
-      final top =
-          tester.widget<Positioned>(find.byKey(const Key('splash-circle-top')));
-      final bottom = tester
-          .widget<Positioned>(find.byKey(const Key('splash-circle-bottom')));
-      expect((top.top, top.right), (-52, -52));
-      expect((bottom.bottom, bottom.left), (-60, -60));
+      expect(spinner.color, BrandLoadingScreen.ink);
       expect(tester.takeException(), isNull);
     });
 

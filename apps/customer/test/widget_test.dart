@@ -746,6 +746,34 @@ void main() {
         isTrue);
   });
 
+  testWidgets('a card page alert is shown; a confirm returns what was pressed',
+      (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (c) {
+      context = c;
+      return const SizedBox();
+    })));
+    var alert = showPaymentPageDialog(context, '카드 인증이 완료되었습니다.', confirm: false);
+    await tester.pumpAndSettle();
+    expect(find.text('카드 인증이 완료되었습니다.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('payment-page-dialog-cancel')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('payment-page-dialog-ok')));
+    await tester.pumpAndSettle();
+    expect(await alert, isTrue);
+
+    for (final (key, expected) in [
+      ('payment-page-dialog-ok', true),
+      ('payment-page-dialog-cancel', false),
+    ]) {
+      final answer = showPaymentPageDialog(context, '결제를 진행하시겠습니까?', confirm: true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      expect(await answer, expected);
+    }
+  });
+
   test('only the exact mVaccine intent uses history restoration', () {
     expect(
       isMVaccineIntent(

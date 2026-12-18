@@ -643,6 +643,48 @@ bool shouldReloadProviderPageAfterExternalApp({
     current == null ||
     (current.scheme != 'https' && current.scheme != 'http');
 
+/// A message the payment provider's or card company's page raised with
+/// `alert()` / `confirm()`. Returns the answer (always true for an alert).
+///
+/// iOS shows neither by itself inside a WebView: an alert is dropped and a
+/// confirm is answered "no", so a card page that asks before it continues can
+/// never finish.
+Future<bool> showPaymentPageDialog(
+  BuildContext context,
+  String message, {
+  required bool confirm,
+}) async {
+  final answer = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('payment-page-dialog'),
+      backgroundColor: AppColors.card,
+      content: Text(message,
+          style: const TextStyle(
+              fontFamily: 'Pretendard',
+              color: AppColors.fg,
+              fontSize: 15,
+              height: 1.5)),
+      actions: [
+        if (confirm)
+          TextButton(
+            key: const ValueKey('payment-page-dialog-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소', style: TextStyle(color: AppColors.fg2)),
+          ),
+        TextButton(
+          key: const ValueKey('payment-page-dialog-ok'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child:
+              const Text('확인', style: TextStyle(color: AppColors.blueSoft)),
+        ),
+      ],
+    ),
+  );
+  return answer ?? !confirm;
+}
+
 bool shouldRetryPaymentConfirmation(ApiException error, int attempt) =>
     error.isPaymentPending && attempt + 1 < paymentConfirmationMaxAttempts;
 
@@ -5807,7 +5849,27 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
         },
         onNavigationRequest: _navigate,
       ));
+    _showPageMessages();
     _createOrder();
+  }
+
+  /// The card page's own alert()/confirm() (see [showPaymentPageDialog]).
+  void _showPageMessages() {
+    Future<bool> ask(String message, {required bool confirm}) async {
+      debugPrint('[GreenEatPaymentWebView] page ${confirm ? 'confirm' : 'alert'}');
+      if (!mounted) return !confirm;
+      return showPaymentPageDialog(context, message, confirm: confirm);
+    }
+
+    // A platform without these hooks keeps its own behaviour.
+    unawaited(_controller
+        .setOnJavaScriptAlertDialog(
+            (request) async => ask(request.message, confirm: false))
+        .catchError((Object _) {}));
+    unawaited(_controller
+        .setOnJavaScriptConfirmDialog(
+            (request) => ask(request.message, confirm: true))
+        .catchError((Object _) {}));
   }
 
   @override

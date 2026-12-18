@@ -44,3 +44,8 @@ flutter:
           weight: 700
         - asset: assets/fonts/Pretendard-ExtraBold.otf
           weight: 800
+    # Pretendard Black cut down to the letters of the start-screen poster (5 KB).
+    - family: PretendardPoster
+      fonts:
+        - asset: assets/fonts/PretendardPoster-Black.otf
+          weight: 900

@@ -6630,39 +6630,34 @@ class _HistoryTile extends StatelessWidget {
       ]));
 }
 
-/// Poster lettering: our heaviest font file (ExtraBold) with a thin outline in
-/// the same ink, which reads as the poster's Black weight.
+/// Poster lettering in Pretendard Black. The font file holds only the poster's
+/// own letters (assets/fonts/PretendardPoster-Black.otf): do not use it for
+/// other text.
 class _PosterText extends StatelessWidget {
   const _PosterText(this.text,
-      {required this.fontSize, required this.height, this.letterSpacing = 0});
+      {required this.fontSize,
+      required this.height,
+      this.letterSpacing = 0,
+      this.wordSpacing = 0});
   final String text;
   final double fontSize;
   final double height;
   final double letterSpacing;
+  final double wordSpacing;
 
   @override
-  Widget build(BuildContext context) {
-    final base = TextStyle(
-        fontFamily: 'Pretendard',
-        fontSize: fontSize,
-        height: height,
-        letterSpacing: letterSpacing,
-        fontWeight: FontWeight.w800);
-    // The system text size must not change a poster: it is laid out to fit.
-    return Stack(children: [
-      Text(text,
-          textScaler: TextScaler.noScaling,
-          style: base.copyWith(
-              foreground: Paint()
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = fontSize * 0.045
-                ..strokeJoin = StrokeJoin.round
-                ..color = BrandLoadingScreen.ink)),
-      Text(text,
-          textScaler: TextScaler.noScaling,
-          style: base.copyWith(color: BrandLoadingScreen.ink)),
-    ]);
-  }
+  Widget build(BuildContext context) => Text(text,
+      // The system text size must not change a poster: it is laid out to fit.
+      textScaler: TextScaler.noScaling,
+      style: TextStyle(
+          fontFamily: 'PretendardPoster',
+          fontFamilyFallback: const ['Pretendard'],
+          color: BrandLoadingScreen.ink,
+          fontSize: fontSize,
+          height: height,
+          letterSpacing: letterSpacing,
+          wordSpacing: wordSpacing,
+          fontWeight: FontWeight.w900));
 }
 
 /// The first screen while the app starts: the brand's yellow poster.
@@ -6686,41 +6681,46 @@ class BrandLoadingScreen extends StatelessWidget {
           body: SafeArea(
             child: LayoutBuilder(builder: (context, box) {
               final width = box.maxWidth;
-              final side = width * 0.068;
+              // Sizes and places are fractions of the screen, measured from the
+              // poster artwork.
+              final side = width * 0.072;
               return Padding(
-                padding: EdgeInsets.fromLTRB(side, 0, side * 0.5, 0),
+                padding: EdgeInsets.fromLTRB(side, 0, width * 0.03, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(height: box.maxHeight * 0.085),
-                    Row(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(height: box.maxHeight * 0.105),
+                    // The logo file has an empty margin: pull its ink to the edge line.
+                    Transform.translate(
+                      offset: Offset(-width * 0.02, 0),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Image.asset(
                         'assets/brand/bapdaeri_logo.png',
                         key: const Key('splash-logo'),
-                        height: width * 0.17,
+                        height: width * 0.155,
                         fit: BoxFit.contain,
                       ),
                       SizedBox(width: width * 0.012),
                       _PosterText('밥대리',
-                          fontSize: width * 0.125,
+                          fontSize: width * 0.114,
                           height: 1,
                           letterSpacing: -width * 0.003),
-                    ]),
+                    ])),
                     SizedBox(height: box.maxHeight * 0.035),
                     // The widest line decides the size: it always fits the screen.
                     SizedBox(
-                      width: width * 0.87,
+                      width: width * 0.876,
                       child: const FittedBox(
                         key: Key('splash-headline'),
                         fit: BoxFit.fitWidth,
                         alignment: Alignment.topLeft,
                         child: _PosterText('식사 결제,\nQR 한 번이면\n끝!',
-                            fontSize: 60, height: 1.2, letterSpacing: -0.5),
+                            fontSize: 60, height: 1.09, letterSpacing: -0.5, wordSpacing: -5),
                       ),
                     ),
                     Image.asset('assets/brand/splash_stroke.png',
-                        width: width * 0.4,
-                        height: width * 0.4 * 105 / 600,
+                        width: width * 0.35,
+                        height: width * 0.35 * 105 / 600,
                         fit: BoxFit.contain),
                     // Whatever height is left: the picture never covers the words.
                     Expanded(
@@ -6728,13 +6728,14 @@ class BrandLoadingScreen extends StatelessWidget {
                         Positioned.fill(
                           child: Padding(
                             padding: EdgeInsets.only(
+                                right: width * 0.045,
                                 top: box.maxHeight * 0.02,
-                                bottom: box.maxHeight * 0.045),
+                                bottom: box.maxHeight * 0.058),
                             child: Align(
                               alignment: Alignment.bottomRight,
                               child: ConstrainedBox(
                                 constraints:
-                                    BoxConstraints(maxWidth: width * 0.68),
+                                    BoxConstraints(maxWidth: width * 0.62),
                                 // Sized before the picture loads.
                                 child: AspectRatio(
                                   key: const Key('splash-mascot'),

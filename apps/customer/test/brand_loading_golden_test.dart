@@ -11,6 +11,9 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/Pretendard-Bold.otf'))
       ..addFont(rootBundle.load('assets/fonts/Pretendard-ExtraBold.otf'));
     await loader.load();
+    final poster = FontLoader('PretendardPoster')
+      ..addFont(rootBundle.load('assets/fonts/PretendardPoster-Black.otf'));
+    await poster.load();
   });
 
   for (final (name, size) in [

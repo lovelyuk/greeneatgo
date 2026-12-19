@@ -38,6 +38,7 @@ import 'screens/user_dashboard_shell.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_theme_controller.dart';
+import 'theme/restaurant_look.dart';
 
 export 'load_error.dart' show friendlyLoadError, networkErrorMessage;
 import 'widgets/dashboard_components.dart';
@@ -1085,11 +1086,18 @@ class _AppGateState extends State<AppGate> {
       setState(() => _error = null);
     }
     try {
+      // Asked alongside the profile, while the start screen still covers everything: the first
+      // screen then opens in the look the restaurant has NOW, not the one remembered from last time.
+      final look = showLoading
+          ? syncRestaurantLook(ApiClient(session).getRestaurants)
+          : null;
       final me = showLoading
           ? await loadProfileWithTransientRetry(
               () => ApiClient(session).getMe(),
             )
           : await ApiClient(session).getMe();
+      if (look != null) await look;
+      // A changed look rebuilt the app from the top: this state is gone and the new one loads again.
       if (!_isCurrentLoad(generation, uid)) return;
       setState(() => _me = me);
       final accountId = me['user_id'] as String?;
@@ -2685,7 +2693,7 @@ class PendingPaymentRecoveryBanner extends StatelessWidget {
                   : CircularProgressIndicator(
                       strokeWidth: 3,
                       color: AppColors.blueSoft,
-                      backgroundColor: const Color(0x385B87FF),
+                      backgroundColor: AppColors.pick(const Color(0x385B87FF), AppColors.blue.withValues(alpha: .22)),
                     ),
             ),
             const SizedBox(width: 12),
@@ -2907,11 +2915,11 @@ class _PendingPaymentRecoveryScreenState
           onPressed:
               busy ? null : () => unawaited(_leavePendingPaymentRecovery()),
         ),
-        const Padding(
-          padding: EdgeInsets.only(top: 2),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
           child: Text('결제하지 않았다면 눌러 주세요. 결제된 주문은 취소되지 않아요.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF5F6779), fontSize: 12)),
+              style: TextStyle(color: AppColors.pick(const Color(0xFF5F6779), AppColors.fg2), fontSize: 12)),
         ),
       ],
       children: [
@@ -2925,7 +2933,7 @@ class _PendingPaymentRecoveryScreenState
                     key: const ValueKey('pending-ring'),
                     strokeWidth: 5,
                     color: AppColors.blueSoft,
-                    backgroundColor: const Color(0x295B87FF),
+                    backgroundColor: AppColors.pick(const Color(0x295B87FF), AppColors.blue.withValues(alpha: .18)),
                   )
                 : const _PendingIconCircle(icon: Icons.schedule_rounded),
           ),
@@ -3097,13 +3105,13 @@ class _PendingNote extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.info_outline_rounded,
-              size: 17, color: Color(0xFFCFDCFF)),
+          Icon(Icons.info_outline_rounded,
+              size: 17, color: AppColors.pick(const Color(0xFFCFDCFF), AppColors.blueSoft)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(text,
-                style: const TextStyle(
-                    color: Color(0xFFCFDCFF), fontSize: 13, height: 1.5)),
+                style: TextStyle(
+                    color: AppColors.pick(const Color(0xFFCFDCFF), AppColors.fg), fontSize: 13, height: 1.5)),
           ),
         ]),
       );
@@ -3126,9 +3134,9 @@ class _PendingButton extends StatelessWidget {
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: primary ? AppColors.blue : AppColors.cardHi,
-            foregroundColor: primary ? Colors.white : const Color(0xFFC9D0DE),
+            foregroundColor: primary ? AppColors.pick(Colors.white, AppColors.onPrimary) : AppColors.pick(const Color(0xFFC9D0DE), AppColors.fg),
             disabledBackgroundColor: AppColors.cardHi,
-            disabledForegroundColor: const Color(0xFF5F6779),
+            disabledForegroundColor: AppColors.pick(const Color(0xFF5F6779), AppColors.fg2),
             side: primary ? null : BorderSide(color: AppColors.line),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -4176,7 +4184,7 @@ class _ErrorButton extends StatelessWidget {
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: primary ? AppColors.blue : AppColors.cardHi,
-            foregroundColor: primary ? Colors.white : const Color(0xFFC9D0DE),
+            foregroundColor: primary ? AppColors.pick(Colors.white, AppColors.onPrimary) : AppColors.pick(const Color(0xFFC9D0DE), AppColors.fg),
             side: primary ? null : BorderSide(color: AppColors.line),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -4281,7 +4289,7 @@ class _TodayMenuCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(body,
               style: TextStyle(
-                  color: hasMenu ? const Color(0xFFC9D0DE) : AppColors.fg2,
+                  color: hasMenu ? AppColors.pick(const Color(0xFFC9D0DE), AppColors.fg) : AppColors.fg2,
                   fontSize: 14,
                   height: 1.5,
                   fontWeight: FontWeight.w700)),
@@ -4390,7 +4398,7 @@ class PaySourceToggle extends StatelessWidget {
                         color: !enabled
                             ? dim
                             : selected
-                                ? Colors.white
+                                ? AppColors.pick(Colors.white, AppColors.onPrimary)
                                 : AppColors.fg,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700)),
@@ -4400,7 +4408,7 @@ class PaySourceToggle extends StatelessWidget {
                         color: !enabled
                             ? dim
                             : selected
-                                ? Colors.white.withValues(alpha: 0.82)
+                                ? AppColors.pick(Colors.white, AppColors.onPrimary).withValues(alpha: 0.82)
                                 : AppColors.fg2,
                         fontSize: 11.5)),
               ]),
@@ -5572,8 +5580,8 @@ class _PayKindChip extends StatelessWidget {
               decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
           const SizedBox(width: 6),
           Text(label,
-              style: const TextStyle(
-                  color: Color(0xFFC9D0DE),
+              style: TextStyle(
+                  color: AppColors.pick(const Color(0xFFC9D0DE), AppColors.fg),
                   fontSize: 11,
                   fontWeight: FontWeight.w700)),
         ]),
@@ -6452,7 +6460,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
                       child: CircularProgressIndicator(
                         strokeWidth: 5,
                         color: AppColors.blueSoft,
-                        backgroundColor: const Color(0x295B87FF),
+                        backgroundColor: AppColors.pick(const Color(0x295B87FF), AppColors.blue.withValues(alpha: .18)),
                       ),
                     ),
                     if (_approvalPending) ...[

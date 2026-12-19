@@ -237,7 +237,9 @@ class CouponTicketCard extends StatelessWidget {
               key: ValueKey('coupon-${coupon.id}'),
               height: coupon.isIssued ? 192 : 154,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
+                // A light look paints every coupon in its own primary colour (labels use onPrimary).
+                color: AppColors.isDark ? null : AppColors.blue,
+                gradient: !AppColors.isDark ? null : LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: coupon.isPercent
@@ -245,7 +247,7 @@ class CouponTicketCard extends StatelessWidget {
                       : const [Color(0xFF315DDB), Color(0xFF243B9D)],
                 ),
                 border: Border.all(
-                    color: selected ? Colors.white : Colors.white24,
+                    color: selected ? AppColors.pick(Colors.white, AppColors.fg) : AppColors.pick(Colors.white24, AppColors.onPrimary.withValues(alpha: .24)),
                     width: selected ? 2 : 1),
               ),
               child: Row(children: [
@@ -256,11 +258,11 @@ class CouponTicketCard extends StatelessWidget {
                     child: Center(
                       child: Text('COUPON',
                           style: AppTextStyles.overline.copyWith(
-                              color: Colors.white70, letterSpacing: 2.8)),
+                              color: AppColors.pick(Colors.white70, AppColors.onPrimary.withValues(alpha: .7)), letterSpacing: 2.8)),
                     ),
                   ),
                 ),
-                Container(width: 1, color: Colors.white24),
+                Container(width: 1, color: AppColors.pick(Colors.white24, AppColors.onPrimary.withValues(alpha: .24))),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
@@ -272,8 +274,8 @@ class CouponTicketCard extends StatelessWidget {
                             child: Text(merchantName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: Colors.white70,
+                                style: TextStyle(
+                                    color: AppColors.pick(Colors.white70, AppColors.onPrimary.withValues(alpha: .7)),
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700)),
                           ),
@@ -282,27 +284,27 @@ class CouponTicketCard extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 7, vertical: 3),
                               decoration: BoxDecoration(
-                                color: Colors.white24,
+                                color: AppColors.pick(Colors.white24, AppColors.onPrimary.withValues(alpha: .24)),
                                 borderRadius: BorderRadius.circular(99),
                               ),
                               child: Text(
                                 '${coupon.dDayLabel}${coupon.source?.trim().isNotEmpty == true ? ' · ${coupon.source}' : ''}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: Colors.white,
+                                style: TextStyle(
+                                    color: AppColors.pick(Colors.white, AppColors.onPrimary),
                                     fontSize: 9,
                                     fontWeight: FontWeight.w700),
                               ),
                             )
                           else if (selected)
-                            const Icon(Icons.check_circle_rounded,
-                                color: Colors.white, size: 20),
+                            Icon(Icons.check_circle_rounded,
+                                color: AppColors.pick(Colors.white, AppColors.onPrimary), size: 20),
                         ]),
                         const SizedBox(height: 5),
                         Text(coupon.benefit,
-                            style: const TextStyle(
-                                color: Colors.white,
+                            style: TextStyle(
+                                color: AppColors.pick(Colors.white, AppColors.onPrimary),
                                 fontSize: 30,
                                 height: 1,
                                 fontWeight: FontWeight.w800,
@@ -311,16 +313,16 @@ class CouponTicketCard extends StatelessWidget {
                         Text(coupon.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: Colors.white,
+                            style: TextStyle(
+                                color: AppColors.pick(Colors.white, AppColors.onPrimary),
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800)),
                         const Spacer(),
                         Text('유효기간  ${coupon.validityLabel}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: Colors.white70,
+                            style: TextStyle(
+                                color: AppColors.pick(Colors.white70, AppColors.onPrimary.withValues(alpha: .7)),
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600)),
                       ],

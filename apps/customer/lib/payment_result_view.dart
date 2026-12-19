@@ -49,8 +49,8 @@ class SolPaymentResultView extends StatelessWidget {
         scaffoldBackgroundColor: AppColors.paymentBg,
         textTheme: Theme.of(context).textTheme.apply(
               fontFamily: 'Pretendard',
-              bodyColor: Colors.white,
-              displayColor: Colors.white,
+              bodyColor: AppColors.pick(Colors.white, AppColors.fg),
+              displayColor: AppColors.pick(Colors.white, AppColors.fg),
             ),
         colorScheme: ColorScheme.dark(
           primary: AppColors.paymentPrimary,
@@ -63,7 +63,7 @@ class SolPaymentResultView extends StatelessWidget {
         backgroundColor: AppColors.paymentBg,
         appBar: AppBar(
           backgroundColor: AppColors.paymentBg,
-          foregroundColor: const Color(0xFFC9D0DE),
+          foregroundColor: AppColors.pick(const Color(0xFFC9D0DE), AppColors.fg),
           surfaceTintColor: AppColors.paymentBg,
           leading: IconButton(
             tooltip: '닫기',
@@ -199,11 +199,11 @@ class _DoneContent extends StatelessWidget {
           const SizedBox(height: 22),
           _SolButton(label: '확인', onPressed: onConfirm),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             '영수증은 이용내역에서 다시 볼 수 있어요',
             textAlign: TextAlign.center,
             style: TextStyle(
-                color: Color(0xFF5F6779),
+                color: AppColors.pick(const Color(0xFF5F6779), AppColors.fg2),
                 fontSize: 12,
                 fontWeight: FontWeight.w400),
           ),
@@ -245,8 +245,8 @@ class _FailContent extends StatelessWidget {
             ),
             child: Text(
               message.trim().isEmpty ? '결제 처리 중 오류가 발생했어요.' : message.trim(),
-              style: const TextStyle(
-                  color: Color(0xFFB9C1D2),
+              style: TextStyle(
+                  color: AppColors.pick(const Color(0xFFB9C1D2), AppColors.fg),
                   fontSize: 14,
                   height: 1.6,
                   fontWeight: FontWeight.w500),
@@ -358,10 +358,10 @@ class _RingPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..shader = SweepGradient(
         colors: [
-          const Color(0x005B8CFF),
-          const Color(0x335B8CFF),
+          AppColors.pick(const Color(0x005B8CFF), AppColors.paymentPrimary.withValues(alpha: 0)),
+          AppColors.pick(const Color(0x335B8CFF), AppColors.paymentPrimary.withValues(alpha: .2)),
           AppColors.paymentPrimary,
-          const Color(0x000046FF)
+          AppColors.pick(const Color(0x000046FF), AppColors.paymentPrimary.withValues(alpha: 0))
         ],
         stops: const [0, .4, .94, 1],
       ).createShader(rect);
@@ -422,7 +422,7 @@ class _PulsingGhostCardState extends State<_PulsingGhostCard>
         opacity: _opacity,
         child: CustomPaint(
           painter:
-              const _DashedBorderPainter(radius: 16, color: Color(0x29FFFFFF)),
+              _DashedBorderPainter(radius: 16, color: AppColors.pick(const Color(0x29FFFFFF), const Color(0x29000000))),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 22),
             child: Column(
@@ -477,19 +477,19 @@ class _AnimatedCheck extends StatelessWidget {
           width: 80,
           height: 80,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
-              shape: BoxShape.circle, color: Color(0x290046FF)),
+          decoration: BoxDecoration(
+              shape: BoxShape.circle, color: AppColors.pick(const Color(0x290046FF), AppColors.paymentPrimary.withValues(alpha: .22))),
           child: Container(
             width: 64,
             height: 64,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: AppColors.paymentPrimary,
-              boxShadow: const [
+              boxShadow: [
                 BoxShadow(
-                    color: Color(0x660046FF),
+                    color: AppColors.pick(const Color(0x660046FF), AppColors.paymentPrimary.withValues(alpha: .35)),
                     blurRadius: 30,
-                    offset: Offset(0, 12))
+                    offset: const Offset(0, 12))
               ],
             ),
             child: TweenAnimationBuilder<double>(
@@ -520,7 +520,7 @@ class _CheckPainter extends CustomPainter {
     canvas.drawPath(
       metric.extractPath(0, metric.length * progress),
       Paint()
-        ..color = Colors.white
+        ..color = AppColors.pick(Colors.white, AppColors.onPrimary)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3.2
         ..strokeCap = StrokeCap.round
@@ -582,9 +582,9 @@ class _TicketStub extends StatelessWidget {
           colors: [AppColors.paymentCream, AppColors.paymentCreamDark],
         ),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-              color: Color(0x80000000), blurRadius: 40, offset: Offset(0, 18))
+              color: AppColors.pick(const Color(0x80000000), const Color(0x1F000000)), blurRadius: 40, offset: const Offset(0, 18))
         ],
       ),
       child: Column(
@@ -599,8 +599,8 @@ class _TicketStub extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   usesVoucher ? '식권 1장 사용' : '회사 장부 결제',
-                  style: const TextStyle(
-                      color: Color(0xFF5A6070),
+                  style: TextStyle(
+                      color: AppColors.pick(const Color(0xFF5A6070), AppColors.fg2),
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
                       letterSpacing: -0.28),
@@ -688,7 +688,7 @@ class _PerforationPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFFC3BCA9)
+      ..color = AppColors.pick(const Color(0xFFC3BCA9), AppColors.fg.withValues(alpha: .28))
       ..strokeWidth = 1;
     for (double x = 0; x < size.width; x += 12) {
       canvas.drawLine(
@@ -714,7 +714,7 @@ class _Eyebrow extends StatelessWidget {
               height: 5,
               child: DecoratedBox(
                   decoration: BoxDecoration(
-                      color: AppColors.paymentPrimary,
+                      color: AppColors.pick(AppColors.paymentPrimary, AppColors.paymentPrimaryLight),
                       shape: BoxShape.circle))),
           const SizedBox(width: 7),
           Flexible(
@@ -723,7 +723,7 @@ class _Eyebrow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: light ? AppColors.paymentMuted : const Color(0xFF6C7385),
+                color: light ? AppColors.paymentMuted : AppColors.pick(const Color(0xFF6C7385), AppColors.fg2),
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: .88,
@@ -741,7 +741,7 @@ class _Amount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = light ? Colors.white : AppColors.paymentCreamInk;
+    final color = light ? AppColors.pick(Colors.white, AppColors.fg) : AppColors.paymentCreamInk;
     if (value == null) {
       return Text('금액 확인 중',
           style: TextStyle(
@@ -792,8 +792,8 @@ class _StubValue extends StatelessWidget {
             alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
           Text(label,
-              style: const TextStyle(
-                  color: Color(0xFF8B90A0),
+              style: TextStyle(
+                  color: AppColors.pick(const Color(0xFF8B90A0), AppColors.fg2),
                   fontSize: 11,
                   fontWeight: FontWeight.w600)),
           const SizedBox(height: 5),
@@ -803,7 +803,7 @@ class _StubValue extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
                 color: highlighted
-                    ? AppColors.paymentPrimary
+                    ? AppColors.pick(AppColors.paymentPrimary, AppColors.paymentPrimaryLight)
                     : AppColors.paymentCreamInk,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
@@ -827,7 +827,7 @@ class _SolButton extends StatelessWidget {
             ? OutlinedButton(
                 onPressed: onPressed,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.paymentMuted,
+                  foregroundColor: AppColors.pick(AppColors.paymentMuted, AppColors.fg),
                   side: BorderSide(color: AppColors.paymentLine),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),

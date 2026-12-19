@@ -267,7 +267,7 @@ Future<Restaurant?> showRestaurantPicker(
     showModalBottomSheet<Restaurant>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F1524),
+      backgroundColor: AppColors.pick(const Color(0xFF0F1524), AppColors.bg),
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (_) =>
@@ -321,7 +321,7 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                       height: 4,
                       margin: const EdgeInsets.only(bottom: 14),
                       decoration: BoxDecoration(
-                          color: const Color(0xFF33405C),
+                          color: AppColors.pick(const Color(0xFF33405C), AppColors.line),
                           borderRadius: BorderRadius.circular(9)),
                     ),
                   ),
@@ -341,8 +341,8 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                     cursorColor: AppColors.blueSoft,
                     decoration: InputDecoration(
                       hintText: '식당 이름이나 동네로 찾기',
-                      hintStyle: const TextStyle(
-                          color: Color(0xFF66728A), fontFamily: 'Pretendard'),
+                      hintStyle: TextStyle(
+                          color: AppColors.pick(const Color(0xFF66728A), AppColors.textPlaceholder), fontFamily: 'Pretendard'),
                       prefixIcon: Icon(Icons.search_rounded,
                           color: AppColors.fg2, size: 20),
                       filled: true,
@@ -401,7 +401,7 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: selected ? const Color(0xFF141E3A) : AppColors.card,
+        color: selected ? AppColors.pick(const Color(0xFF141E3A), AppColors.paper) : AppColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: selected ? AppColors.blue : AppColors.line),

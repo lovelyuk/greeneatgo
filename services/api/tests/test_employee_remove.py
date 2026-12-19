@@ -31,7 +31,9 @@ def test_the_member_becomes_a_personal_member_again(repo_class):
     # Only this company's employee row is touched.
     assert where == {"id": f"eq.{UID}", "company_id": "eq.c1", "role": "eq.employee"}
     assert (values["role"], values["company_id"], values["group_id"], values["status"]) == ("customer", None, None, "active")
-    assert values["employee_no"] is None and values["department"] is None and values["monthly_limit"] is None
+    assert values["employee_no"] is None and values["department"] is None
+    # Never null: the column is NOT NULL, and a null here made the database refuse every removal.
+    assert values["monthly_limit"] == 200000 and all(values[k] is not None for k in ("role", "status", "monthly_limit"))
     # Phone stays so another company's list can link the same person.
     assert "phone" not in values and "phone_verified_at" not in values
     # This company's registration row for the person is removed.

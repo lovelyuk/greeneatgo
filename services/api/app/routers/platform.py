@@ -193,6 +193,35 @@ def list_merchant_companies(merchant_id: UUID, token: str = Depends(bearer_token
         raise _error(502, "SUPABASE_ERROR", "업체 목록을 불러오는 중 오류가 발생했어요") from exc
 
 
+@router.post("/merchants/{merchant_id}/companies/{company_id}/activate")
+def activate_company(merchant_id: UUID, company_id: UUID, token: str = Depends(bearer_token)):
+    """Open a company whose admin has not signed up yet ('invited' -> 'active').
+
+    Staff on the company's registered list are linked at app sign-up only while the company is active,
+    and a company normally becomes active when its admin accepts the invitation. This lets the platform
+    admin open it first. Nothing else changes: no account is created and no message is sent."""
+    repo = JoinRepository()
+    try:
+        _platform_admin(repo, token)
+        links = repo.client.rest_get("merchant_companies", {
+            "select": "company_id", "merchant_id": f"eq.{merchant_id}", "company_id": f"eq.{company_id}", "limit": "1"})
+        rows = repo.client.rest_get("companies", {"select": "id,name,status", "id": f"eq.{company_id}", "limit": "1"}) if links else []
+        if not rows:
+            raise _error(404, "COMPANY_NOT_FOUND", "이 식당에 연결된 업체를 찾을 수 없어요")
+        company = rows[0]
+        if company.get("status") == "active":
+            return {"ok": True, "data": {"company_id": str(company_id), "company_status": "active", "changed": False}, "error": None}
+        if company.get("status") != "invited":
+            raise _error(409, "COMPANY_NOT_INVITED", "초대 중인 업체만 활성화할 수 있어요")
+        # The status filter makes a second press, or a race with the admin's own sign-up, a no-op.
+        repo.client.rest_patch("companies", {"id": f"eq.{company_id}", "status": "eq.invited"}, {"status": "active"})
+        return {"ok": True, "data": {"company_id": str(company_id), "company_status": "active", "changed": True}, "error": None}
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "업체를 활성화하지 못했어요") from exc
+
+
 @router.post("/merchants")
 def create_merchant(payload: PlatformMerchantCreateRequest, token: str = Depends(bearer_token)):
     repo = JoinRepository()

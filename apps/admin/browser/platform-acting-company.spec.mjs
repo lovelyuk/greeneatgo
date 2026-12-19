@@ -113,3 +113,32 @@ test('a refused company keeps the platform screen and sends no header afterwards
   await expect.poll(() => seen.length).toBeGreaterThan(before);
   expect(seen.slice(before).every((call) => call.acting === null)).toBe(true);
 });
+
+test('an invited company is activated from the list: one confirmed request, then the row reads 사용 중', async ({ page, context }) => {
+  const { seen } = await open(page, context);
+  let status = 'invited';
+  await page.route('**/api-fixture/admin/platform/merchants/m-1/companies**', (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace('/api-fixture', '');
+    seen.push({ method: request.method(), path, acting: request.headers()['x-acting-company'] ?? null, body: null });
+    if (request.method() === 'POST') { status = 'active'; return route.fulfill({ json: { ok: true, data: { company_id: COMPANY, company_status: 'active', changed: true }, error: null } }); }
+    return route.fulfill({ json: { ok: true, data: { items: companies.items.map((c) => (c.company_id === COMPANY ? { ...c, company_status: status } : c)) }, error: null } });
+  });
+  await page.getByLabel('식당 선택').selectOption('m-1');
+  const row = page.getByRole('row').filter({ hasText: '합성테크' });
+  await expect(row.getByText('초대 중')).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: '해지상사' }).getByRole('button', { name: '활성화' })).toHaveCount(0);   // already active: no button
+  if (process.env.SHOT_DIR) { await row.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOT_DIR}/platform-activate-before.png` }); }
+
+  page.once('dialog', (dialog) => dialog.dismiss());                   // asked first; saying no sends nothing
+  await row.getByRole('button', { name: '활성화' }).click();
+  expect(seen.filter((call) => call.method === 'POST')).toEqual([]);
+
+  page.once('dialog', (dialog) => { expect(dialog.message()).toContain('합성테크'); dialog.accept(); });
+  await row.getByRole('button', { name: '활성화' }).click();
+  await expect(page.getByText('합성테크 업체를 활성화했어요.')).toBeVisible();
+  await expect(row.getByText('사용 중')).toBeVisible();
+  await expect(row.getByRole('button', { name: '활성화' })).toHaveCount(0);
+  expect(seen.filter((call) => call.method === 'POST').map((call) => [call.path, call.acting])).toEqual([[`/admin/platform/merchants/m-1/companies/${COMPANY}/activate`, null]]);
+  if (process.env.SHOT_DIR) { await row.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOT_DIR}/platform-activate-after.png` }); }
+});

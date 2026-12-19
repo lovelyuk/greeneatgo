@@ -154,6 +154,29 @@ def test_the_header_does_not_leak_into_the_next_request(harness):
     assert client.get("/v1/admin/employees", headers=AUTH).status_code == 403
 
 
+def test_platform_admin_activates_an_invited_company_and_nothing_else(harness):
+    client, state = harness
+    path = f"/v1/admin/platform/merchants/{MERCHANT}/companies/{COMPANY}/activate"
+    answer = client.post(path, headers=AUTH)
+    assert answer.status_code == 200 and answer.json()["data"] == {"company_id": COMPANY, "company_status": "active", "changed": True}
+    # Only the status, and only while it is still 'invited'.
+    assert state["patched"] == [("companies", {"id": f"eq.{COMPANY}", "status": "eq.invited"}, {"status": "active"})]
+
+    state["patched"].clear()
+    state["companies"][COMPANY]["status"] = "active"            # pressed again: fine, nothing written
+    assert client.post(path, headers=AUTH).json()["data"]["changed"] is False
+    state["companies"][COMPANY]["status"] = "suspended"         # any other state is not ours to open
+    assert client.post(path, headers=AUTH).status_code == 409
+    other = "99999999-9999-4999-8999-999999999999"              # not a company of this restaurant
+    assert client.post(f"/v1/admin/platform/merchants/{MERCHANT}/companies/{other}/activate", headers=AUTH).status_code == 404
+    assert client.post(f"/v1/admin/platform/merchants/{MERCHANT}/companies/nope/activate", headers=AUTH).status_code == 422
+    for role in ("merchant_admin", "company_admin"):
+        state["profile"] = _profile(role, COMPANY if role == "company_admin" else None)
+        state["companies"][COMPANY]["status"] = "invited"
+        assert client.post(path, headers=AUTH).status_code == 403
+    assert state["patched"] == []
+
+
 def test_platform_lists_a_restaurants_companies_with_staff_counts(harness):
     client, state = harness
     items = client.get(f"/v1/admin/platform/merchants/{MERCHANT}/companies", headers=AUTH).json()["data"]["items"]

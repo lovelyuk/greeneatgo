@@ -425,7 +425,7 @@ function ResetPasswordScreen({ token, onDone }) {
   </main>;
 }
 
-function LoginScreen({ missingEnv, onLogin }) {
+function LoginScreen({ missingEnv, onLogin, purpose = 'admin' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -453,9 +453,9 @@ function LoginScreen({ missingEnv, onLogin }) {
         <BrandMark place="login" />
         <p className="login-tagline">건강한 한 끼, 밥대리</p>
       </div>
-      <p className="eyebrow">ADMIN LOGIN</p>
-      <h2>관리자 로그인</h2>
-      <p className="muted">회사관리자 또는 식당관리자 계정으로 운영 화면에 들어갈 수 있어요.</p>
+      <p className="eyebrow">{purpose === 'charge' ? 'VOUCHER CHARGE' : 'ADMIN LOGIN'}</p>
+      <h2>{purpose === 'charge' ? '식권충전 로그인' : '관리자 로그인'}</h2>
+      <p className="muted">{purpose === 'charge' ? '식당관리자 계정으로 로그인하면 식권충전 화면이 열려요.' : '회사관리자 또는 식당관리자 계정으로 운영 화면에 들어갈 수 있어요.'}</p>
       <AuthLinkNotice />
       {missingEnv.length > 0 && <div className="alert error">Vercel 환경변수 누락: {missingEnv.join(', ')}</div>}
       <form onSubmit={submit} className="form">
@@ -3489,11 +3489,11 @@ function MerchantVoucherCharge({ request }) {
       {!overview && !loadError ? <p className="empty-state" role="status">충전 내역을 불러오는 중입니다.</p> : items.length === 0 ? <p className="empty-state">아직 수기로 넣은 식권이 없습니다.</p> :
       <div className="table-wrap"><table className="voucher-charge-table"><thead><tr><th>일시</th><th>회원</th><th>구분</th><th className="money">매수</th><th className="money">사용</th><th className="money">금액</th><th>메모</th><th>처리자</th><th>관리</th></tr></thead>
         <tbody>{items.map((item) => <tr key={item.order_id} className={item.status === 'revoked' ? 'voucher-charge-revoked' : undefined}>
-          <td>{formatKoreanTimestamp(item.created_at)}</td><td>{item.member_name}<small> {item.member_phone}</small></td>
-          <td><span className={`voucher-charge-badge ${item.kind}`}>{item.kind === 'paid' ? '유료' : '무료'}</span>{item.mode === 'company' && <small className="voucher-charge-company-tag" title={`회사 청구 ${krw(item.company_charge_amount ?? 0)}`}> 회사 식권{item.company_name ? ` · ${item.company_name}` : ''}</small>}</td>
-          <td className="money">{Number(item.quantity).toLocaleString('ko-KR')}장</td><td className="money">{Number(item.used_count).toLocaleString('ko-KR')}장</td>
-          <td className="money">{krw(item.amount)}</td><td>{item.status === 'revoked' ? `회수: ${item.revoke_reason ?? '-'}` : item.memo || '-'}</td><td>{item.charged_by}</td>
-          <td>{item.status === 'revoked' ? <span className="voucher-charge-badge revoked">회수됨</span> : item.can_revoke ? <button type="button" className="ghost" aria-label={`${item.member_name} ${item.quantity}장 회수`} disabled={busy} onClick={() => { setRevoking(item); setRevokeReason(''); setProblem(''); }}>회수</button> : <span className="panel-note">사용함</span>}</td>
+          <td data-cell="time">{formatKoreanTimestamp(item.created_at)}</td><td data-cell="member">{item.member_name}<small> {item.member_phone}</small></td>
+          <td data-cell="kind"><span className={`voucher-charge-badge ${item.kind}`}>{item.kind === 'paid' ? '유료' : '무료'}</span>{item.mode === 'company' && <small className="voucher-charge-company-tag" title={`회사 청구 ${krw(item.company_charge_amount ?? 0)}`}> 회사 식권{item.company_name ? ` · ${item.company_name}` : ''}</small>}</td>
+          <td className="money" data-cell="quantity" data-label="매수">{Number(item.quantity).toLocaleString('ko-KR')}장</td><td className="money" data-cell="used" data-label="사용">{Number(item.used_count).toLocaleString('ko-KR')}장</td>
+          <td className="money" data-cell="amount" data-label="금액">{krw(item.amount)}</td><td data-cell="memo" data-label="메모">{item.status === 'revoked' ? `회수: ${item.revoke_reason ?? '-'}` : item.memo || '-'}</td><td data-cell="by" data-label="처리자">{item.charged_by}</td>
+          <td data-cell="action">{item.status === 'revoked' ? <span className="voucher-charge-badge revoked">회수됨</span> : item.can_revoke ? <button type="button" className="ghost" aria-label={`${item.member_name} ${item.quantity}장 회수`} disabled={busy} onClick={() => { setRevoking(item); setRevokeReason(''); setProblem(''); }}>회수</button> : <span className="panel-note">사용함</span>}</td>
         </tr>)}</tbody></table></div>}
     </article>
     {revoking && <div className="modal-backdrop" onClick={() => !busy && setRevoking(null)}><section className="invite-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-revoke-title" onClick={(event) => event.stopPropagation()}>
@@ -4989,8 +4989,77 @@ function App() {
   return <Dashboard session={session} onLogout={logout} />;
 }
 
+// /charge: 식권충전 only. For a counter PC or tablet that should put vouchers in and do nothing else:
+// the same login, the same screen and the same server rules as 식당 관리 → 식권충전, without the rest of the admin page.
+function ChargeOnlyApp() {
+  const missingEnv = assertEnv();
+  const [session, setSession] = useState(null);
+  const [booting, setBooting] = useState(true);
+  const [me, setMe] = useState(null);
+  const [merchantName, setMerchantName] = useState('');
+  const [problem, setProblem] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const token = session?.access_token ?? null;
+  // "홈 화면에 추가" on a phone gives a 식권충전 icon that opens this page without the browser bars.
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = '밥대리 식권충전';
+    const added = [
+      Object.assign(document.createElement('link'), { rel: 'manifest', href: '/charge/manifest.webmanifest' }),
+      Object.assign(document.createElement('link'), { rel: 'apple-touch-icon', href: '/charge/apple-touch-icon.png' }),
+      Object.assign(document.createElement('meta'), { name: 'apple-mobile-web-app-title', content: '식권충전' }),
+      Object.assign(document.createElement('meta'), { name: 'mobile-web-app-capable', content: 'yes' }),
+    ];
+    added.forEach((el) => document.head.appendChild(el));
+    return () => { added.forEach((el) => el.remove()); document.title = previousTitle; };
+  }, []);
+  useEffect(() => {
+    if (!supabase) { setBooting(false); return undefined; }
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setBooting(false); });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => listener.subscription.unsubscribe();
+  }, []);
+  useEffect(() => {
+    setMe(null); setMerchantName(''); setProblem('');
+    if (!token) return undefined;
+    let live = true;
+    apiFetch('/me', token)
+      .then((data) => {
+        if (!live) return;
+        setMe(data);
+        // The name is only a label: the screen works without it.
+        if (data?.role === 'merchant_admin') apiFetch('/admin/merchant/qr', token).then((qr) => { if (live) setMerchantName(qr?.merchant?.name ?? ''); }).catch(() => {});
+      })
+      .catch((error) => { if (live) setProblem(error.message || '계정 정보를 불러오지 못했어요.'); });
+    return () => { live = false; };
+  }, [token, attempt]);
+  const request = useMemo(() => (path, options) => apiFetch(path, token, options), [token]);
+  // This device only (see App.logout).
+  async function logout() {
+    await supabase.auth.signOut({ scope: 'local' });
+    setSession(null);
+  }
+  if (booting) return <main className="loading"><BrandMark /><div className="spinner"/></main>;
+  if (!session) return <LoginScreen missingEnv={missingEnv} onLogin={setSession} purpose="charge" />;
+  const account = session.user?.email ?? '';
+  const bar = <header className="charge-only-bar">
+    <BrandMark />
+    <div className="charge-only-who"><strong>{merchantName || '식권충전'}</strong><span>{account}</span></div>
+    <button type="button" className="ghost" onClick={logout}>로그아웃</button>
+  </header>;
+  if (problem) return <main className="charge-only">{bar}<div className="alert error" role="alert">{problem} <button type="button" className="ghost" onClick={() => setAttempt((value) => value + 1)}>다시 시도</button></div></main>;
+  if (!me) return <main className="loading" role="status"><BrandMark /><div className="spinner"/></main>;
+  // The server refuses everyone else as well; this only says so before a button is pressed.
+  if (me.role !== 'merchant_admin') return <main className="charge-only">{bar}
+    <article className="panel charge-only-denied" role="alert"><h3>식당관리자 계정만 사용할 수 있어요</h3>
+      <p className="panel-note">식권충전은 식당관리자 계정으로 로그인해야 합니다. 로그아웃한 뒤 식당관리자 계정으로 다시 로그인해 주세요.</p>
+      <button type="button" onClick={logout}>로그아웃</button></article></main>;
+  return <main className="charge-only">{bar}<MerchantVoucherCharge request={request}/></main>;
+}
+
 const routePath = window.location.pathname.replace(/\/+$/, '') || '/';
 createRoot(document.getElementById('root')).render(
   routePath === '/shop' ? <React.Suspense fallback={<main className="loading" role="status">구매 화면 불러오는 중…</main>}><PurchaseApp supabase={supabase} apiBaseUrl={apiBaseUrl} /></React.Suspense>
   : routePath === '/counter' ? <React.Suspense fallback={<main className="loading" role="status">카운터 화면 불러오는 중…</main>}><CounterScanApp supabase={supabase} apiBaseUrl={apiBaseUrl} /></React.Suspense>
+  : routePath === '/charge' ? <ChargeOnlyApp />
   : <App />);

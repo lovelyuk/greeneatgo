@@ -1,0 +1,33 @@
+{
+  "name": "밥대리 식권충전",
+  "short_name": "식권충전",
+  "description": "식당관리자용 식권충전 화면",
+  "id": "/charge",
+  "start_url": "/charge",
+  "scope": "/charge",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f8f7",
+  "theme_color": "#075c3b",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "/charge/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/charge/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/charge/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

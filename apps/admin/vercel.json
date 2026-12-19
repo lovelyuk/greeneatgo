@@ -5,7 +5,9 @@
     { "source": "/shop", "destination": "/index.html" },
     { "source": "/shop/", "destination": "/index.html" },
     { "source": "/counter", "destination": "/index.html" },
-    { "source": "/counter/", "destination": "/index.html" }
+    { "source": "/counter/", "destination": "/index.html" },
+    { "source": "/charge", "destination": "/index.html" },
+    { "source": "/charge/", "destination": "/index.html" }
   ],
   "headers": [{"source":"/payment-return(.*)","headers":[{"key":"Cache-Control","value":"no-store"},{"key":"Referrer-Policy","value":"no-referrer"},{"key":"X-Content-Type-Options","value":"nosniff"}]}]
 }

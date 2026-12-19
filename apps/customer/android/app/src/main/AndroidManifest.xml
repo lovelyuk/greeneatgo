@@ -39,6 +39,12 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="greeneatgo" android:host="payment"/>
             </intent-filter>
+            <!-- A card app comes back through greeneatgo://payment only to bring this app to the
+                 front. Flutter's own deep linking would push "/" over the payment screen (the new
+                 home then closes the checkout), so it is off: same as FlutterDeepLinkingEnabled=false on iOS. -->
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false" />
         </activity>
         <!-- Used by Flutter to generate GeneratedPluginRegistrant.java. -->
         <meta-data

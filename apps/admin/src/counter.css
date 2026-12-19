@@ -59,16 +59,16 @@ button.counter-banner.sound{background:#ffe9a3;color:#6b4700;cursor:pointer}
 /* phone demo (real app screens) */
 .counter-demo{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
 .demo-phone{height:min(88%,74vh);aspect-ratio:390/844;border-radius:11% / 5.2%;background:#fff;padding:2.6%;box-shadow:0 0 0 5px var(--green2),0 0 0 9px #0f7a22,0 26px 50px rgba(40,90,0,.28);animation:phone 10s infinite;position:relative;z-index:2}
-.demo-screen{position:relative;width:100%;height:100%;border-radius:8.6% / 4%;overflow:hidden;background:#0a0d14}
+.demo-screen{position:relative;width:100%;height:100%;border-radius:8.6% / 4%;overflow:hidden;background:#f1eeea}
 .demo-screen img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .d-home{animation:dhome 10s infinite}.d-qr{animation:dqr 10s infinite}.d-used{animation:dused 10s infinite}
 @keyframes dhome{0%,30%{opacity:1;transform:none}34%,94%{opacity:0;transform:translateX(-12%)}98%,100%{opacity:1;transform:none}}
 @keyframes dqr{0%,30%{opacity:0;transform:translateX(14%)}34%,74%{opacity:1;transform:none}78%,100%{opacity:0;transform:none}}
 @keyframes dused{0%,74%{opacity:0;transform:scale(.96)}78%,94%{opacity:1;transform:none}98%,100%{opacity:0}}
-.d-tap{position:absolute;left:50%;top:94.5%;width:16%;aspect-ratio:1;margin:-8% 0 0 -8%;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 0 3px rgba(255,255,255,.35);opacity:0;animation:tap 10s infinite}
+.d-tap{position:absolute;left:50%;top:94.5%;width:16%;aspect-ratio:1;margin:-8% 0 0 -8%;border-radius:50%;background:rgba(20,20,20,.28);box-shadow:0 0 0 3px rgba(20,20,20,.16);opacity:0;animation:tap 10s infinite}
 @keyframes tap{0%,16%{opacity:0;transform:scale(1.6)}20%{opacity:1;transform:scale(1)}26%{opacity:.9;transform:scale(.8)}30%,100%{opacity:0;transform:scale(1.4)}}
-.d-beam{position:absolute;left:12%;right:12%;top:20%;height:2.5px;background:#ff3b5c;box-shadow:0 0 14px 4px rgba(255,59,92,.65);opacity:0;animation:beam 10s infinite}
-@keyframes beam{0%,58%{opacity:0;top:20%}60%{opacity:1;top:20%}66%{opacity:1;top:50%}72%{opacity:1;top:22%}74%,100%{opacity:0}}
+.d-beam{position:absolute;left:12%;right:12%;top:36%;height:2.5px;background:#ff3b5c;box-shadow:0 0 14px 4px rgba(255,59,92,.65);opacity:0;animation:beam 10s infinite}
+@keyframes beam{0%,58%{opacity:0;top:36%}60%{opacity:1;top:36%}66%{opacity:1;top:64%}72%{opacity:1;top:38%}74%,100%{opacity:0}}
 @keyframes phone{0%,50%{transform:translateY(0) rotate(3deg)}58%,74%{transform:translateY(5%) rotate(0)}82%,100%{transform:translateY(0) rotate(3deg)}}
 /* result (after a scan) and checking */
 .counter-result{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:center;gap:clamp(16px,3vw,56px);width:min(100%,1760px);padding:0 clamp(8px,3vw,56px);min-height:0}

@@ -35,6 +35,7 @@ import {
   mapSettlement, openDocumentInNewWindow, paymentFormForSettlement, PAYMENT_STATUS_LABELS,
   replaceSettlementDetail, settlementApiRoot, bizNoWithBranch, billingOverview, settlementPaid } from './settlementApi.js';
 import RevenueBasisPanel from './RevenueBasis.jsx';
+import { askInstall, installGuide, onInstallPrompt, openedFromHomeScreen, watchInstallPrompt } from './chargeInstall.js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -425,7 +426,7 @@ function ResetPasswordScreen({ token, onDone }) {
   </main>;
 }
 
-function LoginScreen({ missingEnv, onLogin, purpose = 'admin' }) {
+function LoginScreen({ missingEnv, onLogin, purpose = 'admin', extra = null }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -469,6 +470,7 @@ function LoginScreen({ missingEnv, onLogin, purpose = 'admin' }) {
         <button className="primary" disabled={busy || missingEnv.length > 0}>{busy ? '로그인 중...' : '운영 시작하기'}</button>
         <button type="button" className="link-button login-forgot" onClick={() => { setError(''); setForgot(true); }}>비밀번호를 잊으셨나요?</button>
       </form>
+      {extra}
       <LegalLinks />
     </section>
   </main>;
@@ -4991,6 +4993,36 @@ function App() {
 
 // /charge: 식권충전 only. For a counter PC or tablet that should put vouchers in and do nothing else:
 // the same login, the same screen and the same server rules as 식당 관리 → 식권충전, without the rest of the admin page.
+// "홈 화면에 추가": opens the browser's own question where there is one (Chrome on Android),
+// and shows where the menu item is everywhere else (iPhone has no such question).
+// Not drawn once the page was opened from the home-screen icon.
+function ChargeInstallButton({ wide = false }) {
+  const [prompt, setPrompt] = useState(null);
+  const [installed, setInstalled] = useState(() => openedFromHomeScreen());
+  const [guide, setGuide] = useState(null);
+  useEffect(() => onInstallPrompt(setPrompt), []);
+  useEffect(() => {
+    const done = () => setInstalled(true);
+    window.addEventListener('appinstalled', done);
+    return () => window.removeEventListener('appinstalled', done);
+  }, []);
+  if (installed) return null;
+  async function add() {
+    if (prompt && await askInstall() !== 'unavailable') return;
+    setGuide(installGuide(navigator.userAgent, navigator.maxTouchPoints));
+  }
+  return <>
+    <button type="button" className={`charge-install-button${wide ? ' wide' : ''}`} onClick={add}><Download size={18} aria-hidden="true"/>홈 화면에 추가</button>
+    {guide && <div className="modal-backdrop charge-install-backdrop" onClick={() => setGuide(null)}>
+      <section className="invite-modal charge-install-sheet" role="dialog" aria-modal="true" aria-labelledby="charge-install-title" onClick={(event) => event.stopPropagation()}>
+        <h2 id="charge-install-title">{guide.title}</h2>
+        <p>홈 화면에 식권충전 아이콘을 만들어 두면 앱처럼 바로 열 수 있어요.</p>
+        <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+        <div className="modal-actions"><button type="button" className="primary" onClick={() => setGuide(null)}>확인</button></div>
+      </section></div>}
+  </>;
+}
+
 function ChargeOnlyApp() {
   const missingEnv = assertEnv();
   const [session, setSession] = useState(null);
@@ -5040,11 +5072,12 @@ function ChargeOnlyApp() {
     setSession(null);
   }
   if (booting) return <main className="loading"><BrandMark /><div className="spinner"/></main>;
-  if (!session) return <LoginScreen missingEnv={missingEnv} onLogin={setSession} purpose="charge" />;
+  if (!session) return <LoginScreen missingEnv={missingEnv} onLogin={setSession} purpose="charge" extra={<ChargeInstallButton wide />} />;
   const account = session.user?.email ?? '';
   const bar = <header className="charge-only-bar">
     <BrandMark />
     <div className="charge-only-who"><strong>{merchantName || '식권충전'}</strong><span>{account}</span></div>
+    <ChargeInstallButton />
     <button type="button" className="ghost" onClick={logout}>로그아웃</button>
   </header>;
   if (problem) return <main className="charge-only">{bar}<div className="alert error" role="alert">{problem} <button type="button" className="ghost" onClick={() => setAttempt((value) => value + 1)}>다시 시도</button></div></main>;
@@ -5058,6 +5091,7 @@ function ChargeOnlyApp() {
 }
 
 const routePath = window.location.pathname.replace(/\/+$/, '') || '/';
+if (routePath === '/charge') watchInstallPrompt();   // the browser offers it early, before the screen is drawn
 createRoot(document.getElementById('root')).render(
   routePath === '/shop' ? <React.Suspense fallback={<main className="loading" role="status">구매 화면 불러오는 중…</main>}><PurchaseApp supabase={supabase} apiBaseUrl={apiBaseUrl} /></React.Suspense>
   : routePath === '/counter' ? <React.Suspense fallback={<main className="loading" role="status">카운터 화면 불러오는 중…</main>}><CounterScanApp supabase={supabase} apiBaseUrl={apiBaseUrl} /></React.Suspense>

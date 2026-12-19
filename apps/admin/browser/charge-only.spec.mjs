@@ -118,6 +118,13 @@ test('/charge on a phone: no sideways scrolling, history as cards, thumb-sized c
     };
   });
   expect(seen).toEqual({ page: true, history: true, head: 'none', outside: 0, small: 0, short: 0 });
+  // "홈 화면에 추가": no browser prompt here, so the button shows the steps for this browser.
+  await page.getByRole('button', { name: '홈 화면에 추가' }).click();
+  const guide = page.getByRole('dialog');
+  await expect(guide.getByRole('listitem').first()).toBeVisible();
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/charge-install-guide.png` });
+  await guide.getByRole('button', { name: '확인' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   // The revoke question fits too.
   await page.locator('.voucher-charge-table').getByRole('button', { name: /회수/ }).first().click();
   const dialog = page.getByRole('dialog');
@@ -127,4 +134,46 @@ test('/charge on a phone: no sideways scrolling, history as cards, thumb-sized c
   // The sheet covers the page, the sticky bar included: nothing behind it can be pressed.
   expect(await page.evaluate(() => document.elementFromPoint(window.innerWidth - 50, 30).className)).toBe('modal-backdrop');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/charge-only-phone-revoke.png` });
+});
+
+test('/charge 홈 화면에 추가: uses the browser prompt when there is one; iPhone gets its own steps; hidden once opened from the icon', async ({ page, context, browser }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.route('**/*', (route) => (new URL(route.request().url()).origin === 'http://127.0.0.1:4175' ? route.continue() : route.abort()));
+  await page.goto('/charge');
+  const button = page.getByRole('button', { name: '홈 화면에 추가' });
+  await expect(button).toBeVisible();                       // on the login card already
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/charge-install-login.png`, fullPage: true });
+  await page.evaluate(() => {
+    window.__asked = 0;
+    const event = new Event('beforeinstallprompt', { cancelable: true });
+    event.prompt = () => { window.__asked += 1; };
+    event.userChoice = Promise.resolve({ outcome: 'dismissed' });
+    window.dispatchEvent(event);
+  });
+  await button.click();
+  await expect.poll(() => page.evaluate(() => window.__asked)).toBe(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);    // the browser asked; no steps of ours on top
+  await button.click();                                      // the prompt is spent: now the steps
+  await expect(page.getByRole('dialog')).toContainText('바로가기 만들기');   // this test browser is a desktop one
+  await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  await expect(button).toHaveCount(0);
+
+  const iphone = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
+  await iphone.route('**/*', (route) => (new URL(route.request().url()).origin === 'http://127.0.0.1:4175' ? route.continue() : route.abort()));
+  const phone = await iphone.newPage();
+  await phone.goto('http://127.0.0.1:4175/charge');
+  await phone.getByRole('button', { name: '홈 화면에 추가' }).click();
+  await expect(phone.getByRole('dialog')).toContainText('공유 버튼');
+  if (process.env.SHOT_DIR) await phone.screenshot({ path: `${process.env.SHOT_DIR}/charge-install-iphone.png` });
+  await iphone.close();
+
+  const icon = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await icon.route('**/*', (route) => (new URL(route.request().url()).origin === 'http://127.0.0.1:4175' ? route.continue() : route.abort()));
+  const opened = await icon.newPage();
+  await opened.addInitScript(() => { const real = window.matchMedia.bind(window); window.matchMedia = (query) => (query.includes('display-mode: standalone') ? { matches: true, addEventListener() {}, removeEventListener() {} } : real(query)); });
+  await opened.goto('http://127.0.0.1:4175/charge');
+  await expect(opened.getByRole('button', { name: '운영 시작하기', exact: true })).toBeVisible();
+  await expect(opened.getByRole('button', { name: '홈 화면에 추가' })).toHaveCount(0);
+  await icon.close();
 });

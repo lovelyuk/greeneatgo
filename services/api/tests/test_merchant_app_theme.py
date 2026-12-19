@@ -33,10 +33,10 @@ def harness():
         yield TestClient(app), repo, state, guard
 
 
-def test_a_restaurant_with_no_choice_reports_none_and_lists_the_app_looks_in_picker_order(harness):
+def test_a_restaurant_that_never_chose_is_on_the_default_look_and_gets_the_five_looks_in_picker_order(harness):
     client, _, _, _ = harness
     data = client.get("/v1/admin/merchant/app-theme", headers=AUTH).json()["data"]
-    assert data["app_theme"] is None
+    assert data["app_theme"] == "sunny"
     assert data["default_app_theme"] == "sunny"
     assert [option["id"] for option in data["options"]] == ["sunny", "green", "ticket", "lemon", "dark"]
     assert data["migration_required"] is False
@@ -49,9 +49,10 @@ def test_saving_a_look_writes_only_that_column_of_the_admins_own_restaurant(harn
     table, query, values = repo.client.rest_patch.call_args.args
     assert (table, query, values) == ("merchants", {"id": "eq.m1"}, {"app_theme": "ticket"})
     assert client.get("/v1/admin/merchant/app-theme", headers=AUTH).json()["data"]["app_theme"] == "ticket"
-    # Back to "the app's default".
-    assert client.put("/v1/admin/merchant/app-theme", headers=AUTH, json={"app_theme": None}).json()["data"]["app_theme"] is None
-    assert state["app_theme"] is None
+    # There is no "none" to go back to: a look is always one of the five.
+    assert client.put("/v1/admin/merchant/app-theme", headers=AUTH, json={"app_theme": None}).status_code == 422
+    assert client.put("/v1/admin/merchant/app-theme", headers=AUTH, json={}).status_code == 422
+    assert state["app_theme"] == "ticket"
 
 
 def test_an_unknown_look_is_refused_before_anything_is_written(harness):
@@ -62,7 +63,7 @@ def test_an_unknown_look_is_refused_before_anything_is_written(harness):
 
 def test_only_a_restaurant_admin_gets_in(harness):
     client, repo, _, guard = harness
-    guard.side_effect = JoinFlowError("FORBIDDEN", "식당 관리자만 사용할 수 있어요")
+    guard.side_effect = JoinFlowError("FORBIDDEN", "식당 관리자만 사용할 수 있어요")  # type: ignore[arg-type]
     assert client.get("/v1/admin/merchant/app-theme", headers=AUTH).status_code == 403
     assert client.put("/v1/admin/merchant/app-theme", headers=AUTH, json={"app_theme": "green"}).status_code == 403
     repo.client.rest_patch.assert_not_called()
@@ -73,7 +74,7 @@ def test_before_0098_the_screen_still_opens_and_saving_says_what_is_missing(harn
     repo.client.rest_get.side_effect = MISSING
     repo.client.rest_patch.side_effect = MISSING
     data = client.get("/v1/admin/merchant/app-theme", headers=AUTH).json()["data"]
-    assert (data["app_theme"], data["migration_required"]) == (None, True)
+    assert (data["app_theme"], data["migration_required"]) == ("sunny", True)
     response = client.put("/v1/admin/merchant/app-theme", headers=AUTH, json={"app_theme": "green"})
     assert response.status_code == 400 and response.json()["detail"]["code"] == "MIGRATION_REQUIRED"
 

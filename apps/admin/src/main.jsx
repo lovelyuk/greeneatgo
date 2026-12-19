@@ -3365,7 +3365,7 @@ const APP_THEME_SWATCHES = {
   dark: { bg: '#0A0D14', card: '#131A2A', primary: '#2C5FFF', ink: '#FFFFFF', cta: '#2C5FFF', note: '어두운 화면과 파랑' },
 };
 
-// 식당 관리 → 앱 테마. Customers who left the app's own setting on "선택 안 함" see the look chosen here.
+// 식당 관리 → 앱 테마. One of the five looks is always on. Customers who left the app's own setting on "선택 안 함" see it.
 function MerchantAppTheme({ request }) {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -3378,18 +3378,17 @@ function MerchantAppTheme({ request }) {
     return () => { live = false; };
   }, [request]);
   async function choose(id) {
-    if (busy || id === (data?.app_theme ?? null)) return;
+    if (busy || id === data?.app_theme) return;
     setBusy(true); setProblem(''); setSaved('');
     try {
       const next = await request('/admin/merchant/app-theme', { method: 'PUT', body: JSON.stringify({ app_theme: id }) });
       setData(next);
-      setSaved(id ? `${next.options.find((option) => option.id === id)?.label ?? id} 테마로 저장했어요.` : '기본 테마로 되돌렸어요.');
+      setSaved(`${next.options.find((option) => option.id === id)?.label ?? id} 테마로 저장했어요.`);
     } catch (error) { setProblem(error.message || '저장하지 못했어요.'); }
     finally { setBusy(false); }
   }
   const options = data?.options ?? [];
-  const current = data?.app_theme ?? null;
-  const fallback = options.find((option) => option.id === data?.default_app_theme);
+  const current = data?.app_theme ?? data?.default_app_theme ?? null;
   return <AdminPage title="앱 테마" description="손님 앱의 화면 모양을 고릅니다. 앱에서 화면 테마를 ‘선택 안 함’으로 둔 손님에게 적용됩니다." preview={false} className="app-theme-page">
     <article className="panel">
       {loadError && <div className="alert error" role="alert">{loadError}</div>}
@@ -3397,7 +3396,6 @@ function MerchantAppTheme({ request }) {
       {!data && !loadError && <p className="empty-state" role="status">불러오는 중입니다.</p>}
       {data && <>
         <div className="app-theme-grid" role="radiogroup" aria-label="앱 테마">
-          <AppThemeChoice id={null} label="정하지 않음" note={`앱 기본 테마(${fallback?.label ?? '노랑'})로 보여요`} swatch={APP_THEME_SWATCHES[data.default_app_theme] ?? APP_THEME_SWATCHES.sunny} checked={current === null} disabled={busy} onChoose={choose}/>
           {options.map((option) => <AppThemeChoice key={option.id} id={option.id} label={option.label} note={APP_THEME_SWATCHES[option.id]?.note ?? ''} swatch={APP_THEME_SWATCHES[option.id] ?? APP_THEME_SWATCHES.sunny} checked={current === option.id} disabled={busy} onChoose={choose}/>)}
         </div>
         {problem && <div className="alert error" role="alert">{problem}</div>}

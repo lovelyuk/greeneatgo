@@ -43,19 +43,20 @@ def read_app_themes(repo: JoinRepository, merchant_ids: list[str]) -> dict[str, 
 
 
 class AppThemeUpdate(BaseModel):
-    app_theme: str | None = None
+    app_theme: str
 
     @field_validator("app_theme")
     @classmethod
-    def known_theme(cls, value: str | None) -> str | None:
-        if value is not None and value not in APP_THEMES:
+    def known_theme(cls, value: str) -> str:
+        if value not in APP_THEMES:
             raise ValueError("알 수 없는 테마예요")
         return value
 
 
 def _payload(app_theme: str | None, migration_required: bool) -> dict:
+    # A restaurant that never chose is on the default look: the screen always shows one of the five as on.
     return {
-        "app_theme": app_theme,
+        "app_theme": app_theme if app_theme in APP_THEMES else DEFAULT_APP_THEME,
         "default_app_theme": DEFAULT_APP_THEME,
         "options": [{"id": theme_id, "label": label} for theme_id, label in APP_THEMES.items()],
         "migration_required": migration_required,

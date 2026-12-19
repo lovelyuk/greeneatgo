@@ -2538,7 +2538,7 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 
 /* 식당 관리 → 앱 테마 (MerchantAppTheme) */
 .app-theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.app-theme-choice { display: grid; gap: 10px; justify-items: stretch; padding: 12px; text-align: left; border: 1px solid var(--border, #e6ebe7); border-radius: 14px; background: var(--bg-surface, #fff); color: var(--text-primary, #17202b); cursor: pointer; position: relative; }
+.app-theme-choice { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 10px; justify-items: stretch; padding: 12px; text-align: left; border: 1px solid var(--border, #e6ebe7); border-radius: 14px; background: var(--bg-surface, #fff); color: var(--text-primary, #17202b); cursor: pointer; position: relative; }
 .app-theme-choice:hover:not(:disabled) { border-color: var(--border-strong, #cfd8d2); }
 .app-theme-choice.checked { border-color: var(--accent, #2e9e5b); box-shadow: 0 0 0 1px var(--accent, #2e9e5b) inset; }
 .app-theme-choice:disabled { cursor: default; opacity: .7; }

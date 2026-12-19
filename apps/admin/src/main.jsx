@@ -5000,6 +5000,19 @@ function ChargeOnlyApp() {
   const [problem, setProblem] = useState('');
   const [attempt, setAttempt] = useState(0);
   const token = session?.access_token ?? null;
+  // "홈 화면에 추가" on a phone gives a 식권충전 icon that opens this page without the browser bars.
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = '밥대리 식권충전';
+    const added = [
+      Object.assign(document.createElement('link'), { rel: 'manifest', href: '/charge/manifest.webmanifest' }),
+      Object.assign(document.createElement('link'), { rel: 'apple-touch-icon', href: '/charge/apple-touch-icon.png' }),
+      Object.assign(document.createElement('meta'), { name: 'apple-mobile-web-app-title', content: '식권충전' }),
+      Object.assign(document.createElement('meta'), { name: 'mobile-web-app-capable', content: 'yes' }),
+    ];
+    added.forEach((el) => document.head.appendChild(el));
+    return () => { added.forEach((el) => el.remove()); document.title = previousTitle; };
+  }, []);
   useEffect(() => {
     if (!supabase) { setBooting(false); return undefined; }
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setBooting(false); });

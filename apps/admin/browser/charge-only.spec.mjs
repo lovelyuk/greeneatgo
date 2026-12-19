@@ -89,6 +89,15 @@ test('/charge on a phone: no sideways scrolling, history as cards, thumb-sized c
   await page.goto('/charge');
   // The login says what it opens.
   await expect(page.getByRole('heading', { name: '식권충전 로그인', exact: true })).toBeVisible();
+  // Home-screen shortcut: the page names its own manifest and icons, and they are really served.
+  expect(await page.locator('link[rel="manifest"]').getAttribute('href')).toBe('/charge/manifest.webmanifest');
+  expect(await page.title()).toBe('밥대리 식권충전');
+  const manifest = await (await page.request.get('/charge/manifest.webmanifest')).json();
+  expect(manifest).toMatchObject({ start_url: '/charge', scope: '/charge', display: 'standalone', short_name: '식권충전' });
+  for (const src of [...manifest.icons.map((icon) => icon.src), '/charge/apple-touch-icon.png']) {
+    const got = await page.request.get(src);
+    expect(got.headers()['content-type']).toBe('image/png');
+  }
   await open(page, context);
   await expect(page.getByRole('heading', { name: '식권충전', exact: true })).toBeVisible();
   const search = page.getByRole('form', { name: '회원 조회' });

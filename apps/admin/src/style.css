@@ -2464,8 +2464,9 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 .charge-only-who span { font-size: 13px; color: var(--muted, #6b7280); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .charge-only-denied { display: grid; gap: 12px; justify-items: start; }
 /* "홈 화면에 추가" (ChargeInstallButton) */
-.charge-install-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--accent, #2e9e5b); border-radius: 10px; background: transparent; color: var(--accent, #2e9e5b); font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.charge-install-button.wide { width: 100%; min-height: 50px; margin-top: 14px; font-size: 16px; }
+/* Inside the login card's top-left corner: on a short phone the card reaches the top of the screen, so a button fixed to the screen would sit on its edge. */
+.login-card:has(.charge-install-button) { position: relative; }
+.charge-install-button { position: absolute; top: 8px; left: 8px; z-index: 1; display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0; border: 1px solid var(--border, #e6ebe7); border-radius: 12px; background: var(--surface, #fff); color: var(--accent, #2e9e5b); cursor: pointer; }
 .charge-install-sheet ol { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.55; }
 .charge-install-sheet .modal-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
 .charge-install-sheet .modal-actions button { min-height: 46px; min-width: 110px; }
@@ -2474,10 +2475,8 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
   .charge-only { padding: 0 12px calc(32px + env(safe-area-inset-bottom)); gap: 12px; }
   .charge-only-bar { position: sticky; top: 0; z-index: 5; margin: 0 -12px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; background: var(--bg, #f7f8f7); }
   .charge-only-bar .brandmark { display: none; }
-  .charge-only-bar { gap: 8px; }
-  .charge-only-bar button { min-height: 44px; padding: 0 12px; font-size: 14px; }
+  .charge-only-bar button { min-height: 44px; padding: 0 16px; font-size: 15px; }
   .charge-only-bar button { flex: none; white-space: nowrap; }
-  .charge-only-bar .charge-install-button { padding: 0 10px; gap: 4px; }
   .charge-only-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .charge-install-backdrop { padding: 0; place-items: end stretch; }
   .invite-modal.charge-install-sheet { width: 100%; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }

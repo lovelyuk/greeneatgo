@@ -118,13 +118,8 @@ test('/charge on a phone: no sideways scrolling, history as cards, thumb-sized c
     };
   });
   expect(seen).toEqual({ page: true, history: true, head: 'none', outside: 0, small: 0, short: 0 });
-  // "홈 화면에 추가": no browser prompt here, so the button shows the steps for this browser.
-  await page.getByRole('button', { name: '홈 화면에 추가' }).click();
-  const guide = page.getByRole('dialog');
-  await expect(guide.getByRole('listitem').first()).toBeVisible();
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/charge-install-guide.png` });
-  await guide.getByRole('button', { name: '확인' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // "홈 화면에 추가" belongs to the login screen: once signed in it is gone.
+  await expect(page.getByRole('button', { name: '홈 화면에 추가' })).toHaveCount(0);
   // The revoke question fits too.
   await page.locator('.voucher-charge-table').getByRole('button', { name: /회수/ }).first().click();
   const dialog = page.getByRole('dialog');
@@ -141,7 +136,13 @@ test('/charge 홈 화면에 추가: uses the browser prompt when there is one; i
   await context.route('**/*', (route) => (new URL(route.request().url()).origin === 'http://127.0.0.1:4175' ? route.continue() : route.abort()));
   await page.goto('/charge');
   const button = page.getByRole('button', { name: '홈 화면에 추가' });
-  await expect(button).toBeVisible();                       // on the login card already
+  await expect(button).toBeVisible();
+  // A small house in the card's top-left corner, big enough for a thumb, clear of the login card's text.
+  const at = await button.boundingBox();
+  const card = await page.locator('.login-card').boundingBox();
+  expect(Math.round(at.x - card.x)).toBeLessThan(20); expect(Math.round(at.y - card.y)).toBeLessThan(20);
+  expect(Math.round(at.width)).toBe(40); expect(Math.round(at.height)).toBe(40);
+  expect(await button.evaluate((el) => { const r = el.getBoundingClientRect(); return [...document.querySelectorAll('.login-card h2, .login-card img, .login-card input')].every((other) => { const o = other.getBoundingClientRect(); return o.top >= r.bottom || o.left >= r.right; }); })).toBe(true);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/charge-install-login.png`, fullPage: true });
   await page.evaluate(() => {
     window.__asked = 0;

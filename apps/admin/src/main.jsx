@@ -4995,8 +4995,8 @@ function App() {
 // the same login, the same screen and the same server rules as 식당 관리 → 식권충전, without the rest of the admin page.
 // "홈 화면에 추가": opens the browser's own question where there is one (Chrome on Android),
 // and shows where the menu item is everywhere else (iPhone has no such question).
-// Not drawn once the page was opened from the home-screen icon.
-function ChargeInstallButton({ wide = false }) {
+// A small house at the top left of the login screen only. Not drawn once the page was opened from the home-screen icon.
+function ChargeInstallButton() {
   const [prompt, setPrompt] = useState(null);
   const [installed, setInstalled] = useState(() => openedFromHomeScreen());
   const [guide, setGuide] = useState(null);
@@ -5012,7 +5012,7 @@ function ChargeInstallButton({ wide = false }) {
     setGuide(installGuide(navigator.userAgent, navigator.maxTouchPoints));
   }
   return <>
-    <button type="button" className={`charge-install-button${wide ? ' wide' : ''}`} onClick={add}><Download size={18} aria-hidden="true"/>홈 화면에 추가</button>
+    <button type="button" className="charge-install-button" aria-label="홈 화면에 추가" title="홈 화면에 추가" onClick={add}><Home size={20} aria-hidden="true"/></button>
     {guide && <div className="modal-backdrop charge-install-backdrop" onClick={() => setGuide(null)}>
       <section className="invite-modal charge-install-sheet" role="dialog" aria-modal="true" aria-labelledby="charge-install-title" onClick={(event) => event.stopPropagation()}>
         <h2 id="charge-install-title">{guide.title}</h2>
@@ -5072,12 +5072,11 @@ function ChargeOnlyApp() {
     setSession(null);
   }
   if (booting) return <main className="loading"><BrandMark /><div className="spinner"/></main>;
-  if (!session) return <LoginScreen missingEnv={missingEnv} onLogin={setSession} purpose="charge" extra={<ChargeInstallButton wide />} />;
+  if (!session) return <LoginScreen missingEnv={missingEnv} onLogin={setSession} purpose="charge" extra={<ChargeInstallButton />} />;
   const account = session.user?.email ?? '';
   const bar = <header className="charge-only-bar">
     <BrandMark />
     <div className="charge-only-who"><strong>{merchantName || '식권충전'}</strong><span>{account}</span></div>
-    <ChargeInstallButton />
     <button type="button" className="ghost" onClick={logout}>로그아웃</button>
   </header>;
   if (problem) return <main className="charge-only">{bar}<div className="alert error" role="alert">{problem} <button type="button" className="ghost" onClick={() => setAttempt((value) => value + 1)}>다시 시도</button></div></main>;

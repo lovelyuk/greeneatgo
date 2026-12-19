@@ -277,7 +277,7 @@ function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
       {state.kind === 'busy' && <div className="counter-checking"><Mascot pose="hello" /><h1>확인 중…</h1></div>}
       {state.kind === 'success' && <div className="counter-result"><Mascot pose="done" /><div className="counter-card"><div className="counter-icon" aria-hidden="true">✓</div>{state.quantity > 1 && !state.duplicate && <p className="counter-quantity" data-testid="counter-quantity">{state.quantity}<small>{state.ledger ? '끼' : '장'}</small></p>}<h1>{state.title}</h1><p className="counter-name">{state.name}</p><p>{state.detail}</p></div></div>}
       {state.kind === 'error' && <div className="counter-result"><Mascot pose="sorry" /><div className="counter-card"><div className="counter-icon" aria-hidden="true">!</div><h1>{state.title}</h1><p>{state.detail}</p>{state.code === 'UNAUTHENTICATED' && <button type="button" onClick={onLogout}>다시 로그인</button>}</div></div>}
-      <div className="counter-wave">{state.kind === 'ready' && <p className="counter-down"><i aria-hidden="true">↓</i><span>스캐너는 <b>화면 아래</b>에 있어요</span></p>}</div>
+      <div className="counter-wave">{state.kind === 'ready' && <p className="counter-down"><span>오늘도 <b>맛있는 한 끼</b> 되세요</span></p>}</div>
     </section>
     {history.length > 0 && <ol className="counter-history" aria-label="최근 사용">
       {history.map((h, i) => <li key={i}><time>{h.at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time><span>{h.name}</span><span>{counterHistoryText(h)}</span></li>)}

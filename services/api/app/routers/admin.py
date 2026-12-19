@@ -20,6 +20,9 @@ from app.services.join_flow import JoinFlowError
 from app.services.product_images import ProductImageError, managed_image_path, normalize_product_image
 from app.services.push_notifications import send_individual_point_push
 
+# The column default of app_users.monthly_limit (infra/migrations/0011).
+DEFAULT_MONTHLY_LIMIT = 200000
+
 router = APIRouter(prefix="/admin", tags=["admin"])
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 IMAGE_TYPES = {
@@ -305,7 +308,9 @@ def remove_employee(user_id: str, token: str = Depends(bearer_token)):
         # The filter repeats company and role, so a member who moved a moment ago is left alone.
         patched = repo.client.rest_patch("app_users", own, {
             "role": "customer", "company_id": None, "group_id": None, "employee_no": None,
-            "department": None, "monthly_limit": None, "approved_at": None, "rejected_at": None, "status": "active",
+            # monthly_limit is NOT NULL in the table (default 200000): writing null there refused the whole
+            # update, so nobody could be removed. A personal member carries the default like any new account.
+            "department": None, "monthly_limit": DEFAULT_MONTHLY_LIMIT, "approved_at": None, "rejected_at": None, "status": "active",
         })
         if not patched:
             raise _error(404, "EMPLOYEE_NOT_FOUND", "이미 삭제됐거나 이 회사 직원이 아니에요")

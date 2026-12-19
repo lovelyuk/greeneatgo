@@ -56,6 +56,8 @@ abstract final class AppSystemUi {
       .copyWith(
     statusBarColor: const Color(0x00000000),
     systemNavigationBarColor: AppColors.bg,
+    // Android 15 draws the app behind the navigation buttons and adds its own dark veil unless told not to.
+    systemNavigationBarContrastEnforced: false,
     systemNavigationBarIconBrightness:
         AppColors.isDark ? Brightness.light : Brightness.dark,
   );

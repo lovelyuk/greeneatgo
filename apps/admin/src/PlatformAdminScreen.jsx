@@ -134,7 +134,8 @@ function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany, onActi
   const [activating, setActivating] = useState('');
   const [notice, setNotice] = useState('');
 
-  // 'invited' = the company's admin has not signed up yet. Until it is active, staff on its registered list
+  // 'invited' is the state every company starts in when a restaurant registers it, whether or not an invitation was
+  // ever sent: it only means no admin has signed up. So the screen says 활성화 전, not 초대 중. Until it is active, staff on its registered list
   // are not linked when they sign up in the app, so the platform admin can open it first.
   async function activate(company) {
     if (!window.confirm(`${company.name} 업체를 활성화할까요?\n\n활성화하면 등록된 사원이 앱에 가입할 때 이 업체 직원으로 연결돼요. 업체 관리자 계정은 만들어지지 않고, 문자도 보내지 않아요.`)) return;
@@ -185,7 +186,7 @@ function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany, onActi
           { key: 'state', header: '상태', width: pixel(124), renderCell: (c) => c.company_status === 'active'
             ? <Badge variant="success" label="사용 중" />
             : c.company_status === 'invited'
-              ? <VStack gap={2}><Badge variant="warning" label="초대 중" />{onActivateCompany && <Button variant="secondary" label={activating === c.company_id ? '처리 중…' : '활성화'} onClick={() => activate(c)} isDisabled={busy || !!activating || !!opening} />}</VStack>
+              ? <VStack gap={2}><Badge variant="warning" label="활성화 전" />{onActivateCompany && <Button variant="secondary" label={activating === c.company_id ? '처리 중…' : '활성화'} onClick={() => activate(c)} isDisabled={busy || !!activating || !!opening} />}</VStack>
               : <Badge variant="neutral" label={c.company_status ?? '-'} /> },
           { key: 'staff', header: '사원', width: proportional(2), renderCell: (c) => <Text>{`가입 ${c.employee_count}명 · 등록 대기 ${c.staged_count}명`}</Text> },
           { key: 'admin', header: '업체 관리자', width: pixel(136), renderCell: (c) => <Badge variant={c.admin_count > 0 ? 'success' : 'neutral'} label={c.admin_count > 0 ? '있음' : '없음'} /> },

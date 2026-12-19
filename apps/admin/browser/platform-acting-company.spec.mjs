@@ -126,7 +126,8 @@ test('an invited company is activated from the list: one confirmed request, then
   });
   await page.getByLabel('식당 선택').selectOption('m-1');
   const row = page.getByRole('row').filter({ hasText: '합성테크' });
-  await expect(row.getByText('초대 중')).toBeVisible();
+  await expect(row.getByText('활성화 전')).toBeVisible();
+  await expect(page.getByText('초대 중')).toHaveCount(0);   // no invitation need have been sent
   await expect(page.getByRole('row').filter({ hasText: '해지상사' }).getByRole('button', { name: '활성화' })).toHaveCount(0);   // already active: no button
   if (process.env.SHOT_DIR) { await row.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOT_DIR}/platform-activate-before.png` }); }
 

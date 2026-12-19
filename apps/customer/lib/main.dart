@@ -37,6 +37,7 @@ import 'screens/purchase_receipt.dart';
 import 'screens/user_dashboard_shell.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
+import 'theme/app_theme_controller.dart';
 
 export 'load_error.dart' show friendlyLoadError, networkErrorMessage;
 import 'widgets/dashboard_components.dart';
@@ -104,19 +105,113 @@ Future<void> main() async {
     await FirebaseAuth.instance.setLanguageCode('ko');
   }
   await PushNotifications.instance.initialize(apiBaseUrl: apiBaseUrl);
+  await AppThemeController.load();
   runApp(const GreeneatGoApp());
 }
 
 class GreeneatGoApp extends StatelessWidget {
   const GreeneatGoApp({super.key});
 
+  // Picking another look in 내정보 rebuilds the app from the top (a new key), so every screen,
+  // including ones that keep their own state, is drawn again in the new colours.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<AppPalette>(
+        valueListenable: AppThemeController.active,
+        builder: (context, palette, _) => KeyedSubtree(
+          key: ValueKey<String>('app-theme-${palette.id}'),
+          child: _buildApp(context),
+        ),
+      );
+
+  /// Whatever a screen does not style itself (dialogs, plain buttons, text fields) in the active light look.
+  /// The dark look keeps the theme the app shipped with.
+  ThemeData _lightTheme(ThemeData base) {
+    final shape = RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.button));
+    OutlineInputBorder field(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: color, width: width));
+    return base.copyWith(
+      brightness: Brightness.light,
+      scaffoldBackgroundColor: AppColors.bg,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppColors.blue,
+        brightness: Brightness.light,
+        primary: AppColors.cta,
+        onPrimary: AppColors.onCta,
+        secondary: AppColors.blueSoft,
+        surface: AppColors.card,
+        onSurface: AppColors.fg,
+        error: AppColors.danger,
+      ),
+      textTheme: base.textTheme
+          .apply(bodyColor: AppColors.fg, displayColor: AppColors.fg),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.card,
+        labelStyle:
+            TextStyle(color: AppColors.fg2, fontWeight: FontWeight.w700),
+        hintStyle: TextStyle(color: AppColors.textPlaceholder),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        border: field(AppColors.line),
+        enabledBorder: field(AppColors.line),
+        focusedBorder: field(AppColors.fg, 2),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.cta,
+          foregroundColor: AppColors.onCta,
+          minimumSize: const Size.fromHeight(54),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+          shape: shape,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.fg,
+          side: BorderSide(color: AppColors.line, width: 1.4),
+          minimumSize: const Size.fromHeight(52),
+          textStyle: const TextStyle(fontWeight: FontWeight.w900),
+          shape: shape,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: AppColors.fg)),
+      appBarTheme: AppBarTheme(
+          backgroundColor: AppColors.bg,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          foregroundColor: AppColors.fg,
+          centerTitle: false),
+      cardTheme: CardThemeData(
+        margin: const EdgeInsets.symmetric(vertical: 7),
+        color: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          side: BorderSide(color: AppColors.line),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      ),
+      dividerTheme: DividerThemeData(color: AppColors.line, thickness: 1),
+      progressIndicatorTheme:
+          ProgressIndicatorThemeData(color: AppColors.blueSoft),
+    );
+  }
+
+  Widget _buildApp(BuildContext context) {
     final base = ThemeData(useMaterial3: true, fontFamily: 'Roboto');
     return MaterialApp(
       title: '밥대리',
       debugShowCheckedModeBanner: false,
-      theme: base.copyWith(
+      theme: AppColors.isDark ? base.copyWith(
         scaffoldBackgroundColor: kCream,
         colorScheme: ColorScheme.fromSeed(
             seedColor: kOrange,
@@ -187,14 +282,17 @@ class GreeneatGoApp extends StatelessWidget {
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         ),
         dividerTheme: const DividerThemeData(color: kLine, thickness: 1),
-      ),
+      ) : _lightTheme(base),
       builder: (context, child) {
         final mq = MediaQuery.of(context);
         // 기기 글꼴 크기 설정으로 UI가 과도하게 커지는 것을 방지 (최대 1.2배로 제한)
-        return MediaQuery(
-          data:
-              mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 1.2)),
-          child: child!,
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: AppSystemUi.overlay,
+          child: MediaQuery(
+            data: mq.copyWith(
+                textScaler: mq.textScaler.clamp(maxScaleFactor: 1.2)),
+            child: child!,
+          ),
         );
       },
       home: const AppUpdateGate(baseUrl: apiBaseUrl, child: AppGate()),
@@ -661,7 +759,7 @@ Future<bool> showPaymentPageDialog(
       key: const ValueKey('payment-page-dialog'),
       backgroundColor: AppColors.card,
       content: Text(message,
-          style: const TextStyle(
+          style: TextStyle(
               fontFamily: 'Pretendard',
               color: AppColors.fg,
               fontSize: 15,
@@ -671,13 +769,13 @@ Future<bool> showPaymentPageDialog(
           TextButton(
             key: const ValueKey('payment-page-dialog-cancel'),
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('취소', style: TextStyle(color: AppColors.fg2)),
+            child: Text('취소', style: TextStyle(color: AppColors.fg2)),
           ),
         TextButton(
           key: const ValueKey('payment-page-dialog-ok'),
           onPressed: () => Navigator.of(context).pop(true),
           child:
-              const Text('확인', style: TextStyle(color: AppColors.blueSoft)),
+              Text('확인', style: TextStyle(color: AppColors.blueSoft)),
         ),
       ],
     ),
@@ -1921,13 +2019,13 @@ ThemeData _communityTheme(BuildContext context) => Theme.of(context).copyWith(
             bodyColor: AppColors.fg,
             displayColor: AppColors.fg,
           ),
-      colorScheme: const ColorScheme.dark(
+      colorScheme: ColorScheme.dark(
         primary: AppColors.blue,
         secondary: AppColors.blueSoft,
         surface: AppColors.card,
         error: AppColors.danger,
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: AppColors.bg,
         foregroundColor: AppColors.fg,
         surfaceTintColor: AppColors.bg,
@@ -1939,17 +2037,17 @@ ThemeData _communityTheme(BuildContext context) => Theme.of(context).copyWith(
         hintStyle: AppTextStyles.caption,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadii.button),
-          borderSide: const BorderSide(color: AppColors.line),
+          borderSide: BorderSide(color: AppColors.line),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadii.button),
-          borderSide: const BorderSide(color: AppColors.blueSoft),
+          borderSide: BorderSide(color: AppColors.blueSoft),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.blue,
-          foregroundColor: AppColors.fg,
+          foregroundColor: AppColors.onPrimary,
           disabledBackgroundColor: AppColors.cardHi,
           disabledForegroundColor: AppColors.fg2,
           minimumSize: const Size.fromHeight(54),
@@ -1962,7 +2060,7 @@ ThemeData _communityTheme(BuildContext context) => Theme.of(context).copyWith(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.blueSoft,
           disabledForegroundColor: AppColors.fg2,
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: AppColors.line),
           minimumSize: const Size.fromHeight(52),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.button),
@@ -2037,10 +2135,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
         child: SimpleDialog(
           backgroundColor: AppColors.card,
           surfaceTintColor: AppColors.card,
-          title: const Text('리뷰 신고', style: AppTextStyles.cardTitle),
+          title: Text('리뷰 신고', style: AppTextStyles.cardTitle),
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
               child: Text('신고 사유를 골라 주세요. 신고한 리뷰는 바로 숨겨지고 운영자가 확인해요.',
                   style: AppTextStyles.caption),
             ),
@@ -2074,7 +2172,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         child: AlertDialog(
           backgroundColor: AppColors.card,
           surfaceTintColor: AppColors.card,
-          title: const Text('이 사용자 차단', style: AppTextStyles.cardTitle),
+          title: Text('이 사용자 차단', style: AppTextStyles.cardTitle),
           content: Text('${item['author_name'] ?? '이 사용자'}의 리뷰가 더 이상 보이지 않아요.',
               style: AppTextStyles.body),
           actions: [
@@ -2122,7 +2220,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           builder: (context, setLocal) => AlertDialog(
             backgroundColor: AppColors.card,
             surfaceTintColor: AppColors.card,
-            title: const Text('리뷰 작성', style: AppTextStyles.cardTitle),
+            title: Text('리뷰 작성', style: AppTextStyles.cardTitle),
             content: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Wrap(
@@ -2145,7 +2243,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   maxLength: 2000,
                   maxLines: 4,
                   style: AppTextStyles.body,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: '후기 내용 (선택)',
                     labelStyle: AppTextStyles.caption,
                   ),
@@ -2245,7 +2343,7 @@ class CommunityContent extends StatelessWidget {
         backgroundColor: AppColors.bg,
         appBar: AppBar(title: const Text('커뮤니티')),
         body: loading
-            ? const Center(
+            ? Center(
                 child: CircularProgressIndicator(color: AppColors.blue))
             : RefreshIndicator(
                 color: AppColors.blue,
@@ -2266,7 +2364,7 @@ class CommunityContent extends StatelessWidget {
                     ),
                     if (reviews) ...[
                       dashboard.SectionHeader(
-                        leading: const Icon(Icons.star_rounded,
+                        leading: Icon(Icons.star_rounded,
                             color: AppColors.gold, size: 20),
                         title:
                             '${data['average_rating'] ?? 0} (${data['review_count'] ?? 0}개 후기)',
@@ -2280,10 +2378,10 @@ class CommunityContent extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const Row(children: [
+                                Row(children: [
                                   Icon(Icons.verified_rounded,
                                       color: AppColors.blueSoft, size: 20),
-                                  SizedBox(width: 8),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text('리뷰 작성 가능',
                                         style: AppTextStyles.cardTitle),
@@ -2376,7 +2474,7 @@ class _CommunityItemCard extends StatelessWidget {
         children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (item['pinned'] == true) ...[
-              const Icon(Icons.push_pin_rounded,
+              Icon(Icons.push_pin_rounded,
                   color: AppColors.gold, size: 18),
               const SizedBox(width: 6),
             ],
@@ -2396,11 +2494,11 @@ class _CommunityItemCard extends StatelessWidget {
                   tooltip: '신고·차단',
                   padding: EdgeInsets.zero,
                   color: AppColors.cardHi,
-                  icon: const Icon(Icons.more_horiz_rounded,
+                  icon: Icon(Icons.more_horiz_rounded,
                       color: AppColors.fg2, size: 20),
                   onSelected: (value) =>
                       value == 'report' ? onReport!() : onBlock?.call(),
-                  itemBuilder: (_) => const [
+                  itemBuilder: (_) => [
                     PopupMenuItem(
                         value: 'report',
                         child: Text('신고하기', style: AppTextStyles.body)),
@@ -2419,7 +2517,7 @@ class _CommunityItemCard extends StatelessWidget {
                 color: AppColors.gold.withValues(alpha: .15),
                 borderRadius: BorderRadius.circular(999),
               ),
-              child: const Text('관리자 숨김 · 나에게만 표시',
+              child: Text('관리자 숨김 · 나에게만 표시',
                   style: TextStyle(
                       color: AppColors.gold,
                       fontSize: 12,
@@ -2453,7 +2551,7 @@ class _CommunityItemCard extends StatelessWidget {
                                       height: 88,
                                       color: AppColors.cardHi,
                                       alignment: Alignment.center,
-                                      child: const SizedBox(
+                                      child: SizedBox(
                                         width: 22,
                                         height: 22,
                                         child: CircularProgressIndicator(
@@ -2466,7 +2564,7 @@ class _CommunityItemCard extends StatelessWidget {
                             height: 88,
                             color: AppColors.cardHi,
                             alignment: Alignment.center,
-                            child: const Icon(Icons.broken_image_outlined,
+                            child: Icon(Icons.broken_image_outlined,
                                 color: AppColors.fg2),
                           ),
                         ),
@@ -2485,7 +2583,7 @@ class _CommunityItemCard extends StatelessWidget {
               ),
               child:
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.storefront_rounded,
+                Icon(Icons.storefront_rounded,
                     color: AppColors.blueSoft, size: 18),
                 const SizedBox(width: 8),
                 Expanded(
@@ -2570,7 +2668,7 @@ class PendingPaymentRecoveryBanner extends StatelessWidget {
       color: AppColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AppColors.line),
+        side: BorderSide(color: AppColors.line),
       ),
       child: InkWell(
         onTap: onTap,
@@ -2582,12 +2680,12 @@ class PendingPaymentRecoveryBanner extends StatelessWidget {
               width: 34,
               height: 34,
               child: malformed
-                  ? const Icon(Icons.info_outline_rounded,
+                  ? Icon(Icons.info_outline_rounded,
                       color: AppColors.blueSoft, size: 30)
-                  : const CircularProgressIndicator(
+                  : CircularProgressIndicator(
                       strokeWidth: 3,
                       color: AppColors.blueSoft,
-                      backgroundColor: Color(0x385B87FF),
+                      backgroundColor: const Color(0x385B87FF),
                     ),
             ),
             const SizedBox(width: 12),
@@ -2597,7 +2695,7 @@ class PendingPaymentRecoveryBanner extends StatelessWidget {
                 children: [
                   Text(
                     malformed ? '확인이 필요한 결제 기록이 있어요' : '결제 승인을 확인하고 있어요',
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontFamily: 'Pretendard',
                         color: AppColors.fg,
                         fontSize: 15,
@@ -2610,7 +2708,7 @@ class PendingPaymentRecoveryBanner extends StatelessWidget {
                         : stale
                             ? '오래된 기록이지만 결제 여부를 다시 안전하게 확인할 수 있어요.'
                             : '눌러서 결제 상태를 확인해 주세요.',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Pretendard',
                       color: AppColors.fg2,
                       fontSize: 12.5,
@@ -2620,7 +2718,7 @@ class PendingPaymentRecoveryBanner extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.fg2),
+            Icon(Icons.chevron_right_rounded, color: AppColors.fg2),
           ]),
         ),
       ),
@@ -2823,11 +2921,11 @@ class _PendingPaymentRecoveryScreenState
             width: 96,
             height: 96,
             child: _confirming
-                ? const CircularProgressIndicator(
-                    key: ValueKey('pending-ring'),
+                ? CircularProgressIndicator(
+                    key: const ValueKey('pending-ring'),
                     strokeWidth: 5,
                     color: AppColors.blueSoft,
-                    backgroundColor: Color(0x295B87FF),
+                    backgroundColor: const Color(0x295B87FF),
                   )
                 : const _PendingIconCircle(icon: Icons.schedule_rounded),
           ),
@@ -2942,7 +3040,7 @@ class _PendingHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       textAlign: TextAlign.center,
-      style: const TextStyle(
+      style: TextStyle(
           color: AppColors.fg,
           fontSize: 23,
           height: 1.3,
@@ -2955,7 +3053,7 @@ class _PendingSub extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       textAlign: TextAlign.center,
-      style: const TextStyle(color: AppColors.fg2, fontSize: 14, height: 1.5));
+      style: TextStyle(color: AppColors.fg2, fontSize: 14, height: 1.5));
 }
 
 class _PendingRow extends StatelessWidget {
@@ -2969,16 +3067,16 @@ class _PendingRow extends StatelessWidget {
         decoration: BoxDecoration(
             border: last
                 ? null
-                : const Border(bottom: BorderSide(color: AppColors.line))),
+                : Border(bottom: BorderSide(color: AppColors.line))),
         child: Row(children: [
           Text(label,
-              style: const TextStyle(color: AppColors.fg2, fontSize: 13.5)),
+              style: TextStyle(color: AppColors.fg2, fontSize: 13.5)),
           const SizedBox(width: 12),
           Expanded(
             child: Text(value,
                 textAlign: TextAlign.right,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                     color: AppColors.fg,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w800)),
@@ -3031,7 +3129,7 @@ class _PendingButton extends StatelessWidget {
             foregroundColor: primary ? Colors.white : const Color(0xFFC9D0DE),
             disabledBackgroundColor: AppColors.cardHi,
             disabledForegroundColor: const Color(0xFF5F6779),
-            side: primary ? null : const BorderSide(color: AppColors.line),
+            side: primary ? null : BorderSide(color: AppColors.line),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             textStyle: TextStyle(
@@ -3874,7 +3972,7 @@ class ErrorScreen extends StatelessWidget {
         titleSpacing: 20,
         title: Image.asset('assets/brand/bapdaeri_lockup_light.png',
             height: 28,
-            errorBuilder: (_, __, ___) => const Text('밥대리',
+            errorBuilder: (_, __, ___) => Text('밥대리',
                 style: TextStyle(
                     color: AppColors.fg, fontWeight: FontWeight.w900))),
         actions: [
@@ -3964,7 +4062,7 @@ class AppErrorPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(title,
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'Pretendard',
                   color: AppColors.fg,
                   fontSize: 28,
@@ -3972,7 +4070,7 @@ class AppErrorPanel extends StatelessWidget {
                   fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
           Text(subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'Pretendard',
                   color: AppColors.fg2,
                   fontSize: 15,
@@ -3994,7 +4092,7 @@ class AppErrorPanel extends StatelessWidget {
                     color: AppColors.danger.withValues(alpha: 0.14),
                     shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: const Text('!',
+                child: Text('!',
                     style: TextStyle(
                         color: AppColors.danger,
                         fontSize: 17,
@@ -4006,7 +4104,7 @@ class AppErrorPanel extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(message,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'Pretendard',
                               color: AppColors.fg,
                               fontSize: 15,
@@ -4014,7 +4112,7 @@ class AppErrorPanel extends StatelessWidget {
                               fontWeight: FontWeight.w800)),
                       const SizedBox(height: 3),
                       Text(detail,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'Pretendard',
                               color: AppColors.fg2,
                               fontSize: 13,
@@ -4079,7 +4177,7 @@ class _ErrorButton extends StatelessWidget {
           style: FilledButton.styleFrom(
             backgroundColor: primary ? AppColors.blue : AppColors.cardHi,
             foregroundColor: primary ? Colors.white : const Color(0xFFC9D0DE),
-            side: primary ? null : const BorderSide(color: AppColors.line),
+            side: primary ? null : BorderSide(color: AppColors.line),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             textStyle: TextStyle(
@@ -4138,7 +4236,7 @@ class _TodayMenuCard extends StatelessWidget {
               decoration: BoxDecoration(
                   color: AppColors.blue.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(999)),
-              child: const Text('TODAY BUFFET',
+              child: Text('TODAY BUFFET',
                   style: TextStyle(
                       color: AppColors.blueSoft,
                       fontWeight: FontWeight.w900,
@@ -4153,7 +4251,7 @@ class _TodayMenuCard extends StatelessWidget {
                   color: AppColors.cardHi,
                   borderRadius: BorderRadius.circular(999)),
               child: Text('이번달 ${won(monthUsed)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: AppColors.fg2,
                       fontSize: 12,
                       fontWeight: FontWeight.w800)),
@@ -4174,7 +4272,7 @@ class _TodayMenuCard extends StatelessWidget {
           const SizedBox(height: 12),
         ],
         Text(title,
-            style: const TextStyle(
+            style: TextStyle(
                 color: AppColors.fg,
                 fontSize: 19,
                 height: 1.3,
@@ -4253,12 +4351,12 @@ class PaySourceToggle extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.schedule_rounded,
+                Icon(Icons.schedule_rounded,
                     color: AppColors.gold, size: 16),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text('지금은 회사 식대를 쓸 수 없어요 · $reason',
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: AppColors.fg2, fontSize: 12.5, height: 1.4)),
                 ),
               ],
@@ -4687,13 +4785,13 @@ class _UnifiedQrScanScreenState extends State<UnifiedQrScanScreen> {
                 bodyColor: AppColors.fg,
                 displayColor: AppColors.fg,
               ),
-          colorScheme: const ColorScheme.dark(
+          colorScheme: ColorScheme.dark(
             primary: AppColors.blue,
             secondary: AppColors.blueSoft,
             surface: AppColors.card,
             error: AppColors.danger,
           ),
-          appBarTheme: const AppBarTheme(
+          appBarTheme: AppBarTheme(
             backgroundColor: AppColors.bg,
             foregroundColor: AppColors.fg,
             surfaceTintColor: AppColors.bg,
@@ -4701,7 +4799,7 @@ class _UnifiedQrScanScreenState extends State<UnifiedQrScanScreen> {
           outlinedButtonTheme: OutlinedButtonThemeData(
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.blueSoft,
-              side: const BorderSide(color: AppColors.line),
+              side: BorderSide(color: AppColors.line),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadii.button),
               ),
@@ -4774,9 +4872,9 @@ class UnifiedQrScanContent extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 112),
         children: [
           if (header != null) ...[header!, const SizedBox(height: 16)],
-          const Text('SCAN & PAY', style: AppTextStyles.overline),
+          Text('SCAN & PAY', style: AppTextStyles.overline),
           const SizedBox(height: 8),
-          const Text('매장 QR을 스캔해요', style: AppTextStyles.screenTitle),
+          Text('매장 QR을 스캔해요', style: AppTextStyles.screenTitle),
           const SizedBox(height: 6),
           Text(
             isConsumer
@@ -4796,13 +4894,13 @@ class UnifiedQrScanContent extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          const DarkCard(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          DarkCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
               children: [
                 Icon(Icons.center_focus_strong_rounded,
                     color: AppColors.blueSoft, size: 22),
-                SizedBox(width: 12),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     '매장에 표시된 QR을 카메라 사각형 안에 맞춰 주세요.',
@@ -4821,7 +4919,7 @@ class UnifiedQrScanContent extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.error_outline_rounded,
+                      Icon(Icons.error_outline_rounded,
                           color: AppColors.danger, size: 22),
                       const SizedBox(width: 10),
                       Expanded(
@@ -4880,11 +4978,11 @@ class _UnifiedPaymentResultScreenState
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.card,
-        title: const Text('내 식권으로 결제할까요?',
+        title: Text('내 식권으로 결제할까요?',
             style: TextStyle(color: AppColors.fg, fontSize: 18)),
         content: Text(
             '${error.message}\n\n내 식권 ${error.personalVoucherBalance}장 중 ${widget.quantity}장을 사용해요. 회사 장부에는 기록되지 않아요.',
-            style: const TextStyle(color: AppColors.fg2, height: 1.5)),
+            style: TextStyle(color: AppColors.fg2, height: 1.5)),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -5118,7 +5216,7 @@ class _VoucherPurchaseScreenState extends State<VoucherPurchaseScreen> {
                 bodyColor: AppColors.fg,
                 displayColor: AppColors.fg,
               ),
-          appBarTheme: const AppBarTheme(
+          appBarTheme: AppBarTheme(
             backgroundColor: AppColors.bg,
             foregroundColor: AppColors.fg,
             surfaceTintColor: AppColors.bg,
@@ -5143,7 +5241,7 @@ class _VoucherPurchaseScreenState extends State<VoucherPurchaseScreen> {
             future: _catalog,
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(
+                return Center(
                     child: CircularProgressIndicator(color: AppColors.blue));
               }
               if (snapshot.hasError) {
@@ -5197,13 +5295,13 @@ class VoucherPurchaseContent extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           child: DarkCard(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.celebration_outlined,
+              Icon(Icons.celebration_outlined,
                   color: AppColors.blueSoft, size: 38),
               const SizedBox(height: 12),
-              const Text('현재 진행 중인 이벤트가 없어요.',
+              Text('현재 진행 중인 이벤트가 없어요.',
                   textAlign: TextAlign.center, style: AppTextStyles.body),
               const SizedBox(height: 6),
-              const Text('다른 식권 상품을 둘러보세요.',
+              Text('다른 식권 상품을 둘러보세요.',
                   textAlign: TextAlign.center, style: AppTextStyles.caption),
               const SizedBox(height: 16),
               OutlinedButton(
@@ -5231,7 +5329,7 @@ class VoucherCatalogList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (catalog.purchaseMode == VoucherPurchaseMode.none ||
         catalog.items.isEmpty) {
-      return const Center(
+      return Center(
         child: Text('현재 구매할 수 있는 식권 상품이 없어요.', style: AppTextStyles.body),
       );
     }
@@ -5241,14 +5339,14 @@ class VoucherCatalogList extends StatelessWidget {
         Row(children: [
           // The colour key appears only when both kinds are on sale.
           if (catalog.items.any((p) => p.kiwoomPayMethod == 'BANK') &&
-              catalog.items.any((p) => p.kiwoomPayMethod != 'BANK')) ...const [
+              catalog.items.any((p) => p.kiwoomPayMethod != 'BANK')) ...[
             _PayKindChip(
-                key: ValueKey('pay-kind-total'),
-                color: Color(0xFF315DDB),
+                key: const ValueKey('pay-kind-total'),
+                color: AppColors.isDark ? const Color(0xFF315DDB) : AppColors.blue,
                 label: '통합결제'),
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
             _PayKindChip(
-                key: ValueKey('pay-kind-bank'),
+                key: const ValueKey('pay-kind-bank'),
                 color: AppColors.paper,
                 label: '계좌이체 전용'),
           ],
@@ -5318,9 +5416,16 @@ class VoucherProductCard extends StatelessWidget {
 
   /// Bank-transfer-only products are a paper ticket, so they are told apart from 통합결제 (blue) at a glance.
   bool get _bank => product.kiwoomPayMethod == 'BANK';
-  Color get _strong => _bank ? AppColors.ink : Colors.white;
-  Color get _soft => _bank ? const Color(0xFF5D6577) : Colors.white70;
-  Color get _edge => _bank ? AppColors.ticketLine : Colors.white24;
+  // The dark look keeps its blue gradient; a light look paints the card in its own primary colour.
+  bool get _dark => AppColors.isDark;
+  Color get _on => _dark ? Colors.white : AppColors.onPrimary;
+  Color get _strong => _bank ? AppColors.ink : _on;
+  Color get _soft => _bank
+      ? (_dark ? const Color(0xFF5D6577) : AppColors.fg2)
+      : (_dark ? Colors.white70 : _on.withValues(alpha: .7));
+  Color get _edge => _bank
+      ? AppColors.ticketLine
+      : (_dark ? Colors.white24 : _on.withValues(alpha: .24));
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -5336,8 +5441,14 @@ class VoucherProductCard extends StatelessWidget {
                 key: ValueKey('voucher-product-${product.id}'),
                 height: 154,
                 decoration: BoxDecoration(
-                  color: _bank ? AppColors.paper : null,
-                  gradient: _bank
+                  color: _bank
+                      ? AppColors.paper
+                      : _dark
+                          ? null
+                          : product.isEvent
+                              ? AppColors.fg
+                              : AppColors.blue,
+                  gradient: _bank || !_dark
                       ? null
                       : LinearGradient(
                           begin: Alignment.topLeft,
@@ -5357,8 +5468,10 @@ class VoucherProductCard extends StatelessWidget {
                         child: Text('TICKET',
                             style: AppTextStyles.overline.copyWith(
                                 color: _bank
-                                    ? const Color(0xFF8A8371)
-                                    : Colors.white70,
+                                    ? (_dark
+                                        ? const Color(0xFF8A8371)
+                                        : AppColors.fg2)
+                                    : _soft,
                                 letterSpacing: 2.8)),
                       ),
                     ),
@@ -5384,11 +5497,19 @@ class VoucherProductCard extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                  color: _bank ? AppColors.ink : Colors.white24,
+                                  color: _bank
+                                      ? AppColors.ink
+                                      : (_dark
+                                          ? Colors.white24
+                                          : _on.withValues(alpha: .16)),
                                   borderRadius: BorderRadius.circular(99)),
-                              child: const Text('구매하기  ›',
+                              child: Text('구매하기  ›',
                                   style: TextStyle(
-                                      color: Colors.white,
+                                      color: _bank
+                                          ? (_dark
+                                              ? Colors.white
+                                              : AppColors.card)
+                                          : _on,
                                       fontSize: 9,
                                       fontWeight: FontWeight.w800)),
                             ),
@@ -5514,7 +5635,7 @@ class VoucherProductDetailScreen extends StatelessWidget {
               bodyColor: AppColors.fg,
               displayColor: AppColors.fg,
             ),
-        appBarTheme: const AppBarTheme(
+        appBarTheme: AppBarTheme(
           backgroundColor: AppColors.bg,
           foregroundColor: AppColors.fg,
           surfaceTintColor: AppColors.bg,
@@ -5550,7 +5671,7 @@ class VoucherProductDetailScreen extends StatelessWidget {
                         Text(product.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: AppColors.ink,
                                 fontSize: 19,
                                 fontWeight: FontWeight.w800)),
@@ -5558,13 +5679,13 @@ class VoucherProductDetailScreen extends StatelessWidget {
                         Text(_voucherComposition(product),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: AppColors.ink,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600)),
                         const Spacer(),
                         Text(amount,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: AppColors.ink,
                                 fontSize: 20,
                                 fontWeight: FontWeight.w800)),
@@ -5572,7 +5693,7 @@ class VoucherProductDetailScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(
+                SizedBox(
                     height: 2,
                     child: CustomPaint(painter: DashedLinePainter())),
                 SizedBox(
@@ -5584,7 +5705,7 @@ class VoucherProductDetailScreen extends StatelessWidget {
                         child: Text(_voucherComposition(product),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: AppColors.ink,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700)),
@@ -5602,7 +5723,7 @@ class VoucherProductDetailScreen extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: AppColors.ink,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800)),
@@ -5622,32 +5743,32 @@ class VoucherProductDetailScreen extends StatelessWidget {
               child: Column(children: [
                 _ProductInfoRow(
                     label: '식권 구성', value: _voucherComposition(product)),
-                const Divider(height: 1, color: AppColors.line),
+                Divider(height: 1, color: AppColors.line),
                 _ProductInfoRow(
                     label: '정보', value: _voucherInformation(product)),
                 if (product.saving > 0) ...[
-                  const Divider(height: 1, color: AppColors.line),
+                  Divider(height: 1, color: AppColors.line),
                   _ProductInfoRow(
                       label: '상품 할인', value: '-${won(product.saving)}'),
                 ],
                 if ((product.totalCompanySubsidyAmount ?? 0) > 0) ...[
-                  const Divider(height: 1, color: AppColors.line),
+                  Divider(height: 1, color: AppColors.line),
                   _ProductInfoRow(
                       label: '회사 지원',
                       value: won(product.totalCompanySubsidyAmount!)),
                 ] else if ((product.companySubsidyAmount ?? 0) > 0) ...[
-                  const Divider(height: 1, color: AppColors.line),
+                  Divider(height: 1, color: AppColors.line),
                   _ProductInfoRow(
                       label: '회사 지원(1장)',
                       value: won(product.companySubsidyAmount!)),
                 ],
                 if ((product.totalRestaurantSubsidyAmount ?? 0) > 0) ...[
-                  const Divider(height: 1, color: AppColors.line),
+                  Divider(height: 1, color: AppColors.line),
                   _ProductInfoRow(
                       label: '식당 지원',
                       value: won(product.totalRestaurantSubsidyAmount!)),
                 ] else if ((product.restaurantSubsidyAmount ?? 0) > 0) ...[
-                  const Divider(height: 1, color: AppColors.line),
+                  Divider(height: 1, color: AppColors.line),
                   _ProductInfoRow(
                       label: '식당 지원(1장)',
                       value: won(product.restaurantSubsidyAmount!)),
@@ -5662,7 +5783,7 @@ class VoucherProductDetailScreen extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 color: AppColors.bg.withValues(alpha: .96),
-                border: const Border(top: BorderSide(color: AppColors.line)),
+                border: Border(top: BorderSide(color: AppColors.line)),
               ),
               child: SafeArea(
                 minimum: const EdgeInsets.fromLTRB(18, 12, 18, 14),
@@ -5672,7 +5793,7 @@ class VoucherProductDetailScreen extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('결제 금액', style: AppTextStyles.caption),
+                        Text('결제 금액', style: AppTextStyles.caption),
                         const SizedBox(height: 2),
                         Text(amount, style: AppTextStyles.cardTitle),
                       ],
@@ -5687,7 +5808,7 @@ class VoucherProductDetailScreen extends StatelessWidget {
                       onPressed: onBuy,
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.blue,
-                        foregroundColor: AppColors.fg,
+                        foregroundColor: AppColors.onPrimary,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
                       ),
@@ -6325,18 +6446,18 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
                     child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 30),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const SizedBox(
+                    SizedBox(
                       width: 84,
                       height: 84,
                       child: CircularProgressIndicator(
                         strokeWidth: 5,
                         color: AppColors.blueSoft,
-                        backgroundColor: Color(0x295B87FF),
+                        backgroundColor: const Color(0x295B87FF),
                       ),
                     ),
                     if (_approvalPending) ...[
                       const SizedBox(height: 22),
-                      const Text('결제 승인을 확인하고 있어요',
+                      Text('결제 승인을 확인하고 있어요',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                               fontFamily: 'Pretendard',
@@ -6344,7 +6465,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
                               fontSize: 21,
                               fontWeight: FontWeight.w900)),
                       const SizedBox(height: 8),
-                      const Text('완료 화면으로 자동 전환돼요.',
+                      Text('완료 화면으로 자동 전환돼요.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                               fontFamily: 'Pretendard',

@@ -234,13 +234,13 @@ class _UpdateRequiredScreen extends StatelessWidget {
                   Container(
                     width: 76,
                     height: 76,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                         color: AppColors.cardHi, shape: BoxShape.circle),
-                    child: const Icon(Icons.system_update_alt_rounded,
+                    child: Icon(Icons.system_update_alt_rounded,
                         color: AppColors.blueSoft, size: 36),
                   ),
                   const SizedBox(height: 22),
-                  const Text('업데이트가 필요해요',
+                  Text('업데이트가 필요해요',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                           color: AppColors.fg,
@@ -252,7 +252,7 @@ class _UpdateRequiredScreen extends StatelessWidget {
                           ? '지금 버전은 더 이상 사용할 수 없어요.\n새 버전으로 업데이트한 뒤 이용해 주세요.'
                           : '지금 버전은 더 이상 사용할 수 없어요.\n스토어에서 밥대리를 업데이트해 주세요.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: AppColors.fg2, fontSize: 15, height: 1.5)),
                   const Spacer(),
                   if (hasStore)
@@ -264,7 +264,7 @@ class _UpdateRequiredScreen extends StatelessWidget {
                         onPressed: onUpdate,
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.blue,
-                          foregroundColor: Colors.white,
+                          foregroundColor: AppColors.onPrimary,
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16)),
                           textStyle: const TextStyle(
@@ -307,13 +307,13 @@ class _UpdateOfferDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('새 버전이 나왔어요',
+              Text('새 버전이 나왔어요',
                   style: TextStyle(
                       color: AppColors.fg,
                       fontSize: 19,
                       fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
-              const Text('업데이트하면 더 안정적으로 이용할 수 있어요.',
+              Text('업데이트하면 더 안정적으로 이용할 수 있어요.',
                   style: TextStyle(
                       color: AppColors.fg2, fontSize: 14.5, height: 1.45)),
               const SizedBox(height: 20),
@@ -326,7 +326,7 @@ class _UpdateOfferDialog extends StatelessWidget {
                       onPressed: onLater,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.fg,
-                        side: const BorderSide(color: AppColors.line),
+                        side: BorderSide(color: AppColors.line),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                         textStyle: label,
@@ -344,7 +344,7 @@ class _UpdateOfferDialog extends StatelessWidget {
                       onPressed: onUpdate,
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.blue,
-                        foregroundColor: Colors.white,
+                        foregroundColor: AppColors.onPrimary,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                         textStyle: label,

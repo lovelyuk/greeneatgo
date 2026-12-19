@@ -253,7 +253,7 @@ class PaymentCompletionScreen extends StatelessWidget {
               Text(
                 headline,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                     color: AppColors.fg,
                     fontSize: 24,
                     fontWeight: FontWeight.w900),
@@ -263,7 +263,7 @@ class PaymentCompletionScreen extends StatelessWidget {
                 Text(
                   subline,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.fg2, fontSize: 14),
+                  style: TextStyle(color: AppColors.fg2, fontSize: 14),
                 ),
               ],
               const SizedBox(height: 22),
@@ -301,7 +301,7 @@ class PaymentCompletionScreen extends StatelessWidget {
             child: FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.blue,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onPrimary,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
                 textStyle: const TextStyle(
@@ -340,7 +340,7 @@ class _PaperReceipt extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 formatPaymentAmount(payment.amount),
-                style: const TextStyle(
+                style: TextStyle(
                     color: AppColors.ink,
                     fontSize: 36,
                     fontWeight: FontWeight.w900,
@@ -397,7 +397,7 @@ class _ReceiptPerforation extends StatelessWidget {
               child: Container(
                   width: 22,
                   height: 22,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                       color: AppColors.bg, shape: BoxShape.circle))),
           Positioned(
               right: -11,
@@ -405,7 +405,7 @@ class _ReceiptPerforation extends StatelessWidget {
               child: Container(
                   width: 22,
                   height: 22,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                       color: AppColors.bg, shape: BoxShape.circle))),
         ]),
       );
@@ -421,7 +421,7 @@ class _DarkOutlineButton extends StatelessWidget {
   Widget build(BuildContext context) => OutlinedButton(
         style: OutlinedButton.styleFrom(
           foregroundColor: const Color(0xFFC9D0DE),
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: AppColors.line),
           backgroundColor: AppColors.card,
           minimumSize: const Size.fromHeight(48),
           shape:
@@ -461,7 +461,7 @@ class _DetailRow extends StatelessWidget {
               child: Text(
                 value.isEmpty ? '-' : value,
                 textAlign: TextAlign.right,
-                style: const TextStyle(
+                style: TextStyle(
                     color: AppColors.ink,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w800),

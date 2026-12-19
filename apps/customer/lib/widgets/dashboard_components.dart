@@ -53,12 +53,24 @@ class MealTicketCard extends StatelessWidget {
     final empty = state == TicketState.empty;
     final hasBalance = remainingCountLabel != '-';
     final balanceSemantics = hasBalance ? '$remainingCountLabel장' : '해당 없음';
-    const label = TextStyle(
-      color: AppColors.flipDim,
+    final hero = AppPalette.current.hero;
+    final solid = hero == AppHero.solid;
+    final flip = hero == AppHero.flip;
+    // On the solid card everything sits on the primary colour.
+    final dim = solid ? AppColors.onPrimary.withValues(alpha: .62) : AppColors.flipDim;
+    final strong = solid ? AppColors.onPrimary : AppColors.flipStrong;
+    final cardColor = flip
+        ? AppColors.bg
+        : solid
+            ? AppColors.blue
+            : AppColors.card;
+    final label = TextStyle(
+      color: dim,
       fontSize: 11,
       fontWeight: FontWeight.w700,
-      letterSpacing: 3,
+      letterSpacing: flip ? 3 : 1.2,
     );
+    final ticket = hero == AppHero.ticket;
     return Semantics(
       container: true,
       label:
@@ -66,11 +78,13 @@ class MealTicketCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
         decoration: BoxDecoration(
-          color: AppColors.bg,
+          color: cardColor,
           border: Border.all(
             color: state == TicketState.expiring
                 ? AppColors.gold
-                : AppColors.flipBorder,
+                : solid
+                    ? AppColors.blue
+                    : AppColors.flipBorder,
             width: state == TicketState.expiring ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(AppRadii.card),
@@ -83,7 +97,7 @@ class MealTicketCard extends StatelessWidget {
             ExcludeSemantics(
               child: Row(
                 children: [
-                  const Expanded(child: Text('MEAL TICKETS', style: label)),
+                  Expanded(child: Text('MEAL TICKETS', style: label)),
                   Text(headerLabel, style: label),
                 ],
               ),
@@ -91,6 +105,22 @@ class MealTicketCard extends StatelessWidget {
             const SizedBox(height: 14),
             if (balance != null)
               ExcludeSemantics(child: balance!)
+            else if (!flip)
+              ExcludeSemantics(
+                child: _PlainBalance(
+                  label: remainingCountLabel,
+                  hasUnit: hasBalance,
+                  color: empty
+                      ? dim
+                      : solid
+                          ? AppColors.onPrimary
+                          : hero == AppHero.plain && !AppPalette.current.darkCta
+                              ? AppColors.blueSoft
+                              : AppColors.fg,
+                  unitColor: dim,
+                  stamp: ticket,
+                ),
+              )
             else
             ExcludeSemantics(
               child: Align(
@@ -113,9 +143,9 @@ class MealTicketCard extends StatelessWidget {
                       ],
                       if (hasBalance) ...[
                         const SizedBox(width: 8),
-                        const Text(
+                        Text(
                           '장',
-                          key: ValueKey('ticket-balance-unit'),
+                          key: const ValueKey('ticket-balance-unit'),
                           textScaler: TextScaler.noScaling,
                           style: TextStyle(
                             color: AppColors.flipDim,
@@ -139,19 +169,34 @@ class MealTicketCard extends StatelessWidget {
                   label: '쿠폰',
                   value: couponCountLabel == '-' ? '-' : '$couponCountLabel장',
                   valueKey: const ValueKey('ticket-coupon-count'),
+                  dim: dim,
+                  strong: strong,
                 ),
                 _FlipMetric(
                   label: '포인트',
                   value: pointBalanceLabel,
                   valueKey: const ValueKey('ticket-point-balance'),
+                  dim: dim,
+                  strong: strong,
                 ),
                 _FlipMetric(
                   label: '이번 달',
                   value: monthUsage,
                   valueKey: const ValueKey('ticket-month-usage'),
+                  dim: dim,
+                  strong: strong,
                 ),
               ],
             ),
+            if (ticket) ...[
+              const SizedBox(height: 14),
+              // The tear line of a paper ticket: the stub below holds the buttons.
+              SizedBox(
+                height: 2,
+                child: CustomPaint(
+                    painter: DashedLinePainter(color: AppColors.ticketLine)),
+              ),
+            ],
             const SizedBox(height: 14),
             Row(
               children: [
@@ -160,9 +205,11 @@ class MealTicketCard extends StatelessWidget {
                     child: _TicketActionButton(
                       key: const ValueKey('buy-ticket-button'),
                       onPressed: onBuyTicket!,
-                      backgroundColor: AppColors.flipTile,
-                      foregroundColor: AppColors.flipStrong,
-                      borderColor: AppColors.flipBorder,
+                      backgroundColor:
+                          solid ? AppColors.card : AppColors.flipTile,
+                      foregroundColor:
+                          solid ? AppColors.fg : AppColors.flipStrong,
+                      borderColor: solid ? null : AppColors.flipBorder,
                       icon: Icons.shopping_bag_outlined,
                       label: '식권 구매',
                     ),
@@ -173,9 +220,17 @@ class MealTicketCard extends StatelessWidget {
                   child: _TicketActionButton(
                     key: const ValueKey('use-ticket-qr-button'),
                     onPressed: onTapQr,
-                    backgroundColor: empty ? AppColors.flipTile : AppColors.blue,
-                    foregroundColor: empty ? AppColors.flipStrong : AppColors.fg,
-                    borderColor: empty ? AppColors.flipBorder : null,
+                    backgroundColor: solid
+                        ? AppColors.fg
+                        : empty
+                            ? AppColors.flipTile
+                            : AppColors.cta,
+                    foregroundColor: solid
+                        ? AppColors.card
+                        : empty
+                            ? AppColors.flipStrong
+                            : AppColors.onCta,
+                    borderColor: empty && !solid ? AppColors.flipBorder : null,
                     icon: Icons.qr_code_rounded,
                     label: 'QR 사용하기',
                   ),
@@ -187,6 +242,101 @@ class MealTicketCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The number of vouchers left as one big figure (the light looks). Fixed size like the flip tiles,
+/// and the row shrinks as a whole when the number is long.
+class _PlainBalance extends StatelessWidget {
+  const _PlainBalance({
+    required this.label,
+    required this.hasUnit,
+    required this.color,
+    required this.unitColor,
+    this.stamp = false,
+  });
+
+  final String label;
+  final bool hasUnit;
+  final Color color;
+  final Color unitColor;
+
+  /// The paper-ticket look prints a round stamp beside the number.
+  final bool stamp;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  key: const ValueKey('ticket-balance-baseline'),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      label,
+                      key: const ValueKey('ticket-balance-number'),
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 68,
+                        fontWeight: FontWeight.w800,
+                        height: 1,
+                        letterSpacing: -2,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (hasUnit) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '장',
+                        key: const ValueKey('ticket-balance-unit'),
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          color: unitColor,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (stamp)
+            Transform.rotate(
+              angle: -.2,
+              child: Container(
+                width: 62,
+                height: 62,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: AppColors.blue.withValues(alpha: .75), width: 2.5),
+                ),
+                child: Text(
+                  '밥대리\n식권',
+                  textAlign: TextAlign.center,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                    color: AppColors.blue.withValues(alpha: .85),
+                    fontSize: 12.5,
+                    height: 1.15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
 }
 
 /// One split-flap tile. Size is fixed (not text-scaled) so the board keeps
@@ -220,7 +370,7 @@ class _FlipTile extends StatelessWidget {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const Positioned(
+            Positioned(
               left: 0,
               right: 0,
               child: SizedBox(
@@ -238,11 +388,15 @@ class _FlipMetric extends StatelessWidget {
     required this.label,
     required this.value,
     required this.valueKey,
+    this.dim,
+    this.strong,
   });
 
   final String label;
   final String value;
   final Key valueKey;
+  final Color? dim;
+  final Color? strong;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -252,8 +406,8 @@ class _FlipMetric extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: AppColors.flipDim,
+            style: TextStyle(
+              color: dim ?? AppColors.flipDim,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -264,8 +418,8 @@ class _FlipMetric extends StatelessWidget {
             child: Text(
               value,
               key: valueKey,
-              style: const TextStyle(
-                color: AppColors.flipStrong,
+              style: TextStyle(
+                color: strong ?? AppColors.flipStrong,
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),
@@ -306,7 +460,7 @@ class _TicketActionButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10),
             side: borderColor == null ? null : BorderSide(color: borderColor!),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadii.button),
             ),
           ),
           // Label shrinks instead of overflowing at large text scales.
@@ -338,9 +492,9 @@ class _TicketActionButton extends StatelessWidget {
 class TicketClipper extends CustomClipper<Path> {
   const TicketClipper({
     required this.notchY,
-    this.cornerRadius = AppRadii.card,
+    double? cornerRadius,
     this.notchRadius = 11,
-  });
+  }) : cornerRadius = cornerRadius ?? 22;
 
   final double notchY;
   final double cornerRadius;
@@ -380,10 +534,10 @@ class TicketClipper extends CustomClipper<Path> {
 }
 
 class DashedLinePainter extends CustomPainter {
-  const DashedLinePainter({
-    this.color = AppColors.ticketLine,
+  DashedLinePainter({
+    Color? color,
     this.strokeWidth = 2,
-  });
+  }) : color = color ?? AppColors.ticketLine;
 
   final Color color;
   final double strokeWidth;
@@ -512,7 +666,7 @@ class AppProgressBar extends StatelessWidget {
               value: value.clamp(0, 1),
               minHeight: 6,
               backgroundColor: AppColors.progressTrack,
-              valueColor: const AlwaysStoppedAnimation(AppColors.blue),
+              valueColor: AlwaysStoppedAnimation(AppColors.blue),
             ),
           ),
           const SizedBox(height: 8),
@@ -555,7 +709,7 @@ class TxListItem extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 13),
         decoration: BoxDecoration(
           border: showDivider
-              ? const Border(top: BorderSide(color: AppColors.lineSoft))
+              ? Border(top: BorderSide(color: AppColors.lineSoft))
               : null,
         ),
         child: Row(
@@ -642,7 +796,7 @@ class SectionHeader extends StatelessWidget {
             ],
             Expanded(
               child: Text(title,
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: AppColors.fg,
                       fontSize: 14,
                       fontWeight: FontWeight.w800)),
@@ -705,7 +859,27 @@ class AppTabBar extends StatelessWidget {
                       button: true,
                       child: InkWell(
                         onTap: () => onChanged(i),
-                        child: Column(
+                        child: AppPalette.current.raisedQrTab &&
+                                items[i].$2 == 'QR'
+                            ? Center(
+                                child: Container(
+                                  width: 50,
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.brand,
+                                    borderRadius: BorderRadius.circular(17),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                          color: Color(0x26000000),
+                                          blurRadius: 8,
+                                          offset: Offset(0, 3)),
+                                    ],
+                                  ),
+                                  child: Icon(items[i].$1,
+                                      size: 26, color: AppColors.onPrimary),
+                                ),
+                              )
+                            : Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(items[i].$1,

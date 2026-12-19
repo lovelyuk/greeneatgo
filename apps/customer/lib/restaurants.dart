@@ -97,7 +97,7 @@ class RestaurantBar extends StatelessWidget {
         color: AppColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: AppColors.line),
         ),
         child: InkWell(
           key: const ValueKey('restaurant-bar'),
@@ -112,7 +112,7 @@ class RestaurantBar extends StatelessWidget {
                 decoration: BoxDecoration(
                     color: AppColors.cardHi,
                     borderRadius: BorderRadius.circular(10)),
-                child: const Icon(Icons.storefront_rounded,
+                child: Icon(Icons.storefront_rounded,
                     color: AppColors.blueSoft, size: 18),
               ),
               const SizedBox(width: 10),
@@ -123,7 +123,7 @@ class RestaurantBar extends StatelessWidget {
                     Text(restaurant.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: AppColors.fg,
                             fontSize: 15,
                             fontWeight: FontWeight.w700)),
@@ -131,18 +131,18 @@ class RestaurantBar extends StatelessWidget {
                       Text(restaurant.subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               color: AppColors.fg2, fontSize: 12)),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Text('식당 변경',
+              Text('식당 변경',
                   style: TextStyle(
                       color: AppColors.blueSoft,
                       fontSize: 13,
                       fontWeight: FontWeight.w700)),
-              const Icon(Icons.expand_more_rounded,
+              Icon(Icons.expand_more_rounded,
                   color: AppColors.blueSoft, size: 18),
             ]),
           ),
@@ -173,19 +173,19 @@ class RestaurantPurchaseChip extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.storefront_rounded,
+                  Icon(Icons.storefront_rounded,
                       color: AppColors.ink, size: 16),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(restaurant.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: AppColors.ink,
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700)),
                   ),
-                  const Icon(Icons.expand_more_rounded,
+                  Icon(Icons.expand_more_rounded,
                       color: AppColors.ink, size: 18),
                 ]),
               ),
@@ -193,7 +193,7 @@ class RestaurantPurchaseChip extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        const Text('이 식당에서만 쓸 수 있어요',
+        Text('이 식당에서만 쓸 수 있어요',
             style: TextStyle(color: AppColors.fg2, fontSize: 12.5)),
       ]),
     );
@@ -224,24 +224,24 @@ class RestaurantBalanceList extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < held.length; i++) ...[
-              if (i != 0) const Divider(height: 16, color: AppColors.lineSoft),
+              if (i != 0) Divider(height: 16, color: AppColors.lineSoft),
               Row(children: [
                 Expanded(
                   child: Text(held[i].name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: AppColors.fg, fontSize: 14)),
                 ),
                 Text('${held[i].voucherBalance}장',
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: AppColors.flipDigit,
                         fontSize: 15,
                         fontWeight: FontWeight.w800)),
               ]),
             ],
             const SizedBox(height: 10),
-            const Text('찍은 식당의 식권이 1장 사용돼요. 식권이 없는 식당에서는 사용되지 않아요.',
+            Text('찍은 식당의 식권이 1장 사용돼요. 식권이 없는 식당에서는 사용되지 않아요.',
                 style: TextStyle(
                     color: AppColors.fg2, fontSize: 12, height: 1.45)),
           ],
@@ -319,7 +319,7 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                           borderRadius: BorderRadius.circular(9)),
                     ),
                   ),
-                  const Text('식당 고르기',
+                  Text('식당 고르기',
                       style: TextStyle(
                           color: AppColors.fg,
                           fontSize: 19,
@@ -328,7 +328,7 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                   TextField(
                     key: const ValueKey('restaurant-search'),
                     onChanged: (value) => setState(() => _query = value),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: AppColors.fg,
                         fontFamily: 'Pretendard',
                         fontSize: 15),
@@ -337,7 +337,7 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                       hintText: '식당 이름이나 동네로 찾기',
                       hintStyle: const TextStyle(
                           color: Color(0xFF66728A), fontFamily: 'Pretendard'),
-                      prefixIcon: const Icon(Icons.search_rounded,
+                      prefixIcon: Icon(Icons.search_rounded,
                           color: AppColors.fg2, size: 20),
                       filled: true,
                       fillColor: AppColors.card,
@@ -346,11 +346,11 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                       enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide:
-                              const BorderSide(color: AppColors.line)),
+                              BorderSide(color: AppColors.line)),
                       focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide:
-                              const BorderSide(color: AppColors.blue)),
+                              BorderSide(color: AppColors.blue)),
                     ),
                   ),
                   Flexible(
@@ -359,8 +359,8 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                       padding: const EdgeInsets.only(top: 4),
                       children: [
                         if (matches.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 28),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 28),
                             child: Center(
                               child: Text('찾는 식당이 없어요.',
                                   style: TextStyle(
@@ -413,7 +413,7 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                 decoration: BoxDecoration(
                     color: AppColors.cardHi,
                     borderRadius: BorderRadius.circular(13)),
-                child: const Icon(Icons.restaurant_rounded,
+                child: Icon(Icons.restaurant_rounded,
                     color: AppColors.blueSoft, size: 20),
               ),
               const SizedBox(width: 12),
@@ -424,7 +424,7 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                     Text(restaurant.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: AppColors.fg,
                             fontSize: 15,
                             fontWeight: FontWeight.w700)),
@@ -432,7 +432,7 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
                       Text(details,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               color: AppColors.fg2, fontSize: 12)),
                   ],
                 ),
@@ -441,15 +441,15 @@ class _RestaurantPickerState extends State<_RestaurantPicker> {
               if (restaurant.voucherBalance > 0)
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text('${restaurant.voucherBalance}장',
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: AppColors.flipDigit,
                           fontSize: 15,
                           fontWeight: FontWeight.w800)),
-                  const Text('보유',
+                  Text('보유',
                       style: TextStyle(color: AppColors.fg2, fontSize: 11.5)),
                 ])
               else if (selected)
-                const Icon(Icons.check_rounded,
+                Icon(Icons.check_rounded,
                     color: AppColors.blueSoft, size: 20),
             ]),
           ),
@@ -467,7 +467,7 @@ class _PickerGroup extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 14, bottom: 8),
         child: Text(label,
-            style: const TextStyle(
+            style: TextStyle(
                 color: AppColors.fg2,
                 fontSize: 12,
                 fontWeight: FontWeight.w700)),

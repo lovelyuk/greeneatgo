@@ -285,7 +285,7 @@ class _VoucherEventCapture extends StatelessWidget {
                 bodyColor: AppColors.fg,
                 displayColor: AppColors.fg,
               ),
-          appBarTheme: const AppBarTheme(
+          appBarTheme: AppBarTheme(
             backgroundColor: AppColors.bg,
             foregroundColor: AppColors.fg,
             surfaceTintColor: AppColors.bg,
@@ -321,7 +321,7 @@ class _VoucherListCapture extends StatelessWidget {
                 bodyColor: AppColors.fg,
                 displayColor: AppColors.fg,
               ),
-          appBarTheme: const AppBarTheme(
+          appBarTheme: AppBarTheme(
             backgroundColor: AppColors.bg,
             foregroundColor: AppColors.fg,
             surfaceTintColor: AppColors.bg,

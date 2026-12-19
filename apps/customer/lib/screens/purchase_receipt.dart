@@ -27,7 +27,7 @@ class _PurchaseReceiptScreenState extends State<PurchaseReceiptScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const _ReceiptFrame(
+            return _ReceiptFrame(
               child: Center(
                   child: CircularProgressIndicator(color: AppColors.blue)),
             );
@@ -45,14 +45,14 @@ class _PurchaseReceiptScreenState extends State<PurchaseReceiptScreen> {
                             ? friendlyLoadError(snapshot.error!)
                             : '영수증을 불러오지 못했어요.',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: AppColors.fg2, fontSize: 15, height: 1.5)),
                     const SizedBox(height: 16),
                     FilledButton(
                       key: const ValueKey('purchase-receipt-retry'),
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.blue,
-                        foregroundColor: Colors.white,
+                        foregroundColor: AppColors.onPrimary,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                         textStyle: const TextStyle(
@@ -143,14 +143,14 @@ class _RefundNotice extends StatelessWidget {
         border: Border.all(color: AppColors.line),
       ),
       child: Row(children: [
-        const Icon(Icons.undo_rounded, color: AppColors.blueSoft, size: 20),
+        Icon(Icons.undo_rounded, color: AppColors.blueSoft, size: 20),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(done ? '환불 완료된 결제예요' : '환불을 처리하고 있어요',
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: AppColors.fg,
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700)),
@@ -158,7 +158,7 @@ class _RefundNotice extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(parts.join(' · '),
                     style:
-                        const TextStyle(color: AppColors.fg2, fontSize: 13)),
+                        TextStyle(color: AppColors.fg2, fontSize: 13)),
               ],
             ],
           ),
@@ -190,7 +190,7 @@ class _SlipLookup extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('전표 화면에서 조회 정보를 물으면 아래 값을 넣어 주세요',
+          Text('전표 화면에서 조회 정보를 물으면 아래 값을 넣어 주세요',
               style: TextStyle(color: AppColors.fg2, fontSize: 12.5)),
           const SizedBox(height: 8),
           Row(children: [
@@ -202,7 +202,7 @@ class _SlipLookup extends StatelessWidget {
                   if (amount is num) '금액 ${formatPaymentAmount(amount)}',
                   if (number.isNotEmpty) '$label $number',
                 ].join('\n'),
-                style: const TextStyle(
+                style: TextStyle(
                     color: AppColors.fg, fontSize: 14, height: 1.5),
               ),
             ),

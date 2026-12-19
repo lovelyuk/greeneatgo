@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'phone_auth.dart';
 import 'theme/app_colors.dart';
+import 'theme/app_theme.dart';
 
 typedef CustomTokenSignIn = Future<void> Function(String customToken);
 typedef LegalDocumentOpener = Future<void> Function(String filename);
@@ -235,7 +236,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   Widget _buildSignupScreen() {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: AppSystemUi.overlay,
       child: Scaffold(
         key: const Key('signup-screen'),
         backgroundColor: AppColors.navyBase,
@@ -249,7 +250,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   key: const Key('signup-decor-surface'),
                   width: 190,
                   height: 190,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.navySurface,
                     shape: BoxShape.circle,
                   ),
@@ -262,7 +263,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   key: const Key('signup-decor-surface-alt'),
                   width: 170,
                   height: 170,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.navySurfaceAlt,
                     shape: BoxShape.circle,
                   ),
@@ -283,7 +284,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 30),
-                    const Text(
+                    Text(
                       '반가워요!\n이름을 알려주세요',
                       style: TextStyle(
                         color: AppColors.textPrimary,
@@ -294,7 +295,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    const Text(
+                    Text(
                       '처음 이용하시는군요. 가입에 사용할 이름만 입력하면 돼요.',
                       style: TextStyle(
                         color: AppColors.textSecondary,
@@ -303,7 +304,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 34),
-                    const Text(
+                    Text(
                       '휴대폰 번호',
                       style: TextStyle(
                         color: AppColors.textSecondary,
@@ -318,7 +319,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                           child: Text(
                             _phone.text,
                             key: const Key('signup-phone-value'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 19,
                               fontWeight: FontWeight.w700,
@@ -335,12 +336,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                             color: AppColors.limeGreen.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(20),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(Icons.check_circle,
                                   color: AppColors.limeGreen, size: 15),
-                              SizedBox(width: 4),
+                              const SizedBox(width: 4),
                               Text(
                                 '인증완료',
                                 style: TextStyle(
@@ -354,8 +355,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                         ),
                       ],
                     ),
-                    const Divider(
-                      key: Key('signup-phone-divider'),
+                    Divider(
+                      key: const Key('signup-phone-divider'),
                       height: 20,
                       thickness: 1,
                       color: AppColors.navyBorder,
@@ -366,7 +367,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       controller: _displayName,
                       autofocus: true,
                       textInputAction: TextInputAction.done,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 19,
                         fontWeight: FontWeight.w600,
@@ -376,15 +377,15 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       onSubmitted: (_) {
                         if (!_busy) _submitCurrentStep();
                       },
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         filled: false,
                         labelText: '이름',
                         labelStyle: TextStyle(color: AppColors.textSecondary),
                         floatingLabelStyle:
                             TextStyle(color: AppColors.limeGreen),
                         hintText: '이름을 입력해 주세요',
-                        hintStyle: TextStyle(color: Color(0xFF697888)),
-                        contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        hintStyle: const TextStyle(color: Color(0xFF697888)),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
                         enabledBorder: UnderlineInputBorder(
                           borderSide: BorderSide(color: AppColors.navyBorder),
                         ),
@@ -433,7 +434,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const Text(
+                    Text(
                       '가입하면 이용약관과 개인정보 처리방침에 동의한 것으로 봅니다.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -451,7 +452,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                               widget.openLegalDocument('terms.html'),
                           style: TextButton.styleFrom(
                             foregroundColor: AppColors.textPrimary,
-                            textStyle: const TextStyle(
+                            textStyle: TextStyle(
                               fontSize: 12,
                               decoration: TextDecoration.underline,
                               decorationColor: AppColors.navyBorderStrong,
@@ -464,7 +465,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                               widget.openLegalDocument('privacy.html'),
                           style: TextButton.styleFrom(
                             foregroundColor: AppColors.textPrimary,
-                            textStyle: const TextStyle(
+                            textStyle: TextStyle(
                               fontSize: 12,
                               decoration: TextDecoration.underline,
                               decorationColor: AppColors.navyBorderStrong,
@@ -496,7 +497,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         !_busy && hasInput && (!isPhoneStep || _resendSeconds == 0);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: AppSystemUi.overlay,
       child: Scaffold(
         key: const Key('phone-login-screen'),
         backgroundColor: AppColors.navyBase,
@@ -511,7 +512,11 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
               );
               final scale =
                   (baseScale / math.sqrt(systemTextScale)).clamp(1.0, 1.5);
-              return Padding(
+              // Looks with a brand band: the logo sits centred on a brand-coloured block
+              // with a rounded bottom edge, and the form starts under it.
+              final band = AppPalette.current.brandHeader;
+              final logoWidth = (band ? 176 : 150) * scale;
+              final content = Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 26),
                 child: SingleChildScrollView(
                   child: ConstrainedBox(
@@ -521,23 +526,28 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Spacer(flex: 4),
+                          if (band)
+                            SizedBox(height: 22 * scale)
+                          else
+                            const Spacer(flex: 4),
                           Column(
                             key: const Key('login-content-block'),
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Align(
-                                alignment: Alignment.centerLeft,
+                                alignment: band
+                                    ? Alignment.center
+                                    : Alignment.centerLeft,
                                 child: Image.asset(
                                   'assets/brand/bapdaeri_lockup_light.png',
                                   key: const Key('login-logo'),
-                                  width: 150 * scale,
-                                  height: 150 * scale * 240 / 548,
+                                  width: logoWidth,
+                                  height: logoWidth * 240 / 548,
                                   fit: BoxFit.contain,
                                 ),
                               ),
-                              SizedBox(height: 28 * scale),
+                              SizedBox(height: (band ? 60 : 28) * scale),
                               Text(
                                 isPhoneStep
                                     ? '휴대폰 번호로\n간편하게 시작하세요'
@@ -653,11 +663,11 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                                   ),
                                   contentPadding: EdgeInsets.symmetric(
                                       vertical: 12 * scale),
-                                  enabledBorder: const UnderlineInputBorder(
+                                  enabledBorder: UnderlineInputBorder(
                                     borderSide:
                                         BorderSide(color: AppColors.navyBorder),
                                   ),
-                                  focusedBorder: const UnderlineInputBorder(
+                                  focusedBorder: UnderlineInputBorder(
                                     borderSide: BorderSide(
                                       color: AppColors.limeGreen,
                                       width: 2,
@@ -763,7 +773,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                             key: const Key('login-legal-area'),
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text(
+                              Text(
                                 '가입하면 이용약관과 개인정보 처리방침에\n동의한 것으로 봅니다.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
@@ -798,6 +808,29 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   ),
                 ),
               );
+              if (!band) return content;
+              final top = MediaQuery.paddingOf(context).top;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    key: const Key('login-brand-band'),
+                    top: -top,
+                    left: 0,
+                    right: 0,
+                    height:
+                        top + 22 * scale + logoWidth * 240 / 548 + 30 * scale,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.brand,
+                        borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(36)),
+                      ),
+                    ),
+                  ),
+                  content,
+                ],
+              );
             },
           ),
         ),
@@ -817,7 +850,7 @@ class _LegalLink extends StatelessWidget {
         onTap: onTap,
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             color: AppColors.textLink,
             fontSize: 12,
             decoration: TextDecoration.underline,

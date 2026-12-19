@@ -2454,3 +2454,13 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 .account-settings-form .account-phone-note { margin: -6px 0 0; font-size: 12.5px; }
 /* the settings form can be taller than a small screen: scroll inside so the save button stays reachable */
 .account-settings-modal { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
+
+/* /charge: the 식권충전 screen alone (ChargeOnlyApp) */
+.charge-only { min-height: 100dvh; max-width: 1080px; margin: 0 auto; padding: 16px 20px 48px; display: grid; gap: 16px; align-content: start; }
+.charge-only-bar { display: flex; align-items: center; gap: 14px; padding: 4px 2px 12px; border-bottom: 1px solid var(--line, #e5e7eb); }
+.charge-only-bar .brandmark img { height: 34px; width: auto; display: block; }
+.charge-only-who { display: grid; gap: 2px; margin-right: auto; min-width: 0; }
+.charge-only-who strong { font-size: 17px; }
+.charge-only-who span { font-size: 13px; color: var(--muted, #6b7280); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.charge-only-denied { display: grid; gap: 12px; justify-items: start; }
+@media (max-width: 560px) { .charge-only { padding: 12px 12px 40px; } .charge-only-bar .brandmark { display: none; } }

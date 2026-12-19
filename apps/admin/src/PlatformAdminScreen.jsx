@@ -125,15 +125,29 @@ function SettingsDialog({ isOpen, onClose, email, adminPhone, themeId, themeSavi
 }
 
 // Pick a restaurant, then one of its companies, to manage that company's profile and staff.
-function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany }) {
+function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany, onActivateCompany }) {
   const [merchantId, setMerchantId] = useState('');
   const [companies, setCompanies] = useState(null);
   const [loading, setLoading] = useState(false);
   const [problem, setProblem] = useState('');
   const [opening, setOpening] = useState('');
+  const [activating, setActivating] = useState('');
+  const [notice, setNotice] = useState('');
+
+  // 'invited' = the company's admin has not signed up yet. Until it is active, staff on its registered list
+  // are not linked when they sign up in the app, so the platform admin can open it first.
+  async function activate(company) {
+    if (!window.confirm(`${company.name} 업체를 활성화할까요?\n\n활성화하면 등록된 사원이 앱에 가입할 때 이 업체 직원으로 연결돼요. 업체 관리자 계정은 만들어지지 않고, 문자도 보내지 않아요.`)) return;
+    setActivating(company.company_id); setProblem(''); setNotice('');
+    try {
+      await onActivateCompany(merchantId, company.company_id);
+      setCompanies(await onLoadCompanies(merchantId));
+      setNotice(`${company.name} 업체를 활성화했어요.`);
+    } catch (activateError) { setProblem(activateError.message); } finally { setActivating(''); }
+  }
 
   async function choose(id) {
-    setMerchantId(id); setCompanies(null); setProblem('');
+    setMerchantId(id); setCompanies(null); setProblem(''); setNotice('');
     if (!id) return;
     setLoading(true);
     try { setCompanies(await onLoadCompanies(id)); } catch (loadError) { setProblem(loadError.message); } finally { setLoading(false); }
@@ -157,6 +171,7 @@ function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany }) {
         </select>
       </label>
       {problem && <Banner status="error" title={problem} />}
+      {notice && <Banner status="success" title={notice} />}
       {loading && <Text color="secondary">업체 목록을 불러오는 중이에요.</Text>}
       {companies && companies.length === 0 && <Text color="secondary">이 식당에 연결된 업체가 없어요.</Text>}
       {companies && companies.length > 0 && <Table
@@ -167,6 +182,11 @@ function CompanyPicker({ merchants, busy, onLoadCompanies, onOpenCompany }) {
         columns={[
           { key: 'name', header: '업체', width: proportional(2), renderCell: (c) => <VStack gap={0}><Text weight="semibold">{c.name}</Text><Text color="secondary" size="sm">{c.biz_reg_no ?? '-'}{c.sub_biz_no ? ` (종사업장 ${c.sub_biz_no})` : ''}</Text></VStack> },
           { key: 'type', header: '계약', width: pixel(124), renderCell: (c) => <Badge variant={c.subsidy_enabled ? 'success' : c.prepurchase_enabled ? 'warning' : 'neutral'} label={c.subsidy_enabled ? '보조금' : c.prepurchase_enabled ? '선구매' : '후불'} /> },
+          { key: 'state', header: '상태', width: pixel(124), renderCell: (c) => c.company_status === 'active'
+            ? <Badge variant="success" label="사용 중" />
+            : c.company_status === 'invited'
+              ? <VStack gap={2}><Badge variant="warning" label="초대 중" />{onActivateCompany && <Button variant="secondary" label={activating === c.company_id ? '처리 중…' : '활성화'} onClick={() => activate(c)} isDisabled={busy || !!activating || !!opening} />}</VStack>
+              : <Badge variant="neutral" label={c.company_status ?? '-'} /> },
           { key: 'staff', header: '사원', width: proportional(2), renderCell: (c) => <Text>{`가입 ${c.employee_count}명 · 등록 대기 ${c.staged_count}명`}</Text> },
           { key: 'admin', header: '업체 관리자', width: pixel(136), renderCell: (c) => <Badge variant={c.admin_count > 0 ? 'success' : 'neutral'} label={c.admin_count > 0 ? '있음' : '없음'} /> },
           { key: 'open', header: '관리', width: pixel(186), renderCell: (c) => <Button variant="secondary" label={opening === c.company_id ? '여는 중…' : '업체 화면 열기'} onClick={() => open(c)} isDisabled={busy || !!opening || c.link_status !== 'active'} /> },
@@ -270,7 +290,7 @@ function LateApprovalPanel({ busy, onLoad, onRefund }) {
   </Panel>;
 }
 
-export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany, onLoadLateApprovals, onRefundLateApproval, themeId = 'default', themeSaving = false, onChangeTheme, onChangePassword, onSavePhone }) {
+export default function PlatformAdminScreen({ email, me, merchants, busy, error, message, onCreate, onInvite, onRefresh, onLogout, onLoadCompanies, onOpenCompany, onActivateCompany, onLoadLateApprovals, onRefundLateApproval, themeId = 'default', themeSaving = false, onChangeTheme, onChangePassword, onSavePhone }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The astryx screen follows only the light/dark side of the chosen admin theme.
   const dark = themeById(themeId).scheme === 'dark';
@@ -386,7 +406,7 @@ export default function PlatformAdminScreen({ email, me, merchants, busy, error,
 
           {onLoadLateApprovals && onRefundLateApproval && <LateApprovalPanel busy={busy} onLoad={onLoadLateApprovals} onRefund={onRefundLateApproval} />}
 
-          {onLoadCompanies && <CompanyPicker merchants={items} busy={busy} onLoadCompanies={onLoadCompanies} onOpenCompany={onOpenCompany} />}
+          {onLoadCompanies && <CompanyPicker merchants={items} busy={busy} onLoadCompanies={onLoadCompanies} onOpenCompany={onOpenCompany} onActivateCompany={onActivateCompany} />}
 
           <Panel>
             <VStack gap={3}>

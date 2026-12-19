@@ -2535,3 +2535,20 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
   .charge-only .invite-modal .modal-actions { display: flex; gap: 10px; margin-top: 14px; }
   .charge-only .invite-modal .modal-actions button { flex: 1 1 0; min-height: 52px; font-size: 16px; }
 }
+
+/* 식당 관리 → 앱 테마 (MerchantAppTheme) */
+.app-theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.app-theme-choice { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 10px; justify-items: stretch; padding: 12px; text-align: left; border: 1px solid var(--border, #e6ebe7); border-radius: 14px; background: var(--bg-surface, #fff); color: var(--text-primary, #17202b); cursor: pointer; position: relative; }
+.app-theme-choice:hover:not(:disabled) { border-color: var(--border-strong, #cfd8d2); }
+.app-theme-choice.checked { border-color: var(--accent, #2e9e5b); box-shadow: 0 0 0 1px var(--accent, #2e9e5b) inset; }
+.app-theme-choice:disabled { cursor: default; opacity: .7; }
+.app-theme-swatch { display: block; position: relative; width: 100%; height: 96px; border-radius: 10px; border: 1px solid rgba(0, 0, 0, .08); overflow: hidden; }
+.app-theme-swatch-card { position: absolute; left: 12px; right: 12px; top: 14px; height: 60px; border-radius: 9px; border: 1px solid rgba(0, 0, 0, .07); display: grid; align-content: center; gap: 6px; padding: 0 10px; }
+.app-theme-swatch-card i { display: block; height: 6px; width: 62%; border-radius: 3px; }
+.app-theme-swatch-card b { display: block; height: 12px; width: 44%; border-radius: 6px; justify-self: end; }
+.app-theme-swatch-dot { position: absolute; left: 50%; bottom: -9px; width: 30px; height: 30px; margin-left: -15px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+.app-theme-name { display: grid; gap: 2px; }
+.app-theme-name strong { font-size: 15px; }
+.app-theme-name small { font-size: 12.5px; color: var(--text-secondary, #6b7280); }
+.app-theme-check { position: absolute; top: 18px; right: 18px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: #fff; background: var(--accent, #2e9e5b); }
+.app-theme-notes { margin: 16px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary, #6b7280); line-height: 1.55; }

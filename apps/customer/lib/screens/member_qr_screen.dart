@@ -229,9 +229,9 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
-          backgroundColor: AppColors.bg,
-          foregroundColor: AppColors.fg,
-          surfaceTintColor: AppColors.bg,
+          backgroundColor: _band ? AppColors.brand : AppColors.bg,
+          foregroundColor: _band ? AppColors.onPrimary : AppColors.fg,
+          surfaceTintColor: _band ? AppColors.brand : AppColors.bg,
           leading: widget.onClose == null
               ? null
               : IconButton(
@@ -242,19 +242,44 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
           title: const Text('QR 사용하기'),
         ),
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 112),
-          children: [
-            if (widget.header != null) ...[
+          padding: _band
+              ? const EdgeInsets.only(bottom: 112)
+              : const EdgeInsets.fromLTRB(18, 8, 18, 112),
+          children: _inset([
+            if (widget.header != null && !_band) ...[
               widget.header!,
               const SizedBox(height: 16),
             ],
-            const Text('MY QR', style: AppTextStyles.overline),
-            const SizedBox(height: 8),
-            Text(widget.title, style: AppTextStyles.screenTitle),
-            const SizedBox(height: 6),
-            Text(widget.guide(_quantity),
-                key: const ValueKey('member-qr-guide'),
-                style: AppTextStyles.caption),
+            if (_band)
+              // The heading continues the app bar's brand colour and ends in a rounded edge.
+              _QrBand(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.header != null) ...[
+                      widget.header!,
+                      const SizedBox(height: 14),
+                    ],
+                    Text(widget.title,
+                        style: AppTextStyles.screenTitle.copyWith(
+                            color: AppColors.onPrimary, fontSize: 24)),
+                    const SizedBox(height: 6),
+                    Text(widget.guide(_quantity),
+                        key: const ValueKey('member-qr-guide'),
+                        style: AppTextStyles.caption.copyWith(
+                            color: AppColors.onPrimary.withValues(alpha: .72))),
+                  ],
+                ),
+              )
+            else ...[
+              Text('MY QR', style: AppTextStyles.overline),
+              const SizedBox(height: 8),
+              Text(widget.title, style: AppTextStyles.screenTitle),
+              const SizedBox(height: 6),
+              Text(widget.guide(_quantity),
+                  key: const ValueKey('member-qr-guide'),
+                  style: AppTextStyles.caption),
+            ],
             const SizedBox(height: 18),
             if (_max > 1 && _usedRemaining == null) ...[
               _QuantityStepper(
@@ -275,7 +300,7 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
                 color: AppColors.card,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
-                  side: const BorderSide(color: AppColors.line),
+                  side: BorderSide(color: AppColors.line),
                 ),
                 child: InkWell(
                   key: const ValueKey('scan-store-qr-button'),
@@ -291,11 +316,11 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
                           color: AppColors.blue.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.qr_code_scanner_rounded,
+                        child: Icon(Icons.qr_code_scanner_rounded,
                             color: AppColors.blueSoft, size: 22),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -304,23 +329,37 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
                                     color: AppColors.fg,
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800)),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text('카운터에 스캐너가 없을 때 사용해요',
                                 style: TextStyle(
                                     color: AppColors.fg2, fontSize: 12.5)),
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded,
+                      Icon(Icons.chevron_right_rounded,
                           color: AppColors.fg2),
                     ]),
                   ),
                 ),
               ),
             ],
-          ],
+          ]),
         ),
       );
+
+  bool get _band => AppPalette.current.brandHeader;
+
+  /// With the brand band the list runs edge to edge, so everything but the band gets the side margin back.
+  List<Widget> _inset(List<Widget> children) => !_band
+      ? children
+      : [
+          for (final child in children)
+            child is _QrBand
+                ? child
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: child),
+        ];
 
   Widget _body() {
     if (_usedRemaining != null) {
@@ -330,14 +369,14 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
           Container(
             width: 64,
             height: 64,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
                 color: AppColors.blue, shape: BoxShape.circle),
-            child: const Icon(Icons.check_rounded,
+            child: Icon(Icons.check_rounded,
                 color: AppColors.fg, size: 38),
           ),
           const SizedBox(height: 14),
           Text(widget.usedTitle(_usedQuantity),
-              style: const TextStyle(
+              style: TextStyle(
                   color: AppColors.fg,
                   fontSize: 20,
                   fontWeight: FontWeight.w800)),
@@ -354,7 +393,7 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
     }
     if (_error != null) {
       return _Card(children: [
-        Text(_error!, style: const TextStyle(color: AppColors.danger)),
+        Text(_error!, style: TextStyle(color: AppColors.danger)),
         const SizedBox(height: 12),
         FilledButton(
             onPressed: () => unawaited(_start()),
@@ -396,19 +435,19 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
         Text(
           _secondsLeft > 0 ? '$_secondsLeft초 후 새 QR로 바뀌어요' : '새 QR로 바꾸는 중…',
           key: const ValueKey('member-qr-timer'),
-          style: const TextStyle(color: AppColors.blueSoft, fontSize: 13),
+          style: TextStyle(color: AppColors.blueSoft, fontSize: 13),
         ),
         if (_quantity > 1) ...[
           const SizedBox(height: 8),
           Text('이 QR은 $_quantity${widget.unit}용이에요',
               key: const ValueKey('member-qr-quantity-note'),
-              style: const TextStyle(
+              style: TextStyle(
                   color: AppColors.fg,
                   fontSize: 17,
                   fontWeight: FontWeight.w800)),
         ],
         const SizedBox(height: 4),
-        const Text('화면을 캡처해서 쓸 수 없어요.', style: AppTextStyles.caption),
+        Text('화면을 캡처해서 쓸 수 없어요.', style: AppTextStyles.caption),
       ],
     );
   }
@@ -452,7 +491,7 @@ class _QuantityStepper extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('사용할 수량',
+                Text('사용할 수량',
                     style: TextStyle(
                         color: AppColors.fg,
                         fontSize: 15,
@@ -460,7 +499,7 @@ class _QuantityStepper extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text('최대 $max$unit',
                     style:
-                        const TextStyle(color: AppColors.fg2, fontSize: 12.5)),
+                        TextStyle(color: AppColors.fg2, fontSize: 12.5)),
               ],
             ),
           ),
@@ -470,7 +509,7 @@ class _QuantityStepper extends StatelessWidget {
             child: Text('$quantity$unit',
                 key: const ValueKey('qr-quantity-value'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                     color: AppColors.fg,
                     fontSize: 22,
                     fontWeight: FontWeight.w800)),
@@ -493,5 +532,22 @@ class _Card extends StatelessWidget {
           border: Border.all(color: AppColors.line),
         ),
         child: Column(children: children),
+      );
+}
+
+class _QrBand extends StatelessWidget {
+  const _QrBand({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(22, 4, 22, 26),
+        decoration: BoxDecoration(
+          color: AppColors.brand,
+          borderRadius:
+              const BorderRadius.vertical(bottom: Radius.circular(32)),
+        ),
+        child: child,
       );
 }

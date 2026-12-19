@@ -102,14 +102,18 @@ class QrNoticeScreen extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(icon,
-                        color: waiting ? AppColors.gold : AppColors.fg,
+                        color: waiting
+                            ? AppColors.gold
+                            : AppColors.isDark
+                                ? AppColors.fg
+                                : AppColors.card,
                         size: 30),
                   ),
                   const SizedBox(height: 14),
                   Text(heading,
                       key: const ValueKey('qr-notice-heading'),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: AppColors.fg,
                           fontSize: 19,
                           fontWeight: FontWeight.w800)),
@@ -126,7 +130,7 @@ class QrNoticeScreen extends StatelessWidget {
                       ),
                       child: Text(reason!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                               color: AppColors.fg,
                               fontSize: 13.5,
                               height: 1.4,
@@ -137,7 +141,7 @@ class QrNoticeScreen extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(body!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: AppColors.fg2, fontSize: 13.5, height: 1.5)),
                   ],
                 ],
@@ -151,7 +155,7 @@ class QrNoticeScreen extends StatelessWidget {
                 // Explicit blue: the app-wide theme primary is still olive.
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.blue,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppColors.onPrimary,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                   textStyle: const TextStyle(
@@ -168,7 +172,7 @@ class QrNoticeScreen extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(actionCaption!,
                           style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.85),
+                              color: AppColors.onPrimary.withValues(alpha: 0.85),
                               fontSize: 13,
                               fontWeight: FontWeight.w600)),
                     ],
@@ -185,7 +189,7 @@ class QrNoticeScreen extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     backgroundColor: AppColors.card,
                     foregroundColor: AppColors.fg,
-                    side: const BorderSide(color: AppColors.line),
+                    side: BorderSide(color: AppColors.line),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16)),
                     textStyle: const TextStyle(
@@ -202,7 +206,7 @@ class QrNoticeScreen extends StatelessWidget {
               const SizedBox(height: 10),
               Text(hint!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: AppColors.fg2, fontSize: 12.5, height: 1.5)),
             ],
           ],

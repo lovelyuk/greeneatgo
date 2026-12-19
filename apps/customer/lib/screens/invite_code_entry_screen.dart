@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../load_error.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 
 typedef InviteJoinSubmit = Future<void> Function({
   required String inviteCode,
@@ -90,34 +91,37 @@ class _InviteCodeEntryScreenState extends State<InviteCodeEntryScreen> {
     final base = Theme.of(context);
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AppColors.navyBorder),
+      borderSide: BorderSide(color: AppColors.navyBorder),
     );
     return base.copyWith(
-      brightness: Brightness.dark,
+      brightness: AppColors.isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: AppColors.navyBase,
       canvasColor: AppColors.navyBase,
-      colorScheme: const ColorScheme.dark(
+      colorScheme: (AppColors.isDark
+              ? const ColorScheme.dark()
+              : const ColorScheme.light())
+          .copyWith(
         primary: AppColors.limeGreen,
         onPrimary: AppColors.textOnLime,
         surface: AppColors.navySurface,
         onSurface: AppColors.textPrimary,
-        error: Color(0xFFFF8A8A),
+        error: const Color(0xFFFF8A8A),
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: AppColors.navyBase,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        systemOverlayStyle: AppSystemUi.overlay,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.navySurface,
-        labelStyle: const TextStyle(color: AppColors.textSecondary),
-        hintStyle: const TextStyle(color: AppColors.textPlaceholder),
+        labelStyle: TextStyle(color: AppColors.textSecondary),
+        hintStyle: TextStyle(color: AppColors.textPlaceholder),
         enabledBorder: border,
         focusedBorder: border.copyWith(
-          borderSide: const BorderSide(
+          borderSide: BorderSide(
             color: AppColors.navyBorderStrong,
             width: 1.5,
           ),
@@ -145,7 +149,7 @@ class _InviteCodeEntryScreenState extends State<InviteCodeEntryScreen> {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(foregroundColor: AppColors.textLink),
       ),
-      dialogTheme: const DialogThemeData(
+      dialogTheme: DialogThemeData(
         backgroundColor: AppColors.navySurface,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(color: AppColors.textPrimary),
@@ -157,7 +161,7 @@ class _InviteCodeEntryScreenState extends State<InviteCodeEntryScreen> {
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: AppSystemUi.overlay,
       child: Theme(
         data: _darkTheme(context),
         child: Scaffold(
@@ -179,7 +183,7 @@ class _InviteCodeEntryScreenState extends State<InviteCodeEntryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     '회사 가입 정보',
                     style: TextStyle(
                       color: AppColors.textPrimary,
@@ -188,7 +192,7 @@ class _InviteCodeEntryScreenState extends State<InviteCodeEntryScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     '회사에서 안내받은 정보를 입력해 주세요. 요청 후 회사 관리자의 승인이 필요해요.',
                     style: TextStyle(
                       color: AppColors.textSecondary,
@@ -247,7 +251,7 @@ class _InviteCodeEntryScreenState extends State<InviteCodeEntryScreen> {
                     Text(
                       _success!,
                       key: const ValueKey('invite-submit-success'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.limeGreen,
                         fontSize: 13,
                         height: 1.45,

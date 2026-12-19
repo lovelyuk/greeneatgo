@@ -111,7 +111,7 @@ class _FakeScanner extends StatelessWidget {
               border: Border.all(color: AppColors.blue, width: 7),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.qr_code_scanner_rounded,
               color: AppColors.fg2,
               size: 64,

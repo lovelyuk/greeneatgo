@@ -332,12 +332,12 @@ class _CompanyMealPanel extends StatelessWidget {
                       height: 1.25)),
               const SizedBox(height: 4),
               Text(detail,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontFamily: 'Pretendard', color: AppColors.flipStrong, fontSize: 13, height: 1.35)),
               if (hint != null) ...[
                 const SizedBox(height: 4),
                 Text(hint!,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontFamily: 'Pretendard', color: AppColors.flipDim, fontSize: 12.5, height: 1.35)),
               ],
             ],

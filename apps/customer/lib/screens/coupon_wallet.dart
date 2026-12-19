@@ -368,7 +368,7 @@ class _CouponTicketClipper extends CustomClipper<Path> {
 
 ThemeData _darkTheme(BuildContext context) => Theme.of(context).copyWith(
       scaffoldBackgroundColor: AppColors.bg,
-      colorScheme: const ColorScheme.dark(
+      colorScheme: ColorScheme.dark(
           primary: AppColors.blue,
           secondary: AppColors.blueSoft,
           surface: AppColors.card,
@@ -377,7 +377,7 @@ ThemeData _darkTheme(BuildContext context) => Theme.of(context).copyWith(
           fontFamily: 'Pretendard',
           bodyColor: AppColors.fg,
           displayColor: AppColors.fg),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
           backgroundColor: AppColors.bg,
           foregroundColor: AppColors.fg,
           surfaceTintColor: Colors.transparent),
@@ -427,7 +427,7 @@ class _CouponWalletScreenState extends State<CouponWalletScreen> {
                           style: AppTextStyles.caption),
                       const SizedBox(height: 22),
                       if (wallet.issued.isNotEmpty) ...[
-                        const Text('내 쿠폰', style: AppTextStyles.cardTitle),
+                        Text('내 쿠폰', style: AppTextStyles.cardTitle),
                         const SizedBox(height: 10),
                         for (final coupon in wallet.issued) ...[
                           CouponTicketCard(
@@ -435,7 +435,7 @@ class _CouponWalletScreenState extends State<CouponWalletScreen> {
                               merchantName: wallet.merchantName),
                           const SizedBox(height: 14),
                         ],
-                        const Text('공개 쿠폰', style: AppTextStyles.cardTitle),
+                        Text('공개 쿠폰', style: AppTextStyles.cardTitle),
                         const SizedBox(height: 10),
                       ],
                       if (wallet.items.isEmpty && wallet.issued.isEmpty)
@@ -616,7 +616,7 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
                       Text(widget.productName,
                           style: AppTextStyles.screenTitle),
                       const SizedBox(height: 5),
-                      const Text('결제 전에 수량과 쿠폰·포인트를 선택해 주세요.',
+                      Text('결제 전에 수량과 쿠폰·포인트를 선택해 주세요.',
                           style: AppTextStyles.caption),
                       const SizedBox(height: 20),
                       _QuantityStepper(
@@ -629,7 +629,7 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
                         onChanged: _changeQuantity,
                       ),
                       const SizedBox(height: 24),
-                      const Text('쿠폰', style: AppTextStyles.cardTitle),
+                      Text('쿠폰', style: AppTextStyles.cardTitle),
                       const SizedBox(height: 10),
                       _NoCouponTile(
                         selected: _coupon == null,
@@ -672,7 +672,7 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
                         ],
                       const SizedBox(height: 24),
                       Row(children: [
-                        const Expanded(
+                        Expanded(
                             child: Text('포인트', style: AppTextStyles.cardTitle)),
                         Text('보유 ${couponWon(widget.pointBalance)}',
                             style: AppTextStyles.caption),
@@ -694,7 +694,7 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(16),
                               borderSide:
-                                  const BorderSide(color: AppColors.line)),
+                                  BorderSide(color: AppColors.line)),
                           suffixIcon: TextButton(
                             key: const Key('max-points'),
                             onPressed: () {
@@ -713,7 +713,7 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
                         const SizedBox(height: 12),
                         Text(_error!,
                             key: const Key('quote-error'),
-                            style: const TextStyle(color: AppColors.danger)),
+                            style: TextStyle(color: AppColors.danger)),
                       ],
                     ],
                   ),
@@ -728,7 +728,7 @@ class _CheckoutOptionsScreenState extends State<CheckoutOptionsScreen> {
                       key: const Key('continue-to-payment'),
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.blue,
-                        foregroundColor: AppColors.fg,
+                        foregroundColor: AppColors.onPrimary,
                         disabledBackgroundColor:
                             AppColors.blue.withValues(alpha: .42),
                         disabledForegroundColor: AppColors.fg2,
@@ -772,7 +772,7 @@ class _NoCouponTile extends StatelessWidget {
           leading: Icon(
               selected ? Icons.check_circle_rounded : Icons.circle_outlined,
               color: selected ? AppColors.blueSoft : AppColors.fg2),
-          title: const Text('쿠폰 사용 안 함', style: AppTextStyles.body),
+          title: Text('쿠폰 사용 안 함', style: AppTextStyles.body),
         ),
       );
 }
@@ -821,7 +821,7 @@ class _QuoteCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 _AmountRow('포인트 사용', '-${couponWon(quote!.pointAmount)}',
                     accent: true),
-                const Divider(height: 28, color: AppColors.line),
+                Divider(height: 28, color: AppColors.line),
                 _AmountRow('최종 결제', couponWon(quote!.amount), total: true),
               ]),
       );
@@ -855,7 +855,7 @@ class _QuantityStepper extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('수량', style: AppTextStyles.cardTitle),
+                Text('수량', style: AppTextStyles.cardTitle),
                 const SizedBox(height: 3),
                 Text(
                   bonusCount > 0
@@ -881,7 +881,7 @@ class _QuantityStepper extends StatelessWidget {
                 key: const Key('quantity-value'),
                 textAlign: TextAlign.center,
                 semanticsLabel: '수량 $quantity개',
-                style: const TextStyle(
+                style: TextStyle(
                     color: AppColors.fg,
                     fontSize: 20,
                     fontWeight: FontWeight.w800)),
@@ -930,7 +930,7 @@ class _LoadError extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(friendlyLoadError(error ?? ''),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.danger)),
+                style: TextStyle(color: AppColors.danger)),
             const SizedBox(height: 14),
             OutlinedButton(onPressed: onRetry, child: const Text('다시 불러오기')),
           ]),
@@ -947,12 +947,12 @@ class _EmptyCoupons extends StatelessWidget {
             color: AppColors.card,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: AppColors.line)),
-        child: const Column(children: [
+        child: Column(children: [
           Icon(Icons.confirmation_number_outlined,
               color: AppColors.fg2, size: 36),
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
           Text('사용 가능한 쿠폰이 없어요', style: AppTextStyles.cardTitle),
-          SizedBox(height: 5),
+          const SizedBox(height: 5),
           Text('새 쿠폰이 생기면 이곳에 표시됩니다.', style: AppTextStyles.caption),
         ]),
       );

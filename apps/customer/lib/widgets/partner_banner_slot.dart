@@ -446,7 +446,7 @@ class _BannerShimmerState extends State<_BannerShimmer>
             gradient: LinearGradient(
               begin: Alignment(-1.5 + _controller.value * 3, 0),
               end: Alignment(-.5 + _controller.value * 3, 0),
-              colors: const [AppColors.card, AppColors.cardHi, AppColors.card],
+              colors: [AppColors.card, AppColors.cardHi, AppColors.card],
             ),
           ),
         ),

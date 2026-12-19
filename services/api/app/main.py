@@ -6,7 +6,7 @@ from app.checkout_maintenance import CheckoutMaintenanceMiddleware
 from app.config import get_settings
 from app.logging_filters import install_payment_notification_access_log_filter
 
-from app.routers import admin, admin_dashboard, app_version, auth_pages, banners, boards, company_merchants, company_prepurchase, company_usage, consumer, coupons, health, invites, join, me, merchant_admin, password_reset, merchant_revenue, merchant_usage, merchant_voucher_charge, pay, payments, phone_auth, platform, prepurchase_refunds, company_memberships, prepurchase_tax_invoices, products, push_notifications, restaurants, settlements, transactions, voucher_products
+from app.routers import admin, admin_dashboard, app_version, auth_pages, banners, boards, company_merchants, company_prepurchase, company_usage, consumer, coupons, health, invites, join, me, merchant_admin, password_reset, merchant_revenue, merchant_usage, merchant_app_theme, merchant_voucher_charge, pay, payments, phone_auth, platform, prepurchase_refunds, company_memberships, prepurchase_tax_invoices, products, push_notifications, restaurants, settlements, transactions, voucher_products
 
 settings = get_settings()
 install_payment_notification_access_log_filter()
@@ -59,6 +59,7 @@ app.include_router(password_reset.router, prefix="/v1")
 app.include_router(merchant_revenue.router, prefix="/v1")
 app.include_router(merchant_usage.router, prefix="/v1")
 app.include_router(merchant_voucher_charge.router, prefix="/v1")
+app.include_router(merchant_app_theme.router, prefix="/v1")
 app.include_router(merchant_admin.router, prefix="/v1")
 app.include_router(settlements.company_router, prefix="/v1")
 app.include_router(settlements.company_alias_router, prefix="/v1")

@@ -4,6 +4,7 @@ from app.auth import bearer_token
 from app.config import get_settings
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
+from app.routers.merchant_app_theme import read_app_themes
 from app.routers.voucher_products import _is_exposed, _load_products
 from app.services.vouchers import krw_amount, resolve_voucher_merchant
 
@@ -56,6 +57,9 @@ def restaurants(token: str = Depends(bearer_token)):
         for voucher in held:
             merchant_id = str(voucher.get("merchant_id"))
             balances[merchant_id] = balances.get(merchant_id, 0) + 1
+        # The look the restaurant chose for the app (None = the app's default). Asked separately so the list
+        # does not depend on the column being there.
+        themes = read_app_themes(repo, [str(row["id"]) for row in rows])
         items = [{
             "id": row["id"],
             "name": row.get("name") or "",
@@ -63,6 +67,7 @@ def restaurants(token: str = Depends(bearer_token)):
             "category": row.get("category") or "",
             "voucher_balance": balances.get(row["id"], 0),
             "voucher_price": _lowest_voucher_price(repo, row["id"]),
+            "app_theme": themes.get(str(row["id"])),
         } for row in rows]
         # Restaurants where the buyer holds vouchers first, then by name.
         items.sort(key=lambda item: (item["voucher_balance"] == 0, item["name"]))

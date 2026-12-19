@@ -45,10 +45,10 @@ Future<bool?> showEmployeeInviteDialog(
           backgroundColor: AppColors.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(color: AppColors.line),
+            side: BorderSide(color: AppColors.line),
           ),
           title: Text('${offer.companyName} 직원으로 전환할까요?',
-              style: const TextStyle(
+              style: TextStyle(
                   color: AppColors.fg,
                   fontFamily: 'Pretendard',
                   fontSize: 18,
@@ -57,7 +57,7 @@ Future<bool?> showEmployeeInviteDialog(
             '${offer.companyName}에서 회원님의 휴대폰 번호를 직원으로 등록했어요.\n\n'
             '전환하면 회사 식대로 식사할 수 있고, 가지고 있는 식권은 "내 식권"으로 계속 쓸 수 있어요.\n\n'
             '거절하면 회사 관리자에게 거절한 것으로 표시돼요.',
-            style: const TextStyle(
+            style: TextStyle(
                 color: AppColors.fg2,
                 fontFamily: 'Pretendard',
                 fontSize: 14,
@@ -78,7 +78,7 @@ Future<bool?> showEmployeeInviteDialog(
                     key: const ValueKey('employee-invite-accept'),
                     style: FilledButton.styleFrom(
                         backgroundColor: AppColors.blue,
-                        foregroundColor: Colors.white,
+                        foregroundColor: AppColors.onPrimary,
                         minimumSize: const Size.fromHeight(50),
                         textStyle: const TextStyle(
                             fontFamily: 'Pretendard',

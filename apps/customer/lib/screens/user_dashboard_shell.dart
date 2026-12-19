@@ -10,6 +10,8 @@ import '../load_error.dart';
 import '../restaurants.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_theme_controller.dart';
+import 'theme_picker.dart';
 import '../widgets/dashboard_components.dart';
 
 typedef AsyncAction = Future<void> Function();
@@ -127,7 +129,16 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
         _restaurants = restaurants;
         _savedRestaurantId = saved;
       });
+      _followRestaurantLook();
     } catch (_) {}
+  }
+
+  /// Tell the theme the look of the restaurant on screen. It changes the app only for customers
+  /// whose own setting is "선택 안 함", and only when the look really differs.
+  void _followRestaurantLook() {
+    final restaurant = _restaurant;
+    if (restaurant == null) return;
+    unawaited(AppThemeController.restaurantChose(restaurant.appTheme));
   }
 
   Future<void> _pickRestaurant() async {
@@ -143,6 +154,8 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
       await (await SharedPreferences.getInstance())
           .setString(selectedRestaurantKey, picked.id);
     } catch (_) {}
+    // After the choice is saved: a new look rebuilds the app, and it must come back on this restaurant.
+    await AppThemeController.restaurantChose(picked.appTheme);
   }
 
   Future<void> _runAction(AsyncAction action) async {
@@ -275,7 +288,7 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
               bodyColor: AppColors.fg,
               displayColor: AppColors.fg,
             ),
-        colorScheme: const ColorScheme.dark(
+        colorScheme: ColorScheme.dark(
           primary: AppColors.blue,
           secondary: AppColors.blueSoft,
           surface: AppColors.card,
@@ -538,10 +551,10 @@ class _HomeTab extends StatelessWidget {
                   child: Row(children: [
                     Expanded(
                       child: Text('다른 식당 식권 ${others.length}곳 · $othersCount장',
-                          style: const TextStyle(
+                          style: TextStyle(
                               color: AppColors.flipStrong, fontSize: 13)),
                     ),
-                    const Text('모두 보기 ›',
+                    Text('모두 보기 ›',
                         style: TextStyle(
                             color: AppColors.blueSoft,
                             fontSize: 13,
@@ -697,7 +710,7 @@ class _AppHeader extends StatelessWidget {
             IconButton(
               tooltip: '내정보',
               onPressed: onProfile,
-              icon: const Icon(Icons.menu_rounded, color: AppColors.fg),
+              icon: Icon(Icons.menu_rounded, color: AppColors.fg),
             ),
           ],
         ),
@@ -779,7 +792,7 @@ class _HistoryTabState extends State<_HistoryTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 112),
       children: [
-        const Text('이용내역', style: AppTextStyles.screenTitle),
+        Text('이용내역', style: AppTextStyles.screenTitle),
         if (canShowPurchases) ...[
           const SizedBox(height: 16),
           Row(children: [
@@ -892,8 +905,8 @@ class _HistoryTabState extends State<_HistoryTab> {
           future: _purchases,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return const Padding(
-                padding: EdgeInsets.only(top: 56),
+              return Padding(
+                padding: const EdgeInsets.only(top: 56),
                 child: Center(
                     child: CircularProgressIndicator(color: AppColors.blue)),
               );
@@ -910,7 +923,7 @@ class _HistoryTabState extends State<_HistoryTab> {
                     key: const ValueKey('history-purchases-retry'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.fg,
-                      side: const BorderSide(color: AppColors.line),
+                      side: BorderSide(color: AppColors.line),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14)),
                       textStyle: const TextStyle(
@@ -984,7 +997,7 @@ class _HistorySegment extends StatelessWidget {
             ),
             child: Text(label,
                 style: TextStyle(
-                    color: selected ? Colors.white : AppColors.fg2,
+                    color: selected ? AppColors.onPrimary : AppColors.fg2,
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700)),
           ),
@@ -1047,7 +1060,7 @@ class _PurchaseRow extends StatelessWidget {
         color: AppColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: AppColors.line),
         ),
         child: InkWell(
           key: ValueKey('purchase-row-${_text(purchase['order_id'])}'),
@@ -1066,7 +1079,7 @@ class _PurchaseRow extends StatelessWidget {
                             _text(purchase['product_name'], fallback: '식권 구매'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: AppColors.fg,
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700)),
@@ -1081,7 +1094,7 @@ class _PurchaseRow extends StatelessWidget {
                               borderRadius: BorderRadius.circular(999)),
                           child: Text(
                               status == 'refunded' ? '환불 완료' : '환불 진행 중',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   color: AppColors.fg2,
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700)),
@@ -1105,7 +1118,7 @@ class _PurchaseRow extends StatelessWidget {
                       decoration:
                           refunded ? TextDecoration.lineThrough : null)),
               if (onTap != null)
-                const Icon(Icons.chevron_right_rounded,
+                Icon(Icons.chevron_right_rounded,
                     color: AppColors.fg2, size: 22),
             ]),
           ),
@@ -1137,13 +1150,13 @@ class _LedgerTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 112),
       children: [
-        const Text('장부', style: AppTextStyles.screenTitle),
+        Text('장부', style: AppTextStyles.screenTitle),
         const SizedBox(height: 22),
         Container(
           height: 208,
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [AppColors.blue, AppColors.blueSoft],
@@ -1270,7 +1283,7 @@ class _ProfileTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 112),
       children: [
-        const Text('내정보', style: AppTextStyles.screenTitle),
+        Text('내정보', style: AppTextStyles.screenTitle),
         const SizedBox(height: 24),
         Row(
           children: [
@@ -1286,7 +1299,7 @@ class _ProfileTab extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(name,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: AppColors.fg,
                           fontSize: 19,
                           fontWeight: FontWeight.w800)),
@@ -1308,6 +1321,12 @@ class _ProfileTab extends StatelessWidget {
         const SizedBox(height: 12),
         _SettingGroup(rows: [
           _SettingRow('결제 알림', '켜짐', onTap: onOpenSettings),
+          _SettingRow(
+              '화면 테마',
+              AppThemeController.followsRestaurant
+                  ? '선택 안 함'
+                  : AppPalette.current.label,
+              onTap: () => showAppThemePicker(context)),
           _SettingRow('초대코드 입력', '', onTap: onOpenInviteCode),
         ]),
         const SizedBox(height: 12),
@@ -1358,7 +1377,7 @@ class _SettingGroup extends StatelessWidget {
             for (var i = 0; i < rows.length; i++) ...[
               rows[i],
               if (i < rows.length - 1)
-                const Divider(height: 1, color: AppColors.lineSoft),
+                Divider(height: 1, color: AppColors.lineSoft),
             ],
           ],
         ),
@@ -1387,7 +1406,7 @@ class _SettingRow extends StatelessWidget {
               if (value.isNotEmpty) Text(value, style: AppTextStyles.caption),
               if (onTap != null) ...[
                 const SizedBox(width: 5),
-                const Icon(Icons.chevron_right_rounded,
+                Icon(Icons.chevron_right_rounded,
                     color: AppColors.fg2, size: 20),
               ],
             ],
@@ -1452,7 +1471,7 @@ class _VerticalLine extends StatelessWidget {
   const _VerticalLine();
   @override
   Widget build(BuildContext context) =>
-      const SizedBox(height: 38, child: VerticalDivider(color: AppColors.line));
+      SizedBox(height: 38, child: VerticalDivider(color: AppColors.line));
 }
 
 class _EmptyState extends StatelessWidget {

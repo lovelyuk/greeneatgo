@@ -29,7 +29,7 @@ def harness():
         repo.auth_user_from_token.return_value = SimpleNamespace(id=USER, email=None)
         repo.get_profile.return_value = SimpleNamespace(id=USER, status="active", role="customer")
         tables = {
-            "merchants": [{"id": "m1", "name": "가산 한식뷔페", "address": "가산디지털1로 145", "category": "한식", "status": "active"}],
+            "merchants": [{"id": "m1", "name": "가산 한식뷔페", "address": "가산디지털1로 145", "category": "한식", "status": "active", "app_theme": None}],
             "vouchers": [{"merchant_id": "m1"}, {"merchant_id": "m1"}, {"merchant_id": "other"}],
             "voucher_products": PRODUCTS,
         }
@@ -43,7 +43,7 @@ def test_lists_the_exposed_restaurant_with_own_balance_and_lowest_price(harness)
     assert response.status_code == 200
     assert response.json()["data"] == {
         "items": [{"id": "m1", "name": "가산 한식뷔페", "address": "가산디지털1로 145", "category": "한식",
-                   "voucher_balance": 2, "voucher_price": 7200}],
+                   "voucher_balance": 2, "voucher_price": 7200, "app_theme": None}],
         "default_merchant_id": "m1",
     }
     voucher_query = next(c.args[1] for c in repo.client.rest_get.call_args_list if c.args[0] == "vouchers")
@@ -74,3 +74,25 @@ def test_admins_are_refused_and_database_errors_are_mapped(harness):
     repo.get_profile.return_value = SimpleNamespace(id=USER, status="active", role="customer")
     repo.client.rest_get.side_effect = SupabaseHttpError(500, "boom")
     assert client.get("/v1/restaurants", headers=AUTH).status_code == 502
+
+
+def test_each_restaurant_carries_the_app_look_it_chose(harness):
+    client, _, tables = harness
+    tables["merchants"][0]["app_theme"] = "ticket"
+    assert client.get("/v1/restaurants", headers=AUTH).json()["data"]["items"][0]["app_theme"] == "ticket"
+
+
+def test_the_list_still_answers_when_the_look_cannot_be_read(harness):
+    """Before 0098 the column is missing: the second, look-only read fails and the list is unchanged."""
+    client, repo, tables = harness
+
+    def rest_get(table, params):
+        if table == "merchants" and "app_theme" in params.get("select", ""):
+            raise SupabaseHttpError(400, '{"code":"PGRST204","message":"app_theme"}')
+        return tables[table]
+
+    repo.client.rest_get.side_effect = rest_get
+    response = client.get("/v1/restaurants", headers=AUTH)
+    assert response.status_code == 200
+    item = response.json()["data"]["items"][0]
+    assert (item["name"], item["voucher_balance"], item["app_theme"]) == ("가산 한식뷔페", 2, None)

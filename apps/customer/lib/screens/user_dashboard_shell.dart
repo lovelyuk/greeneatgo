@@ -10,6 +10,7 @@ import '../load_error.dart';
 import '../restaurants.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_theme_controller.dart';
 import 'theme_picker.dart';
 import '../widgets/dashboard_components.dart';
 
@@ -128,7 +129,16 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
         _restaurants = restaurants;
         _savedRestaurantId = saved;
       });
+      _followRestaurantLook();
     } catch (_) {}
+  }
+
+  /// Tell the theme the look of the restaurant on screen. It changes the app only for customers
+  /// whose own setting is "선택 안 함", and only when the look really differs.
+  void _followRestaurantLook() {
+    final restaurant = _restaurant;
+    if (restaurant == null) return;
+    unawaited(AppThemeController.restaurantChose(restaurant.appTheme));
   }
 
   Future<void> _pickRestaurant() async {
@@ -144,6 +154,8 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
       await (await SharedPreferences.getInstance())
           .setString(selectedRestaurantKey, picked.id);
     } catch (_) {}
+    // After the choice is saved: a new look rebuilds the app, and it must come back on this restaurant.
+    await AppThemeController.restaurantChose(picked.appTheme);
   }
 
   Future<void> _runAction(AsyncAction action) async {
@@ -1309,7 +1321,11 @@ class _ProfileTab extends StatelessWidget {
         const SizedBox(height: 12),
         _SettingGroup(rows: [
           _SettingRow('결제 알림', '켜짐', onTap: onOpenSettings),
-          _SettingRow('화면 테마', AppPalette.current.label,
+          _SettingRow(
+              '화면 테마',
+              AppThemeController.followsRestaurant
+                  ? '선택 안 함'
+                  : AppPalette.current.label,
               onTap: () => showAppThemePicker(context)),
           _SettingRow('초대코드 입력', '', onTap: onOpenInviteCode),
         ]),

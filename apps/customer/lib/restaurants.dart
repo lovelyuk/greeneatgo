@@ -11,6 +11,7 @@ class Restaurant {
     this.category = '',
     this.voucherBalance = 0,
     this.voucherPrice,
+    this.appTheme,
   });
 
   factory Restaurant.fromJson(Map<String, dynamic> json) => Restaurant(
@@ -20,6 +21,7 @@ class Restaurant {
         category: '${json['category'] ?? ''}'.trim(),
         voucherBalance: (json['voucher_balance'] as num?)?.round() ?? 0,
         voucherPrice: (json['voucher_price'] as num?)?.round(),
+        appTheme: json['app_theme'] is String ? json['app_theme'] as String : null,
       );
 
   final String id;
@@ -28,6 +30,10 @@ class Restaurant {
   final String category;
   final int voucherBalance;
   final int? voucherPrice;
+
+  /// The app look this restaurant chose for its customers (null = none). Used while the customer's
+  /// own setting is "선택 안 함".
+  final String? appTheme;
 
   /// "address · 식권 8,000원" (parts that are missing are left out).
   String get subtitle => [

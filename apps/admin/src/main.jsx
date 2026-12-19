@@ -3356,6 +3356,73 @@ function MerchantMonthlyUsage({ request }) {
   </AdminPage>;
 }
 // 식권충전: the restaurant admin puts vouchers into a member's wallet by hand (paid or free) and can take an unused charge back.
+// The looks of the customer app, drawn small. Colours are the app's own (apps/customer/lib/theme/app_colors.dart).
+const APP_THEME_SWATCHES = {
+  sunny: { bg: '#F2EFEB', card: '#FFFFFF', primary: '#FADF4B', ink: '#1A1A1A', cta: '#1A1A1A', note: '밝은 노랑과 검정 버튼' },
+  green: { bg: '#F4F6F8', card: '#FFFFFF', primary: '#10A05C', ink: '#17202B', cta: '#10A05C', note: '흰 바탕에 초록' },
+  ticket: { bg: '#F6EFE2', card: '#FFFCF5', primary: '#E8502A', ink: '#2B2118', cta: '#E8502A', note: '크림색 종이와 주황' },
+  lemon: { bg: '#FFFEF8', card: '#FFFFFF', primary: '#FFD21F', ink: '#22252B', cta: '#22252B', note: '흰 바탕에 부드러운 노랑' },
+  dark: { bg: '#0A0D14', card: '#131A2A', primary: '#2C5FFF', ink: '#FFFFFF', cta: '#2C5FFF', note: '어두운 화면과 파랑' },
+};
+
+// 식당 관리 → 앱 테마. Customers who left the app's own setting on "선택 안 함" see the look chosen here.
+function MerchantAppTheme({ request }) {
+  const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [saved, setSaved] = useState('');
+  useEffect(() => {
+    let live = true;
+    request('/admin/merchant/app-theme').then((next) => { if (live) setData(next); }).catch((error) => { if (live) setLoadError(error.message || '앱 테마 설정을 불러오지 못했어요.'); });
+    return () => { live = false; };
+  }, [request]);
+  async function choose(id) {
+    if (busy || id === (data?.app_theme ?? null)) return;
+    setBusy(true); setProblem(''); setSaved('');
+    try {
+      const next = await request('/admin/merchant/app-theme', { method: 'PUT', body: JSON.stringify({ app_theme: id }) });
+      setData(next);
+      setSaved(id ? `${next.options.find((option) => option.id === id)?.label ?? id} 테마로 저장했어요.` : '기본 테마로 되돌렸어요.');
+    } catch (error) { setProblem(error.message || '저장하지 못했어요.'); }
+    finally { setBusy(false); }
+  }
+  const options = data?.options ?? [];
+  const current = data?.app_theme ?? null;
+  const fallback = options.find((option) => option.id === data?.default_app_theme);
+  return <AdminPage title="앱 테마" description="손님 앱의 화면 모양을 고릅니다. 앱에서 화면 테마를 ‘선택 안 함’으로 둔 손님에게 적용됩니다." preview={false} className="app-theme-page">
+    <article className="panel">
+      {loadError && <div className="alert error" role="alert">{loadError}</div>}
+      {data?.migration_required && <div className="alert error" role="alert">아직 저장할 수 없어요. 운영 DB에 0098_merchant_app_theme.sql 을 적용한 뒤 사용할 수 있습니다.</div>}
+      {!data && !loadError && <p className="empty-state" role="status">불러오는 중입니다.</p>}
+      {data && <>
+        <div className="app-theme-grid" role="radiogroup" aria-label="앱 테마">
+          <AppThemeChoice id={null} label="정하지 않음" note={`앱 기본 테마(${fallback?.label ?? '노랑'})로 보여요`} swatch={APP_THEME_SWATCHES[data.default_app_theme] ?? APP_THEME_SWATCHES.sunny} checked={current === null} disabled={busy} onChoose={choose}/>
+          {options.map((option) => <AppThemeChoice key={option.id} id={option.id} label={option.label} note={APP_THEME_SWATCHES[option.id]?.note ?? ''} swatch={APP_THEME_SWATCHES[option.id] ?? APP_THEME_SWATCHES.sunny} checked={current === option.id} disabled={busy} onChoose={choose}/>)}
+        </div>
+        {problem && <div className="alert error" role="alert">{problem}</div>}
+        {saved && <div className="alert success" role="status">{saved}</div>}
+        <ul className="app-theme-notes">
+          <li>손님이 앱에서 직접 테마를 고른 경우에는 손님이 고른 테마가 그대로 보입니다.</li>
+          <li>바꾼 테마는 손님이 앱을 다시 열거나 홈 화면을 새로 고칠 때 적용됩니다.</li>
+          <li>테마 기능이 들어간 앱 버전부터 적용됩니다. 그 전 버전의 앱은 지금 모양 그대로입니다.</li>
+        </ul>
+      </>}
+    </article>
+  </AdminPage>;
+}
+
+function AppThemeChoice({ id, label, note, swatch, checked, disabled, onChoose }) {
+  return <button type="button" role="radio" aria-checked={checked} className={`app-theme-choice${checked ? ' checked' : ''}`} disabled={disabled} onClick={() => onChoose(id)}>
+    <span className="app-theme-swatch" aria-hidden="true" style={{ background: swatch.bg }}>
+      <span className="app-theme-swatch-card" style={{ background: swatch.card }}><i style={{ background: swatch.ink }}/><i style={{ background: swatch.ink, opacity: .35, width: '46%' }}/><b style={{ background: swatch.cta }}/></span>
+      <span className="app-theme-swatch-dot" style={{ background: swatch.primary }}/>
+    </span>
+    <span className="app-theme-name"><strong>{label}</strong><small>{note}</small></span>
+    {checked && <span className="app-theme-check">적용 중</span>}
+  </button>;
+}
+
 function MerchantVoucherCharge({ request }) {
   const [overview, setOverview] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -4604,6 +4671,7 @@ function Dashboard({ session, onLogout }) {
     ['vouchers', '판매 상품'],
     ['coupons', '쿠폰 관리'],
     ['payment-qr', '결제 QR'],
+    ['app-theme', '앱 테마'],
     ['notifications', '알림'],
     ['announcements', '공지사항'],
     ['reviews', '리뷰'],
@@ -4694,6 +4762,7 @@ function Dashboard({ session, onLogout }) {
     {isMerchantAdmin && merchantSection === 'restaurant-management' && <nav className="merchant-section-tabs" aria-label="식당 관리 페이지">
       {restaurantManagementTabs.map(([id, label]) => <button key={id} type="button" className={restaurantManagementTab === id ? 'active' : ''} onClick={() => setRestaurantManagementTab(id)} aria-current={restaurantManagementTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}
+    {isMerchantAdmin && merchantSection === 'restaurant-management' && merchantContentSection === 'app-theme' && <MerchantAppTheme request={merchantRequest}/>}
     {isMerchantAdmin && merchantContentSection === 'partners' && <PartnerManagementScreen token={token}/>}
     {isMerchantAdmin && merchantContentSection === 'partner-banners' && <PartnerBannerManagementScreen token={token}/>}
     {isMerchantAdmin && ['announcements', 'reviews'].includes(merchantContentSection) && <AnnouncementReviewPanel token={token} section={merchantContentSection}/>}

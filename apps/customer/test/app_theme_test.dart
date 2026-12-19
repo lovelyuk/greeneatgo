@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:greeneatgo_customer/restaurants.dart';
 import 'package:greeneatgo_customer/screens/user_dashboard_shell.dart';
 import 'package:greeneatgo_customer/theme/app_colors.dart';
 import 'package:greeneatgo_customer/theme/app_theme_controller.dart';
@@ -19,7 +20,8 @@ double _contrast(Color a, Color b) {
   return (math.max(la, lb) + .05) / (math.min(la, lb) + .05);
 }
 
-Widget _home() => UserDashboardShell(
+Widget _home({RestaurantsLoader? restaurants}) => UserDashboardShell(
+      restaurantsLoader: restaurants,
       data: const {
         'display_name': '홍길동',
         'role': 'customer',
@@ -58,10 +60,7 @@ void main() {
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
   });
-  tearDown(() {
-    AppPalette.current = AppPalette.dark;
-    AppThemeController.active.value = AppPalette.dark;
-  });
+  tearDown(() => AppThemeController.pin(AppPalette.dark));
 
   test('a new install starts in the yellow look; the dark look keeps the shipped colours', () {
     expect(AppPalette.all.first.id, 'sunny');
@@ -107,6 +106,70 @@ void main() {
     SharedPreferences.setMockInitialValues({AppThemeController.prefsKey: 'gone'});
     await AppThemeController.load();
     expect(AppPalette.current.id, 'sunny');
+    expect(AppThemeController.followsRestaurant, isTrue);
+  });
+
+  test('선택 안 함 follows the look the restaurant chose; an own pick is not moved by it', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AppThemeController.load();
+    expect(AppThemeController.followsRestaurant, isTrue);   // a new install starts on 선택 안 함
+    expect(AppPalette.current.id, 'sunny');                 // the restaurant chose nothing: the default look
+
+    await AppThemeController.restaurantChose('ticket');
+    expect(AppPalette.current.id, 'ticket');
+    expect(AppThemeController.active.value.id, 'ticket');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(AppThemeController.restaurantPrefsKey), 'ticket');
+    expect(prefs.getString(AppThemeController.prefsKey), isNull);
+
+    // The look is there on the next start, before the restaurant list is loaded again.
+    AppThemeController.pin(AppPalette.dark);
+    await AppThemeController.load();
+    expect(AppPalette.current.id, 'ticket');
+
+    // An own pick wins, and the restaurant changing its mind does not touch the screen...
+    await AppThemeController.select(AppPalette.green);
+    await AppThemeController.restaurantChose('lemon');
+    expect(AppPalette.current.id, 'green');
+    // ...but is remembered for when the customer goes back to 선택 안 함.
+    await AppThemeController.select(null);
+    expect(AppPalette.current.id, 'lemon');
+    expect(prefs.getString(AppThemeController.prefsKey), isNull);
+
+    // The restaurant goes back to "no choice", or sends something this app version does not know.
+    await AppThemeController.restaurantChose(null);
+    expect(AppPalette.current.id, 'sunny');
+    await AppThemeController.restaurantChose('neon');
+    expect(AppPalette.current.id, 'sunny');
+  });
+
+  testWidgets('the home screen takes the look of the restaurant it loads while on 선택 안 함', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await AppThemeController.load();
+    await tester.binding.setSurfaceSize(const Size(360, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var loads = 0;
+    Future<List<Restaurant>> restaurants() async {
+      loads++;
+      return const [Restaurant(id: 'm1', name: '그린잇', appTheme: 'ticket')];
+    }
+
+    await tester.pumpWidget(ValueListenableBuilder<AppPalette>(
+      valueListenable: AppThemeController.active,
+      builder: (context, palette, _) => KeyedSubtree(
+        key: ValueKey(palette.id),
+        child: MaterialApp(home: _home(restaurants: restaurants)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(AppPalette.current.id, 'ticket');
+    expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, AppPalette.ticket.bg);
+    // Rebuilt once in the new look, which loads the list a second time; the same answer changes nothing more.
+    expect(loads, 2);
+    await tester.tap(find.text('내정보').last);
+    await tester.pumpAndSettle();
+    expect(find.text('선택 안 함'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('내정보 → 화면 테마 lists every look and applies the one picked', (tester) async {
@@ -130,6 +193,8 @@ void main() {
     for (final p in AppPalette.all) {
       expect(find.byKey(ValueKey('theme-option-${p.id}')), findsOneWidget);
     }
+    expect(find.byKey(const ValueKey('theme-option-auto')), findsOneWidget);
+    expect(find.textContaining('식당이 정한 테마를 따라요'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('theme-option-green')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('theme-picker')), findsNothing);
@@ -138,12 +203,25 @@ void main() {
     // The app was rebuilt from the top in the new look: back on the home tab, drawn in its colours.
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.backgroundColor, AppPalette.green.bg);
+
+    // Back to 선택 안 함: the restaurant chose nothing here, so the default look.
+    await tester.tap(find.text('내정보').last);
+    await tester.pumpAndSettle();
+    expect(find.text('화이트 그린'), findsOneWidget);
+    await tester.tap(find.text('화면 테마'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('theme-option-auto')));
+    await tester.tap(find.byKey(const ValueKey('theme-option-auto')));
+    await tester.pumpAndSettle();
+    expect(AppThemeController.followsRestaurant, isTrue);
+    expect(AppPalette.current.id, 'sunny');
+    expect((await SharedPreferences.getInstance()).getString(AppThemeController.prefsKey), isNull);
     expect(tester.takeException(), isNull);
   });
 
   for (final palette in AppPalette.all.where((p) => !p.isDark)) {
     testWidgets('home in the ${palette.id} look at 360 wide and text scale 1.3', (tester) async {
-      AppPalette.current = palette;
+      AppThemeController.pin(palette);
       SharedPreferences.setMockInitialValues({});
       await tester.binding.setSurfaceSize(const Size(360, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));

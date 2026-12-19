@@ -13,7 +13,8 @@ Future<void> showAppThemePicker(BuildContext context) => showModalBottomSheet<vo
       builder: (sheet) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-          child: Column(
+          child: SingleChildScrollView(
+              child: Column(
             key: const ValueKey('theme-picker'),
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -30,26 +31,52 @@ Future<void> showAppThemePicker(BuildContext context) => showModalBottomSheet<vo
                       fontSize: 13,
                       fontWeight: FontWeight.w600)),
               const SizedBox(height: 14),
+              // 선택 안 함: the look the restaurant set in its admin page.
+              _ThemeOption(
+                optionKey: 'auto',
+                palette: AppThemeController.restaurantPalette,
+                label: '선택 안 함',
+                blurb:
+                    '식당이 정한 테마를 따라요 (지금: ${AppThemeController.restaurantPalette.label})',
+                selected: AppThemeController.followsRestaurant,
+                onTap: () async {
+                  Navigator.of(sheet).pop();
+                  if (!AppThemeController.followsRestaurant) {
+                    await AppThemeController.select(null);
+                  }
+                },
+              ),
               for (final palette in AppPalette.all)
                 _ThemeOption(
+                  optionKey: palette.id,
                   palette: palette,
-                  selected: palette.id == AppPalette.current.id,
+                  label: palette.label,
+                  blurb: palette.blurb,
+                  selected: palette.id == AppThemeController.choice,
                   onTap: () async {
                     Navigator.of(sheet).pop();
-                    if (palette.id != AppPalette.current.id) {
+                    if (palette.id != AppThemeController.choice) {
                       await AppThemeController.select(palette);
                     }
                   },
                 ),
             ],
-          ),
+          )),
         ),
       ),
     );
 
 class _ThemeOption extends StatelessWidget {
   const _ThemeOption(
-      {required this.palette, required this.selected, required this.onTap});
+      {required this.optionKey,
+      required this.palette,
+      required this.label,
+      required this.blurb,
+      required this.selected,
+      required this.onTap});
+  final String optionKey;
+  final String label;
+  final String blurb;
   final AppPalette palette;
   final bool selected;
   final VoidCallback onTap;
@@ -60,13 +87,13 @@ class _ThemeOption extends StatelessWidget {
         child: Semantics(
           button: true,
           selected: selected,
-          label: '${palette.label} 테마',
+          label: '$label 테마',
           child: InkWell(
-            key: ValueKey('theme-option-${palette.id}'),
+            key: ValueKey('theme-option-$optionKey'),
             onTap: onTap,
             borderRadius: BorderRadius.circular(16),
             child: Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
@@ -82,13 +109,13 @@ class _ThemeOption extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(palette.label,
+                          Text(label,
                               style: TextStyle(
                                   color: AppColors.fg,
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.w800)),
                           const SizedBox(height: 2),
-                          Text(palette.blurb,
+                          Text(blurb,
                               style: TextStyle(
                                   color: AppColors.fg2,
                                   fontSize: 12.5,

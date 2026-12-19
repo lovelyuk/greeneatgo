@@ -311,7 +311,21 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
               bottom: false,
               child: IndexedStack(index: _index, children: screens),
             ),
-            bottomNavigationBar: SafeArea(
+            bottomNavigationBar: Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                // The bar floats over the page. Below its middle nothing of the page may show:
+                // otherwise list text is readable beside the phone's own navigation buttons.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: MediaQuery.viewPaddingOf(context).bottom + 14 + 32,
+                  child: ColoredBox(
+                      key: const ValueKey('tab-bar-backdrop'),
+                      color: AppColors.bg),
+                ),
+                SafeArea(
               minimum: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               child: AppTabBar(
                 index: _index,
@@ -333,6 +347,8 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
                   }
                 },
               ),
+            ),
+              ],
             ),
           ),
         ),

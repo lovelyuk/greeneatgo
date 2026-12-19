@@ -244,8 +244,8 @@ class PaymentCompletionScreen extends StatelessWidget {
                           spreadRadius: 9),
                     ],
                   ),
-                  child: const Icon(Icons.check_rounded,
-                      color: Colors.white, size: 38),
+                  child: Icon(Icons.check_rounded,
+                      color: AppColors.pick(Colors.white, AppColors.onPrimary), size: 38),
                 ),
               ),
               const SizedBox(height: 20),
@@ -420,7 +420,7 @@ class _DarkOutlineButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton(
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFFC9D0DE),
+          foregroundColor: AppColors.pick(const Color(0xFFC9D0DE), AppColors.fg),
           side: BorderSide(color: AppColors.line),
           backgroundColor: AppColors.card,
           minimumSize: const Size.fromHeight(48),

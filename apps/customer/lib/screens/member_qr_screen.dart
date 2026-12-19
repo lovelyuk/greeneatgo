@@ -472,6 +472,17 @@ class _QuantityStepper extends StatelessWidget {
       key: ValueKey(key),
       tooltip: tooltip,
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      // The dark look keeps the Material tonal colours it shipped with. A light look says its own:
+      // the tonal default takes a tint of the primary colour, and a dark "+" on it is hard to see.
+      style: AppColors.isDark
+          ? null
+          : IconButton.styleFrom(
+              backgroundColor: AppColors.cardHi,
+              foregroundColor: AppColors.fg,
+              disabledBackgroundColor: AppColors.lineSoft,
+              disabledForegroundColor: AppColors.textPlaceholder,
+              side: BorderSide(color: AppColors.line),
+            ),
       onPressed: enabled ? () => onChanged(next) : null,
       icon: Icon(icon),
     );

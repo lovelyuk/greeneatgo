@@ -7,6 +7,7 @@ import 'package:greeneatgo_customer/restaurants.dart';
 import 'package:greeneatgo_customer/screens/user_dashboard_shell.dart';
 import 'package:greeneatgo_customer/theme/app_colors.dart';
 import 'package:greeneatgo_customer/theme/app_theme_controller.dart';
+import 'package:greeneatgo_customer/theme/restaurant_look.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 double _luminance(Color c) {
@@ -141,6 +142,37 @@ void main() {
     expect(AppPalette.current.id, 'sunny');
     await AppThemeController.restaurantChose('neon');
     expect(AppPalette.current.id, 'sunny');
+  });
+
+  test('at start the restaurant is asked for its look before the first screen: no old look, then a switch', () async {
+    // Remembered from last time: ticket. Meanwhile the restaurant changed to green.
+    SharedPreferences.setMockInitialValues({AppThemeController.restaurantPrefsKey: 'ticket', 'selected_restaurant_id': 'm2'});
+    await AppThemeController.load();
+    expect(AppPalette.current.id, 'ticket');
+    var calls = 0;
+    Future<List<Restaurant>> list() async {
+      calls++;
+      return const [Restaurant(id: 'm1', name: '다른 식당', appTheme: 'dark'), Restaurant(id: 'm2', name: '그린잇', appTheme: 'green')];
+    }
+
+    await syncRestaurantLook(list);
+    expect(AppPalette.current.id, 'green');                 // the look of the restaurant the customer picked (m2), not the first one
+    expect((await SharedPreferences.getInstance()).getString(AppThemeController.restaurantPrefsKey), 'green');
+
+    // A failed or slow answer keeps the remembered look and never throws.
+    await syncRestaurantLook(() async => throw Exception('offline'));
+    expect(AppPalette.current.id, 'green');
+    await syncRestaurantLook(() => Future<List<Restaurant>>.delayed(const Duration(seconds: 5), () => const []), timeout: const Duration(milliseconds: 20));
+    expect(AppPalette.current.id, 'green');
+    await syncRestaurantLook(() async => const []);         // an account without a restaurant list
+    expect(AppPalette.current.id, 'green');
+
+    // A customer with an own pick is not asked for at all.
+    await AppThemeController.select(AppPalette.lemon);
+    calls = 0;
+    await syncRestaurantLook(list);
+    expect(calls, 0);
+    expect(AppPalette.current.id, 'lemon');
   });
 
   testWidgets('the home screen takes the look of the restaurant it loads while on 선택 안 함', (tester) async {

@@ -509,6 +509,10 @@ abstract final class AppColors {
   static Color get brand => AppPalette.current.brand;
   static bool get isDark => AppPalette.current.isDark;
 
+  /// A colour that is one literal in the dark look and another in the light ones.
+  static Color pick(Color dark, Color light) =>
+      AppPalette.current.isDark ? dark : light;
+
   /// The main action button: a black pill in the looks that use one, the primary colour otherwise.
   static Color get cta => AppPalette.current.darkCta ? AppPalette.current.fg : AppPalette.current.blue;
   static Color get onCta => AppPalette.current.darkCta ? AppPalette.current.card : AppPalette.current.onPrimary;

@@ -425,7 +425,7 @@ function ResetPasswordScreen({ token, onDone }) {
   </main>;
 }
 
-function LoginScreen({ missingEnv, onLogin }) {
+function LoginScreen({ missingEnv, onLogin, purpose = 'admin' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -453,9 +453,9 @@ function LoginScreen({ missingEnv, onLogin }) {
         <BrandMark place="login" />
         <p className="login-tagline">건강한 한 끼, 밥대리</p>
       </div>
-      <p className="eyebrow">ADMIN LOGIN</p>
-      <h2>관리자 로그인</h2>
-      <p className="muted">회사관리자 또는 식당관리자 계정으로 운영 화면에 들어갈 수 있어요.</p>
+      <p className="eyebrow">{purpose === 'charge' ? 'VOUCHER CHARGE' : 'ADMIN LOGIN'}</p>
+      <h2>{purpose === 'charge' ? '식권충전 로그인' : '관리자 로그인'}</h2>
+      <p className="muted">{purpose === 'charge' ? '식당관리자 계정으로 로그인하면 식권충전 화면이 열려요.' : '회사관리자 또는 식당관리자 계정으로 운영 화면에 들어갈 수 있어요.'}</p>
       <AuthLinkNotice />
       {missingEnv.length > 0 && <div className="alert error">Vercel 환경변수 누락: {missingEnv.join(', ')}</div>}
       <form onSubmit={submit} className="form">
@@ -3489,11 +3489,11 @@ function MerchantVoucherCharge({ request }) {
       {!overview && !loadError ? <p className="empty-state" role="status">충전 내역을 불러오는 중입니다.</p> : items.length === 0 ? <p className="empty-state">아직 수기로 넣은 식권이 없습니다.</p> :
       <div className="table-wrap"><table className="voucher-charge-table"><thead><tr><th>일시</th><th>회원</th><th>구분</th><th className="money">매수</th><th className="money">사용</th><th className="money">금액</th><th>메모</th><th>처리자</th><th>관리</th></tr></thead>
         <tbody>{items.map((item) => <tr key={item.order_id} className={item.status === 'revoked' ? 'voucher-charge-revoked' : undefined}>
-          <td>{formatKoreanTimestamp(item.created_at)}</td><td>{item.member_name}<small> {item.member_phone}</small></td>
-          <td><span className={`voucher-charge-badge ${item.kind}`}>{item.kind === 'paid' ? '유료' : '무료'}</span>{item.mode === 'company' && <small className="voucher-charge-company-tag" title={`회사 청구 ${krw(item.company_charge_amount ?? 0)}`}> 회사 식권{item.company_name ? ` · ${item.company_name}` : ''}</small>}</td>
-          <td className="money">{Number(item.quantity).toLocaleString('ko-KR')}장</td><td className="money">{Number(item.used_count).toLocaleString('ko-KR')}장</td>
-          <td className="money">{krw(item.amount)}</td><td>{item.status === 'revoked' ? `회수: ${item.revoke_reason ?? '-'}` : item.memo || '-'}</td><td>{item.charged_by}</td>
-          <td>{item.status === 'revoked' ? <span className="voucher-charge-badge revoked">회수됨</span> : item.can_revoke ? <button type="button" className="ghost" aria-label={`${item.member_name} ${item.quantity}장 회수`} disabled={busy} onClick={() => { setRevoking(item); setRevokeReason(''); setProblem(''); }}>회수</button> : <span className="panel-note">사용함</span>}</td>
+          <td data-cell="time">{formatKoreanTimestamp(item.created_at)}</td><td data-cell="member">{item.member_name}<small> {item.member_phone}</small></td>
+          <td data-cell="kind"><span className={`voucher-charge-badge ${item.kind}`}>{item.kind === 'paid' ? '유료' : '무료'}</span>{item.mode === 'company' && <small className="voucher-charge-company-tag" title={`회사 청구 ${krw(item.company_charge_amount ?? 0)}`}> 회사 식권{item.company_name ? ` · ${item.company_name}` : ''}</small>}</td>
+          <td className="money" data-cell="quantity" data-label="매수">{Number(item.quantity).toLocaleString('ko-KR')}장</td><td className="money" data-cell="used" data-label="사용">{Number(item.used_count).toLocaleString('ko-KR')}장</td>
+          <td className="money" data-cell="amount" data-label="금액">{krw(item.amount)}</td><td data-cell="memo" data-label="메모">{item.status === 'revoked' ? `회수: ${item.revoke_reason ?? '-'}` : item.memo || '-'}</td><td data-cell="by" data-label="처리자">{item.charged_by}</td>
+          <td data-cell="action">{item.status === 'revoked' ? <span className="voucher-charge-badge revoked">회수됨</span> : item.can_revoke ? <button type="button" className="ghost" aria-label={`${item.member_name} ${item.quantity}장 회수`} disabled={busy} onClick={() => { setRevoking(item); setRevokeReason(''); setProblem(''); }}>회수</button> : <span className="panel-note">사용함</span>}</td>
         </tr>)}</tbody></table></div>}
     </article>
     {revoking && <div className="modal-backdrop" onClick={() => !busy && setRevoking(null)}><section className="invite-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-revoke-title" onClick={(event) => event.stopPropagation()}>
@@ -5027,7 +5027,7 @@ function ChargeOnlyApp() {
     setSession(null);
   }
   if (booting) return <main className="loading"><BrandMark /><div className="spinner"/></main>;
-  if (!session) return <LoginScreen missingEnv={missingEnv} onLogin={setSession} />;
+  if (!session) return <LoginScreen missingEnv={missingEnv} onLogin={setSession} purpose="charge" />;
   const account = session.user?.email ?? '';
   const bar = <header className="charge-only-bar">
     <BrandMark />

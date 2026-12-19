@@ -83,10 +83,39 @@ test('/charge refuses an account that is not a restaurant admin before any charg
   await expect(page.getByRole('button', { name: '운영 시작하기', exact: true })).toBeVisible();
 });
 
-test('/charge fits a phone-width screen', async ({ page, context }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('/charge on a phone: no sideways scrolling, history as cards, thumb-sized controls', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await context.route('**/*', (route) => (new URL(route.request().url()).origin === 'http://127.0.0.1:4175' ? route.continue() : route.abort()));
+  await page.goto('/charge');
+  // The login says what it opens.
+  await expect(page.getByRole('heading', { name: '식권충전 로그인', exact: true })).toBeVisible();
   await open(page, context);
   await expect(page.getByRole('heading', { name: '식권충전', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/charge-only-phone.png` });
+  const search = page.getByRole('form', { name: '회원 조회' });
+  await search.getByLabel('휴대폰 번호').fill('010-1234-5678');
+  await search.getByRole('button', { name: '조회' }).click();
+  await expect(page.getByLabel('조회한 회원')).toContainText('김*늘');
+  const seen = await page.evaluate(() => {
+    const wrap = document.querySelector('.charge-only .table-wrap');
+    const box = (el) => el.getBoundingClientRect();
+    return {
+      page: document.documentElement.scrollWidth <= window.innerWidth + 1,
+      history: wrap.scrollWidth <= wrap.clientWidth + 1,
+      head: getComputedStyle(document.querySelector('.voucher-charge-table thead')).display,
+      outside: [...document.querySelectorAll('.charge-only *')].filter((el) => box(el).right > window.innerWidth + 1).length,
+      // Inputs under 16px make a phone browser zoom in; buttons under 44px are hard to hit.
+      small: [...document.querySelectorAll('.charge-only input:not([type=radio]), .charge-only select')].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).length,
+      short: [...document.querySelectorAll('.charge-only button, .charge-only input:not([type=radio]), .charge-only select')].filter((el) => box(el).height < 44).length,
+    };
+  });
+  expect(seen).toEqual({ page: true, history: true, head: 'none', outside: 0, small: 0, short: 0 });
+  // The revoke question fits too.
+  await page.locator('.voucher-charge-table').getByRole('button', { name: /회수/ }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const fit = await dialog.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight; });
+  expect(fit).toBe(true);
+  // The sheet covers the page, the sticky bar included: nothing behind it can be pressed.
+  expect(await page.evaluate(() => document.elementFromPoint(window.innerWidth - 50, 30).className)).toBe('modal-backdrop');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/charge-only-phone-revoke.png` });
 });

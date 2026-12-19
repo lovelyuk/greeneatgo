@@ -2463,4 +2463,61 @@ iframe.usage-print-frame { position: fixed; right: 0; bottom: 0; width: 0; heigh
 .charge-only-who strong { font-size: 17px; }
 .charge-only-who span { font-size: 13px; color: var(--muted, #6b7280); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .charge-only-denied { display: grid; gap: 12px; justify-items: start; }
-@media (max-width: 560px) { .charge-only { padding: 12px 12px 40px; } .charge-only-bar .brandmark { display: none; } }
+/* On a phone (the page is opened in a phone browser at the counter). */
+@media (max-width: 640px) {
+  .charge-only { padding: 0 12px calc(32px + env(safe-area-inset-bottom)); gap: 12px; }
+  .charge-only-bar { position: sticky; top: 0; z-index: 5; margin: 0 -12px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; background: var(--bg, #f7f8f7); }
+  .charge-only-bar .brandmark { display: none; }
+  .charge-only-bar button { min-height: 44px; padding: 0 16px; font-size: 15px; }
+  .charge-only .admin-page { gap: 12px; }
+  .charge-only .panel { padding: 16px 14px; border-radius: 14px; }
+  .charge-only .panel-title h3 { font-size: 19px; }
+  .charge-only .panel-note { font-size: 14px; line-height: 1.5; }
+  /* 16px inputs: a phone browser zooms the page in on anything smaller. */
+  .charge-only .voucher-charge-search { flex-wrap: nowrap; }
+  .charge-only .voucher-charge-search label { flex: 1 1 auto; min-width: 0; }
+  .charge-only .voucher-charge-search input,
+  .charge-only .voucher-charge-form input:not([type="radio"]),
+  .charge-only .voucher-charge-form select { min-height: 50px; font-size: 17px; }
+  .charge-only .voucher-charge-search button { min-height: 50px; padding: 0 20px; font-size: 16px; flex: none; }
+  .charge-only .voucher-charge-search label > span,
+  .charge-only .voucher-charge-form > label > span,
+  .charge-only .voucher-charge-kind legend { font-size: 13px; }
+  .charge-only .voucher-charge-member dd { font-size: 17px; }
+  .charge-only .voucher-charge-kind label { flex: 1 1 100%; min-height: 52px; padding: 10px 14px; }
+  .charge-only .voucher-charge-kind label > span { font-size: 16px; }
+  .charge-only .voucher-charge-kind small { font-size: 13px; }
+  .charge-only .voucher-charge-form .voucher-charge-kind input[type="radio"] { width: 22px; height: 22px; }
+  .charge-only .voucher-charge-submit { flex-direction: column; align-items: stretch; gap: 10px; }
+  .charge-only .voucher-charge-submit span { text-align: right; font-size: 18px; }
+  .charge-only .voucher-charge-submit button { min-height: 54px; width: 100%; font-size: 17px; }
+  /* Charge history: one card per charge instead of a nine-column table. */
+  .charge-only .table-wrap { overflow: visible; border: 0; }
+  .charge-only .voucher-charge-table, .charge-only .voucher-charge-table tbody { display: block; width: 100%; min-width: 0; }
+  .charge-only .voucher-charge-table thead { display: none; }
+  .charge-only .voucher-charge-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 14px; margin-bottom: 10px; border: 1px solid var(--border, #e6ebe7); border-radius: 12px; background: var(--surface, #fff); }
+  .charge-only .voucher-charge-table tbody tr td,
+  .charge-only .voucher-charge-table tbody tr:hover td { display: block; height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; white-space: normal; font-size: 15px; }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="time"] { order: 1; flex: 1 1 auto; font-size: 13px; color: var(--text-secondary); }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="kind"] { order: 2; flex: none; margin-left: auto; text-align: right; }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="member"] { order: 3; flex: 1 1 100%; font-size: 17px; font-weight: 700; }
+  .charge-only .voucher-charge-table td[data-cell="member"] small { font-size: 14px; font-weight: 400; }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="quantity"] { order: 4; }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="used"] { order: 5; }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="amount"] { order: 6; margin-left: auto; font-weight: 700; }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="memo"] { order: 7; flex: 1 1 100%; }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="by"] { order: 8; flex: 1 1 auto; }
+  .charge-only .voucher-charge-table tbody tr td[data-cell="action"] { order: 9; flex: none; margin-left: auto; }
+  .charge-only .voucher-charge-table td[data-label]::before { content: attr(data-label) " "; font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-right: 4px; }
+  .charge-only .voucher-charge-table td[data-cell="action"] button { min-height: 44px; padding: 0 22px; font-size: 15px; }
+  .charge-only .voucher-charge-company-tag { display: block; margin: 2px 0 0; white-space: normal; }
+  /* The revoke question: a sheet from the bottom, above the sticky bar, with buttons a thumb can hit. */
+  .charge-only:has(.modal-backdrop) .charge-only-bar { z-index: 0; }
+  .charge-only .modal-backdrop { padding: 0; place-items: end stretch; }
+  .charge-only .invite-modal { width: 100%; padding: 22px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
+  .charge-only .invite-modal h2 { font-size: 19px; }
+  .charge-only .invite-modal p { font-size: 15px; line-height: 1.6; }
+  .charge-only .invite-modal input { min-height: 50px; font-size: 17px; }
+  .charge-only .invite-modal .modal-actions { display: flex; gap: 10px; margin-top: 14px; }
+  .charge-only .invite-modal .modal-actions button { flex: 1 1 0; min-height: 52px; font-size: 16px; }
+}

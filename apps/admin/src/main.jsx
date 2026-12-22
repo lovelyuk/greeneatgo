@@ -1651,7 +1651,17 @@ function AnnouncementReviewPanel({ token, section }) {
       setEditingAnnouncementId('');
       setForm({ title: '', content: '', pinned: false, send_push: false });
       await load();
-    } catch (publishError) { setError(publishError.message); }
+    } catch (publishError) {
+      // Deleted elsewhere (another window, another admin) while it was open here: keep what was typed and
+      // turn the form into a new notice, instead of repeating "not found" on every save.
+      if (editingAnnouncementId && publishError.code === 'ANNOUNCEMENT_NOT_FOUND') {
+        setEditingAnnouncementId('');
+        await load();
+        setError('수정하던 공지가 이미 삭제됐어요. 내용은 그대로 두었으니 게시하기를 누르면 새 공지로 올라가요.');
+        return;
+      }
+      setError(publishError.message);
+    }
   }
   function editAnnouncement(item) {
     setEditingAnnouncementId(item.id);
@@ -1671,6 +1681,8 @@ function AnnouncementReviewPanel({ token, section }) {
     if (!window.confirm(`'${item.title}' 공지사항을 삭제하시겠어요?`)) return;
     try {
       await apiFetch(`/admin/announcements/${item.id}`, token, { method: 'DELETE' });
+      // The form may be editing this very notice: leave edit mode, or 수정 저장 would write to a notice that is gone.
+      if (item.id === editingAnnouncementId) cancelAnnouncementEdit();
       await load();
     } catch (deleteError) { setError(deleteError.message); }
   }

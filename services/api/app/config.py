@@ -12,6 +12,22 @@ DEFAULT_KIWOOMPAY_NOTIFICATION_IPS = (
     "123.140.121.205",
     *(f"27.102.213.{host}" for host in range(200, 210)),
 )
+KIOSK_VALID_FROM_DEFAULT = "2026-12-22T00:00:00+09:00"
+
+
+def _kiosk_valid_from(raw: str):
+    """The start time for kiosk tickets. A missing, unreadable or offset-less value falls back to the
+    service start instead of stopping the server or silently lifting the limit."""
+    from datetime import datetime
+    try:
+        value = datetime.fromisoformat(raw.strip()) if raw.strip() else None
+    except ValueError:
+        value = None
+    if value is None or value.tzinfo is None:
+        value = datetime.fromisoformat(KIOSK_VALID_FROM_DEFAULT)
+    return value
+
+
 ALLOWED_ENVIRONMENTS = frozenset({"development", "test", "production"})
 # Vercel deployment URLs of the admin web project only:
 # greeneatgo-<hash>-yonguks-projects.vercel.app / greeneatgo-git-<branch>-yonguks-projects.vercel.app
@@ -84,6 +100,8 @@ class Settings:
     pilot_merchant_id: str | None = None
     meal_qr_secret: str = ""
     kiosk_api_base_url: str = ""
+    # Kiosk tickets issued before this moment are refused as expired (None = no limit).
+    kiosk_valid_from: object | None = None
     cors_allowed_origins: tuple[str, ...] = ("http://localhost:5173", "https://greeneatgo.vercel.app")
     cors_allowed_origin_regex: str = DEFAULT_CORS_ORIGIN_REGEX
     # App Store / Play review sign-in: one number whose OTP is fixed and never sent.
@@ -164,6 +182,8 @@ class Settings:
             # Tap&Pick kiosk receipt verify API (e.g. https://api.tapandpick.com).
             # Empty = kiosk receipts are refused with KIOSK_NOT_CONFIGURED.
             kiosk_api_base_url=os.environ.get("KIOSK_API_BASE_URL", "").strip(),
+            # Service start: tickets printed earlier were tests. KIOSK_VALID_FROM overrides (ISO time with offset).
+            kiosk_valid_from=_kiosk_valid_from(os.environ.get("KIOSK_VALID_FROM", "")),
             popbill_link_id=os.environ.get("POPBILL_LINK_ID", "").strip(),
             popbill_secret_key=os.environ.get("POPBILL_SECRET_KEY", "").strip(),
             # Keep the raw value: the SDK boundary accepts only the two documented

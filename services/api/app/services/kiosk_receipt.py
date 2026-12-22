@@ -11,6 +11,7 @@ import json
 import re
 import ssl
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -40,6 +41,20 @@ def extract_receipt_id(raw: str) -> str | None:
         return None
     match = RECEIPT_RE.match(raw.strip())
     return match.group(1).lower() if match else None
+
+
+def issued_at(receipt_id: str) -> datetime:
+    """When the kiosk issued this ticket: the first 8 hex digits of the id are the issue time in seconds."""
+    return datetime.fromtimestamp(int(receipt_id[:8], 16), tz=timezone.utc)
+
+
+def ensure_not_expired(receipt_id: str, valid_from: datetime | None) -> None:
+    """Refuse a ticket issued before ``valid_from`` (None = no limit).
+
+    The kiosk's own check has no expiry: a ticket from months ago still answers "valid". Tickets from
+    before the service start were test prints, so they are turned away here, before the kiosk is asked."""
+    if valid_from is not None and issued_at(receipt_id) < valid_from:
+        raise KioskReceiptError("KIOSK_RECEIPT_EXPIRED", "기간이 지난 식권이에요", 400)
 
 
 def verify(receipt_id: str, *, base_url: str, timeout: float = 4.0, opener=None) -> VerifiedReceipt:

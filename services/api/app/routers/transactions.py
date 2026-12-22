@@ -294,6 +294,10 @@ def redeem_kiosk_receipt(payload: KioskReceiptRedeemRequest, token: str = Depend
         receipt_id = kiosk_receipt.extract_receipt_id(payload.code)
         if receipt_id is None:
             raise _error(400, "INVALID_KIOSK_RECEIPT", "키오스크 영수증 QR이 아니에요")
+        try:
+            kiosk_receipt.ensure_not_expired(receipt_id, getattr(get_settings(), "kiosk_valid_from", None))
+        except kiosk_receipt.KioskReceiptError as exc:
+            raise _error(exc.status, exc.code, exc.message) from exc
         merchants = repo.client.rest_get("merchants", {
             "select": "id,name,status", "id": f"eq.{merchant_id}", "status": "eq.active", "limit": "1",
         })

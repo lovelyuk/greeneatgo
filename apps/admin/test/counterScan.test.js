@@ -46,6 +46,7 @@ test('kiosk receipt result views', () => {
   const ok = counterResultView(true, { data: { kind: 'kiosk_receipt', receipt_id: '6ad6e86b3bea82fef79ff23b' } });
   assert.equal(ok.title, '키오스크 식권 사용 완료'); assert.equal(ok.detail, '영수증 …9ff23b'); assert.equal(ok.receipt, true);
   assert.equal(counterResultView(false, { detail: { code: 'KIOSK_RECEIPT_USED' } }).title, '이미 사용된 영수증이에요');
+  assert.equal(counterResultView(false, { detail: { code: 'KIOSK_RECEIPT_EXPIRED' } }).title, '기간이 지난 식권이에요');
   assert.equal(counterResultView(false, { detail: { code: 'KIOSK_UNAVAILABLE' } }).title, '영수증을 확인하지 못했어요');
   assert.equal(counterResultView(false, { detail: { code: 'KIOSK_NOT_CONFIGURED' } }).title, '키오스크 영수증 준비 중');
 });

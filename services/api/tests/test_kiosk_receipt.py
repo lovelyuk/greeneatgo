@@ -135,6 +135,36 @@ class RedeemKioskReceiptTests(unittest.TestCase):
         self.assertEqual((e.exception.status_code, e.exception.detail["code"]), (503, "KIOSK_UNAVAILABLE"))
         repo.client.rest_post.assert_not_called()
 
+    def test_a_ticket_issued_before_the_start_is_expired_and_the_kiosk_is_not_asked(self, repo_class, settings):
+        from datetime import datetime
+        start = datetime.fromisoformat("2026-12-22T00:00:00+09:00")
+        settings.return_value = SimpleNamespace(kiosk_api_base_url=BASE, kiosk_valid_from=start)
+        day_before, first_second, noon = (format(int(datetime.fromisoformat(t).timestamp()), "08x") + "0" * 16
+                                          for t in ("2026-12-21T23:59:59+09:00", "2026-12-22T00:00:00+09:00", "2026-12-22T12:23:08+09:00"))
+        repo = _repo(repo_class)
+        with patch("app.services.kiosk_receipt.urlopen") as kiosk:
+            with self.assertRaises(HTTPException) as e:
+                redeem_kiosk_receipt(KioskReceiptRedeemRequest(code=day_before), "bearer")
+        self.assertEqual((e.exception.status_code, e.exception.detail["code"], e.exception.detail["message"]), (400, "KIOSK_RECEIPT_EXPIRED", "기간이 지난 식권이에요"))
+        kiosk.assert_not_called()
+        repo.client.rest_post.assert_not_called()
+        for receipt in (first_second, noon):                  # from the first second of the day on: accepted as before
+            repo = _repo(repo_class)
+            with patch("app.services.kiosk_receipt.urlopen", _opener(0)):
+                self.assertEqual(redeem_kiosk_receipt(KioskReceiptRedeemRequest(code=receipt), "bearer")["data"]["result"], "success")
+
+    def test_the_issue_time_is_read_from_the_ticket_number(self, repo_class, _settings):
+        from app.services.kiosk_receipt import issued_at
+        # A real store ticket: printed "판매일자 2026-12-18 12:23:08" (KST).
+        self.assertEqual(issued_at("6b24a71c73875101f78bc93f").isoformat(), "2026-12-18T03:23:08+00:00")
+
+    def test_the_start_time_setting_never_lifts_the_limit_by_accident(self, repo_class, _settings):
+        from app.config import _kiosk_valid_from
+        default = "2026-12-22T00:00:00+09:00"
+        for raw in ("", "  ", "not a date", "2026-12-25T00:00:00"):       # unset, unreadable, or without an offset
+            self.assertEqual(_kiosk_valid_from(raw).isoformat(), default)
+        self.assertEqual(_kiosk_valid_from("2027-01-05T00:00:00+09:00").isoformat(), "2027-01-05T00:00:00+09:00")
+
     def test_only_merchant_admin(self, repo_class, _settings):
         repo = _repo(repo_class, role="customer")
         with self.assertRaises(HTTPException) as e:

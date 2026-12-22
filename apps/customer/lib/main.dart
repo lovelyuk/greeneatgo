@@ -42,6 +42,7 @@ import 'theme/restaurant_look.dart';
 
 export 'load_error.dart' show friendlyLoadError, networkErrorMessage;
 import 'widgets/dashboard_components.dart';
+import 'widgets/menu_photos.dart';
 import 'widgets/dashboard_components.dart' as dashboard;
 import 'widgets/partner_banner_slot.dart';
 
@@ -788,15 +789,27 @@ bool shouldRetryPaymentConfirmation(ApiException error, int attempt) =>
     error.isPaymentPending && attempt + 1 < paymentConfirmationMaxAttempts;
 
 class TodayMenu {
-  TodayMenu({required this.title, required this.menuText, this.imageUrl});
+  TodayMenu(
+      {required this.title,
+      required this.menuText,
+      this.imageUrl,
+      List<String>? imageUrls})
+      : imageUrls = menuPhotoUrls(imageUrls, fallback: imageUrl);
   final String title;
   final String menuText;
   final String? imageUrl;
+
+  /// Every photo in order (up to five). A server that only knows one photo
+  /// sends `image_url` alone, and that one photo is the list.
+  final List<String> imageUrls;
 
   factory TodayMenu.fromJson(Map<String, dynamic> json) => TodayMenu(
         title: json['title'] as String? ?? '오늘 뷔페 메뉴',
         menuText: json['menu_text'] as String? ?? '',
         imageUrl: json['image_url'] as String?,
+        imageUrls: json['image_urls'] is List
+            ? (json['image_urls'] as List).whereType<String>().toList()
+            : null,
       );
 }
 
@@ -4214,7 +4227,7 @@ class _TodayMenuCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasMenu = todayMenu != null &&
         (todayMenu!.menuText.trim().isNotEmpty ||
-            (todayMenu!.imageUrl?.trim().isNotEmpty ?? false));
+            todayMenu!.imageUrls.isNotEmpty);
     final title = loading
         ? '오늘 뷔페 메뉴 불러오는 중'
         : hasMenu
@@ -4266,17 +4279,10 @@ class _TodayMenuCard extends StatelessWidget {
             ),
         ]),
         const SizedBox(height: 12),
-        if (hasMenu && (todayMenu!.imageUrl?.trim().isNotEmpty ?? false)) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Image.network(
-              todayMenu!.imageUrl!,
-              height: 130,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            ),
-          ),
+        if (hasMenu && todayMenu!.imageUrls.isNotEmpty) ...[
+          MenuPhotoCarousel(
+              urls: todayMenu!.imageUrls,
+              title: todayMenu!.title),
           const SizedBox(height: 12),
         ],
         Text(title,
@@ -4298,6 +4304,11 @@ class _TodayMenuCard extends StatelessWidget {
     );
   }
 }
+
+/// The home card for one menu, for tests and screen renders (the card itself is private).
+@visibleForTesting
+Widget todayMenuCardForTest(TodayMenu menu) =>
+    _TodayMenuCard(todayMenu: menu, monthUsed: null);
 
 /// Who pays a ledger employee's meal.
 enum PaySource { company, personal }

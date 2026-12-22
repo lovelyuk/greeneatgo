@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -578,6 +578,8 @@ class DailyMenuUpsertRequest(BaseModel):
     title: str = Field(default='오늘 뷔페 메뉴', min_length=1, max_length=80)
     menu_text: str = Field(min_length=1, max_length=1000)
     image_url: str | None = Field(default=None, max_length=500)
+    # Every photo in order, at most five (0099). Omitted by older admin pages, which send image_url only.
+    image_urls: list[Annotated[str, Field(min_length=1, max_length=500)]] | None = Field(default=None, max_length=5)
     is_active: bool = True
 
 

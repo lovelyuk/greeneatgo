@@ -1,0 +1,40 @@
+/* Today's buffet menu photos: the card carousel and the full-screen viewer (/shop), and the editor row (식당 관리). */
+.menu-photos{margin:0 0 12px}
+.menu-photo-frame{position:relative;border-radius:14px;overflow:hidden;aspect-ratio:4/3;background:#ece8e1}
+.menu-photo-strip{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.menu-photo-strip::-webkit-scrollbar{display:none}
+.menu-photo-strip > .menu-photo-slide,.menu-photos button.menu-photo-slide{flex:0 0 100%;max-width:none;width:100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;padding:0;margin:0;border:0;border-radius:0;background:none;cursor:zoom-in;display:block;min-height:0;box-shadow:none}
+.menu-photo-slide img{display:block;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
+.menu-photo-missing{width:100%;height:100%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#8b867e}
+.menu-photo-count{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;pointer-events:none}
+.menu-photo-zoom{position:absolute;right:10px;bottom:10px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;pointer-events:none}
+.menu-photo-arrow,.menu-photos button.menu-photo-arrow,.menu-photo-viewer button.menu-photo-arrow{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:34px;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.9);color:#1a1a1a;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.menu-photo-arrow.prev{left:8px}.menu-photo-arrow.next{right:8px}
+/* Fingers swipe; the arrows are for a mouse. */
+@media (hover:none){.menu-photo-arrow,.menu-photos button.menu-photo-arrow,.menu-photo-viewer button.menu-photo-arrow{display:none}}
+.menu-photo-dots{display:flex;justify-content:center;gap:6px;margin-top:10px}
+/* The dots take the card's own text colour, so they show on light and dark cards alike. */
+.menu-photo-dots i{width:6px;height:6px;border-radius:3px;background:currentColor;opacity:.28;transition:width .16s}
+.menu-photo-dots i.on{width:16px;opacity:1}
+
+.menu-photo-viewer{position:fixed;inset:0;z-index:4000;background:#000;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 16px)}
+.menu-photo-viewer-top{display:flex;justify-content:space-between;align-items:center;padding:8px 12px 8px 18px;font-size:15px;font-weight:700;min-height:54px}
+.menu-photo-viewer button.menu-photo-close{width:40px;height:40px;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;display:grid;place-items:center;cursor:pointer}
+.menu-photo-viewer-body{position:relative;flex:1;min-height:0}
+.menu-photo-viewer .menu-photo-slide{cursor:default;display:grid;place-items:center}
+.menu-photo-viewer .menu-photo-slide img{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}
+.menu-photo-viewer .menu-photo-missing{color:#a7a39c}
+.menu-photo-viewer button.menu-photo-arrow{width:42px;height:42px;background:rgba(255,255,255,.16);color:#fff;box-shadow:none}
+.menu-photo-viewer-title{margin:10px 20px 2px;text-align:center;font-size:15px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu-photo-viewer-hint{margin:0;text-align:center;font-size:12px;color:#a7a39c}
+.menu-photo-viewer .menu-photo-dots{color:#fff}
+
+/* 식당 관리 → 오늘 뷔페 메뉴: the photos being edited. */
+.menu-photo-editor{display:grid;gap:8px}
+.menu-photo-editor-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;list-style:none;margin:0;padding:0}
+.menu-photo-editor-item{position:relative;border:1px solid var(--line,#d8d2c9);border-radius:14px;overflow:hidden;background:var(--panel,#fff)}
+.menu-photo-editor-item img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.menu-photo-editor-badge{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:3px 8px}
+.menu-photo-editor-actions{display:flex;gap:4px;padding:6px}
+.menu-photo-editor-actions button{flex:1;min-height:32px;padding:0 4px;font-size:12px}
+.menu-photo-editor-note{margin:0;font-size:13px;opacity:.75}

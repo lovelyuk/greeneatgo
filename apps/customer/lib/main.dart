@@ -3289,6 +3289,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _couponCountFuture = _loadCouponCount();
       _subsidizedFuture = _loadSubsidized();
       unawaited(_loadPendingPayment());
+    } else if (membershipChanged(oldWidget.me, widget.me)) {
+      // Became an employee (or moved company) while the app was open: ask again
+      // whether the company subsidizes vouchers, or the home card keeps the
+      // answer from before and shows the wrong kind of card until a restart.
+      _subsidizedFuture = _loadSubsidized();
     }
   }
 
@@ -4304,6 +4309,10 @@ class _TodayMenuCard extends StatelessWidget {
     );
   }
 }
+
+/// Did the account's role or company change between two `/me` answers?
+bool membershipChanged(Map<String, dynamic> before, Map<String, dynamic> after) =>
+    before['role'] != after['role'] || before['company_id'] != after['company_id'];
 
 /// The home card for one menu, for tests and screen renders (the card itself is private).
 @visibleForTesting

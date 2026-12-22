@@ -14,6 +14,7 @@ from app.repositories.supabase_http import SupabaseHttpError
 from app.routers.products import FALLBACK_DAILY_MENU, today_kst
 from app.schemas import DailyMenuUpsertRequest, EmployeeBulkConfirmRequest, EmployeeInviteCreateRequest, EmployeeLimitUpdateRequest, EmployeePointAdjustRequest, EmployeePointChargeRequest, EmployeeProfileUpdateRequest, ImageDeleteRequest, ImageUploadRequest, JoinDecisionRequest, MealPolicyUpdateRequest
 from app.routers.pay import daily_count_limit_of, meal_policy_row
+from app.services import daily_menu
 from app.services.subsidy_charge import is_subsidy_charge, without_subsidy_charges
 from app.services.employee_bulk import BulkFileError, RawEmployeeRow, build_template, normalize_phone, read_employee_file, validate_rows
 from app.services.join_flow import JoinFlowError
@@ -825,15 +826,11 @@ def get_daily_menu(token: str = Depends(bearer_token)):
                 "merchant_daily_menus",
                 {"merchant_id": f"eq.{merchant['id']}", "service_date": f"lt.{today_kst()}"},
             )
-            rows = repo.client.rest_get(
-                "merchant_daily_menus",
-                {
-                    "select": "id,merchant_id,service_date,title,menu_text,image_url,is_active,updated_at",
-                    "merchant_id": f"eq.{merchant['id']}",
-                    "service_date": f"gte.{today_kst()}",
-                    "order": "service_date.asc",
-                },
-            )
+            rows = daily_menu.read_menus(repo.client, {
+                "merchant_id": f"eq.{merchant['id']}",
+                "service_date": f"gte.{today_kst()}",
+                "order": "service_date.asc",
+            })
             menus = rows
             menu = next((item for item in menus if item["service_date"] == today_kst()), None)
             migration_required = False
@@ -883,14 +880,15 @@ def upsert_daily_menu(payload: DailyMenuUpsertRequest, token: str = Depends(bear
             "service_date": service_date,
             "title": payload.title,
             "menu_text": payload.menu_text,
-            "image_url": payload.image_url,
             "is_active": payload.is_active,
             "updated_at": datetime.now().isoformat(),
         }
-        if existing:
-            row = repo.client.rest_patch("merchant_daily_menus", {"id": f"eq.{existing[0]['id']}"}, values)[0]
-        else:
-            row = repo.client.rest_post("merchant_daily_menus", values)[0]
+        # The photo list when the page sends one; an older page sends its single photo.
+        urls = daily_menu.clean_urls(payload.image_urls if payload.image_urls is not None else [payload.image_url])
+        try:
+            row = daily_menu.save_menu(repo.client, existing[0]["id"] if existing else None, values, urls)
+        except daily_menu.PhotosNeedMigration as exc:
+            raise _error(400, "MIGRATION_REQUIRED", "0099_daily_menu_photos.sql 적용 후 사진을 여러 장 저장할 수 있어요") from exc
         return {"ok": True, "data": row, "error": None}
     except JoinFlowError as exc:
         raise _handle_join_error(exc) from exc

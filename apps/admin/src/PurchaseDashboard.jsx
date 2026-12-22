@@ -9,6 +9,8 @@ import LocalAbandonmentHistory from './LocalAbandonmentHistory.jsx';
 import { dashboardTransactions, couponCount, scanIntent } from './purchaseDashboard.js';
 import { AccountSettings, InviteCodeEntry, ReviewBoard, PartnerBanner } from './PurchaseExtras.jsx';
 import { headerSubtitle, AVATARS, avatarKind } from './purchaseExtras.js';
+import { MenuPhotoCarousel } from './MenuPhotos.jsx';
+import { menuPhotos } from './menuPhotos.js';
 
 const tabs = [['홈', Home], ['구매', ShoppingBag], ['QR', ScanLine], ['내역', ReceiptText], ['내정보', UserRound]];
 function Picture({ src, alt }) {
@@ -156,7 +158,7 @@ export default function PurchaseDashboard({ me, api, supabase, apiBaseUrl, legal
       <p className="wallet-caption">{holdsVouchers ? '보유 식권 · QR 한 번에 1장 사용' : '회사 장부 결제 · 매장 계약 단가 적용'}</p>
       <div className="home-shortcuts">{[['쿠폰함', Ticket], ['이벤트', PartyPopper], ['공지사항', Megaphone], ['리뷰', MessageSquare]].map(([label, Icon]) => <button key={label} onClick={() => open(label)}><span><Icon size={21} /></span>{label}</button>)}</div>
       {readError && <p role="alert">{readError}</p>}
-      <section className="purchase-card today-menu" aria-label="오늘 메뉴"><div className="buffet-head"><span className="buffet-tag">TODAY BUFFET</span><Utensils size={16} aria-hidden="true" /></div>{!menu ? <p role="status">메뉴 확인 중…</p> : menu.unavailable ? <p>메뉴를 불러오지 못했어요. 새로고침해 주세요.</p> : !menu.today_menu ? <><h3>오늘 등록된 뷔페 메뉴가 없어요</h3><p className="muted">식당관리자가 오늘 메뉴를 등록하면 여기에 표시돼요.</p></> : <><Picture src={menu.today_menu.image_url} alt={menu.today_menu.title || '오늘 메뉴'} /><h3>{menu.today_menu.title}</h3><p className="pre-line">{menu.today_menu.menu_text}</p></>}</section>
+      <section className="purchase-card today-menu" aria-label="오늘 메뉴"><div className="buffet-head"><span className="buffet-tag">TODAY BUFFET</span><Utensils size={16} aria-hidden="true" /></div>{!menu ? <p role="status">메뉴 확인 중…</p> : menu.unavailable ? <p>메뉴를 불러오지 못했어요. 새로고침해 주세요.</p> : !menu.today_menu ? <><h3>오늘 등록된 뷔페 메뉴가 없어요</h3><p className="muted">식당관리자가 오늘 메뉴를 등록하면 여기에 표시돼요.</p></> : <>{menuPhotos(menu.today_menu).length ? <MenuPhotoCarousel urls={menuPhotos(menu.today_menu)} title={menu.today_menu.title || '오늘 뷔페 메뉴'} /> : <Picture src={null} alt={menu.today_menu.title || '오늘 메뉴'} />}<h3>{menu.today_menu.title}</h3><p className="pre-line">{menu.today_menu.menu_text}</p></>}</section>
       <div className="section-heading"><h2>최근 이용</h2><button onClick={() => go(3)}>전체 보기<ChevronRight size={14} /></button></div>
       <PurchaseHistory me={me} recent />
       {tab === 0 && !page && <PartnerBanner api={api} placement="home_bottom" onCouponIssued={refresh} />}

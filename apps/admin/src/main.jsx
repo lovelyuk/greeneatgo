@@ -11,6 +11,8 @@ import './themes/forest-stubs.css';
 import './themes/forest.css';
 import './themes/compact.css';
 import { ADMIN_THEMES, DEFAULT_THEME_ID, applyThemeToDocument, companyTableRows, dailyAverage, latestPayments, normalizeThemeId, ratingDistribution, readLastTheme, rememberLastTheme, themeById, ticketCalendar } from './themes.js';
+import { MAX_MENU_PHOTOS, menuPhotos, photoSlotsLeft, addPhotos, removePhoto, movePhoto, photoPayload } from './menuPhotos.js';
+import './menuPhotos.css';
 import { PaymentHistoryDashboard } from './PaymentFeatures.jsx';
 import SettlementDemoPanel from './SettlementDemoPanel.jsx';
 const PurchaseApp = React.lazy(() => import('./PurchaseApp.jsx'));
@@ -273,7 +275,7 @@ function DailyMenuPhonePreview({ form }) {
     <div className="daily-menu-phone-screen">
       <small>TODAY BUFFET</small>
       <strong>{form.title || '오늘 뷔페 메뉴'}</strong>
-      {form.image_url ? <img src={form.image_url} alt="" /> : <div className="daily-menu-phone-image">이미지 없음</div>}
+      {form.image_urls?.[0] ? <img src={form.image_urls[0]} alt="" /> : <div className="daily-menu-phone-image">이미지 없음</div>}
       <p>{form.menu_text || '메뉴를 입력하면 여기에 보여요'}</p>
       <span>{form.service_date}</span>
     </div>
@@ -3826,7 +3828,7 @@ function Dashboard({ session, onLogout }) {
   const transactionRefreshVersionRef = useRef(0);
   const [cropRequest, setCropRequest] = useState(null);
   const [dailyMenu, setDailyMenu] = useState(null);
-  const [dailyMenuForm, setDailyMenuForm] = useState({ service_date: todayInput(), title: '오늘 뷔페 메뉴', menu_text: '', image_url: '' });
+  const [dailyMenuForm, setDailyMenuForm] = useState({ service_date: todayInput(), title: '오늘 뷔페 메뉴', menu_text: '', image_urls: [] });
   const [merchantCompanies, setMerchantCompanies] = useState(null);
   const [prepurchaseRefreshVersion, setPrepurchaseRefreshVersion] = useState(0);
   const [merchantSection, setMerchantSection] = useState('main');
@@ -4136,7 +4138,7 @@ function Dashboard({ session, onLogout }) {
         service_date: dailyMenuData?.service_date ?? todayInput(),
         title: dailyMenuData?.today_menu?.title ?? '오늘 뷔페 메뉴',
         menu_text: dailyMenuData?.today_menu?.menu_text ?? '',
-        image_url: dailyMenuData?.today_menu?.image_url ?? '',
+        image_urls: menuPhotos(dailyMenuData?.today_menu),
       });
       if (meData.role === 'merchant_admin') setPrepurchaseRefreshVersion((version) => version + 1);
     } catch (loadError) {
@@ -4325,13 +4327,20 @@ function Dashboard({ session, onLogout }) {
   }
 
 
+  // Several files can be picked at once; only as many as there is room for (five in all) are uploaded.
   async function selectDailyMenuImage(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setBusy(true); setError('');
+    const picked = Array.from(event.target.files ?? []);
+    if (!picked.length) return;
+    const room = photoSlotsLeft(dailyMenuForm.image_urls);
+    const files = picked.slice(0, room);
+    setBusy(true); setError(''); setMessage('');
     try {
-      const imageUrl = await uploadImage(file);
-      setDailyMenuForm((form) => ({ ...form, image_url: imageUrl }));
+      for (const file of files) {
+        const imageUrl = await uploadImage(file);
+        // Each photo is added as soon as it is up, so one failure does not lose the earlier ones.
+        setDailyMenuForm((form) => ({ ...form, image_urls: addPhotos(form.image_urls, [imageUrl]) }));
+      }
+      if (picked.length > room) setError(`사진은 ${MAX_MENU_PHOTOS}장까지 올릴 수 있어요. ${picked.length - room}장은 올리지 않았어요.`);
     } catch (uploadError) { setError(uploadError.message); }
     finally { setBusy(false); event.target.value = ''; }
   }
@@ -4349,7 +4358,7 @@ function Dashboard({ session, onLogout }) {
           service_date: dailyMenuForm.service_date,
           title: dailyMenuForm.title.trim() || '오늘 뷔페 메뉴',
           menu_text: dailyMenuForm.menu_text.trim(),
-          image_url: dailyMenuForm.image_url || null,
+          ...photoPayload(dailyMenuForm.image_urls),
           is_active: true,
         }),
       });
@@ -4359,7 +4368,7 @@ function Dashboard({ session, onLogout }) {
         service_date: saved.service_date,
         title: saved.title,
         menu_text: saved.menu_text,
-        image_url: saved.image_url ?? '',
+        image_urls: menuPhotos(saved),
       });
       setMessage(`${saved.service_date} 뷔페 메뉴를 저장했어요.`);
     } catch (menuError) {
@@ -4375,7 +4384,7 @@ function Dashboard({ session, onLogout }) {
       service_date: serviceDate,
       title: saved?.title ?? '오늘 뷔페 메뉴',
       menu_text: saved?.menu_text ?? '',
-      image_url: saved?.image_url ?? '',
+      image_urls: menuPhotos(saved),
     });
   }
 
@@ -4971,8 +4980,23 @@ function Dashboard({ session, onLogout }) {
         <label>메뉴 날짜<input type="date" min={todayInput()} value={dailyMenuForm.service_date} onChange={(event) => selectDailyMenuDate(event.target.value)} required /></label>
         <input value={dailyMenuForm.title} onChange={(event) => setDailyMenuForm((form) => ({ ...form, title: event.target.value }))} placeholder="제목" required />
         <textarea value={dailyMenuForm.menu_text} onChange={(event) => setDailyMenuForm((form) => ({ ...form, menu_text: event.target.value }))} placeholder="예: 김치찌개, 제육볶음, 현미밥, 계절 샐러드, 반찬 4종" required rows={4} />
-        <label className="image-picker">오늘 메뉴 이미지 (최대 5MB)<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={selectDailyMenuImage} disabled={busy}/></label>
-        {dailyMenuForm.image_url && <img className="menu-image-preview" src={dailyMenuForm.image_url} alt="오늘 메뉴 미리보기" />}
+        <div className="menu-photo-editor">
+          <label className="image-picker">메뉴 사진 (최대 {MAX_MENU_PHOTOS}장, 한 장에 5MB까지)<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" onChange={selectDailyMenuImage} disabled={busy || photoSlotsLeft(dailyMenuForm.image_urls) === 0}/></label>
+          {dailyMenuForm.image_urls.length > 0 && <ul className="menu-photo-editor-list" aria-label="올린 메뉴 사진">
+            {dailyMenuForm.image_urls.map((url, index) => <li className="menu-photo-editor-item" key={url}>
+              <img src={url} alt={`메뉴 사진 ${index + 1}`} />
+              <span className="menu-photo-editor-badge">{index === 0 ? '1 · 대표' : index + 1}</span>
+              <div className="menu-photo-editor-actions">
+                <button type="button" className="ghost" aria-label={`사진 ${index + 1} 앞으로`} disabled={busy || index === 0} onClick={() => setDailyMenuForm((form) => ({ ...form, image_urls: movePhoto(form.image_urls, index, -1) }))}>←</button>
+                <button type="button" className="ghost" aria-label={`사진 ${index + 1} 뒤로`} disabled={busy || index === dailyMenuForm.image_urls.length - 1} onClick={() => setDailyMenuForm((form) => ({ ...form, image_urls: movePhoto(form.image_urls, index, 1) }))}>→</button>
+                <button type="button" className="ghost" aria-label={`사진 ${index + 1} 빼기`} disabled={busy} onClick={() => setDailyMenuForm((form) => ({ ...form, image_urls: removePhoto(form.image_urls, index) }))}>빼기</button>
+              </div>
+            </li>)}
+          </ul>}
+          <p className="menu-photo-editor-note">{dailyMenuForm.image_urls.length === 0
+            ? '사진을 여러 장 올리면 손님 앱에서 좌우로 넘겨 볼 수 있어요.'
+            : `${dailyMenuForm.image_urls.length}/${MAX_MENU_PHOTOS}장 · 첫 번째 사진이 대표 사진이에요. 순서를 바꾸거나 뺀 뒤 아래 저장을 눌러야 반영돼요.`}</p>
+        </div>
         <button className="primary" disabled={busy || dailyMenu?.migration_required}>선택 날짜 메뉴 저장</button>
       </form>
       {themeContext.extras && <DailyMenuPhonePreview form={dailyMenuForm}/>}
@@ -4982,8 +5006,8 @@ function Dashboard({ session, onLogout }) {
         {(dailyMenu?.menus?.length ?? 0) === 0
           ? <p className="empty-state">오늘 이후에 저장된 메뉴가 없어요.</p>
           : <div className="product-list">{dailyMenu.menus.map((menu) => <article className="product-item" key={menu.id}>
-              {menu.image_url ? <img className="product-image-preview" src={menu.image_url} alt="" /> : <div className="product-image-placeholder">이미지 없음</div>}
-              <div className="product-copy"><strong>{menu.service_date} · {menu.title}</strong><span>{menu.menu_text}</span></div>
+              {menuPhotos(menu)[0] ? <img className="product-image-preview" src={menuPhotos(menu)[0]} alt="" /> : <div className="product-image-placeholder">이미지 없음</div>}
+              <div className="product-copy"><strong>{menu.service_date} · {menu.title}</strong><span>{menu.menu_text}</span>{menuPhotos(menu).length > 1 && <span>사진 {menuPhotos(menu).length}장</span>}</div>
               <button type="button" className="ghost" onClick={() => selectDailyMenuDate(menu.service_date)}>수정</button>
             </article>)}</div>}
       </div>

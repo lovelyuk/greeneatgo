@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.config import get_settings
 from app.repositories.supabase_http import SupabaseHttpClient, SupabaseHttpError
+from app.services import daily_menu
 from app.services.vouchers import resolve_voucher_merchant_client
 
 router = APIRouter(tags=["daily-menu"])
@@ -27,16 +28,12 @@ def today_kst() -> str:
 
 def get_today_menu(client: SupabaseHttpClient, merchant_id: str) -> tuple[dict | None, bool]:
     try:
-        rows = client.rest_get(
-            "merchant_daily_menus",
-            {
-                "select": "id,merchant_id,service_date,title,menu_text,image_url,is_active,updated_at",
-                "merchant_id": f"eq.{merchant_id}",
-                "service_date": f"eq.{today_kst()}",
-                "is_active": "eq.true",
-                "limit": "1",
-            },
-        )
+        rows = daily_menu.read_menus(client, {
+            "merchant_id": f"eq.{merchant_id}",
+            "service_date": f"eq.{today_kst()}",
+            "is_active": "eq.true",
+            "limit": "1",
+        })
         return (rows[0] if rows else None), False
     except SupabaseHttpError as exc:
         if "image_url" in exc.body or "PGRST204" in exc.body:

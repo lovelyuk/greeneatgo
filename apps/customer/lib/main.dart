@@ -66,12 +66,17 @@ Future<void> openLegalDocument(BuildContext context, String filename) async {
 
 enum ExternalPaymentOpenResult { app, fallback, failed }
 
-Future<ExternalPaymentOpenResult> _openExternalPaymentUri(Uri uri) async {
+Future<ExternalPaymentOpenResult> _openExternalPaymentUri(
+  Uri uri, {
+  String? raw,
+}) async {
   try {
     if (uri.scheme == 'intent') {
+      // `raw` is the link exactly as the payment page wrote it. Uri.toString() lower-cases the host
+      // (intent://PR0101… becomes intent://pr0101…) and card apps may read it as written.
       final result = await _paymentAppChannel.invokeMethod<String>(
         'openIntentUrl',
-        {'url': uri.toString()},
+        {'url': raw ?? uri.toString()},
       );
       return switch (result) {
         'app' => ExternalPaymentOpenResult.app,
@@ -5952,7 +5957,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
           );
           final uri = Uri.tryParse(url);
           if (uri?.scheme == 'intent') {
-            unawaited(_recoverExternalNavigation(uri!));
+            unawaited(_recoverExternalNavigation(uri!, raw: url));
             return;
           }
           if (uri?.path.contains('/payments/checkout/') == true) {
@@ -5976,7 +5981,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
               _providerPageLost = true;
               _scheduleExternalPageRestore();
             }
-            unawaited(_recoverExternalNavigation(uri));
+            unawaited(_recoverExternalNavigation(uri, raw: error.url));
             return;
           }
           if (error.isForMainFrame == true && mounted) {
@@ -5993,7 +5998,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
           );
           final uri = Uri.tryParse(change.url ?? '');
           if (uri?.scheme == 'intent') {
-            unawaited(_recoverExternalNavigation(uri!));
+            unawaited(_recoverExternalNavigation(uri!, raw: change.url));
           }
         },
         onNavigationRequest: _navigate,
@@ -6264,11 +6269,11 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
     if (isInWebViewPaymentScheme(uri)) {
       return NavigationDecision.navigate;
     }
-    await _recoverExternalNavigation(uri);
+    await _recoverExternalNavigation(uri, raw: request.url);
     return NavigationDecision.prevent;
   }
 
-  Future<void> _recoverExternalNavigation(Uri uri) async {
+  Future<void> _recoverExternalNavigation(Uri uri, {String? raw}) async {
     if (_lastExternalUrl == uri.toString()) return;
     _lastExternalUrl = uri.toString();
     _mVaccineExternal = isMVaccineIntent(uri);
@@ -6284,7 +6289,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
     _externalLaunchInProgress = true;
     _hasOpenedExternalApp = true;
     _externalAppOpened = true;
-    final result = await _openExternalPaymentUri(uri);
+    final result = await _openExternalPaymentUri(uri, raw: raw);
     _externalLaunchInProgress = false;
     if (!mounted) return;
     switch (result) {

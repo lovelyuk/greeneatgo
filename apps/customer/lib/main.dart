@@ -732,6 +732,71 @@ bool shouldConfirmPaymentOnResume({
 }) =>
     !externalAppOpened && approvalPending;
 
+/// Back during a checkout closes it and cancels the order, so ask first while
+/// money may be moving. Not before the provider's page was opened, and not on
+/// a screen that already says the payment ended or could not start.
+bool shouldAskBeforeLeavingCheckout({
+  required bool checkoutStarted,
+  required bool completed,
+  required bool terminated,
+  required bool approvalPending,
+  required bool showsError,
+}) =>
+    checkoutStarted &&
+    !completed &&
+    !terminated &&
+    (approvalPending || !showsError);
+
+/// Returns true only when the buyer chose to leave.
+Future<bool> showLeaveCheckoutDialog(
+  BuildContext context, {
+  void Function(BuildContext dialogContext)? onShown,
+}) async {
+  final leave = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) {
+      onShown?.call(dialogContext);
+      return AlertDialog(
+        key: const ValueKey('leave-checkout-dialog'),
+        backgroundColor: AppColors.card,
+        title: Text('결제를 그만할까요?',
+            style: TextStyle(
+                fontFamily: 'Pretendard',
+                color: AppColors.fg,
+                fontSize: 19,
+                fontWeight: FontWeight.w800)),
+        content: Text('이체를 진행 중이라면 나가지 마세요.\n지금 나가면 주문이 취소돼요.',
+            style: TextStyle(
+                fontFamily: 'Pretendard',
+                color: AppColors.fg2,
+                fontSize: 15,
+                height: 1.5)),
+        actions: [
+          TextButton(
+            key: const ValueKey('leave-checkout-leave'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('나가기',
+                style: TextStyle(
+                    fontFamily: 'Pretendard', color: AppColors.fg2)),
+          ),
+          FilledButton(
+            key: const ValueKey('leave-checkout-stay'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.blue,
+              foregroundColor: AppColors.onPrimary,
+              textStyle: const TextStyle(
+                  fontFamily: 'Pretendard', fontWeight: FontWeight.w800),
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('계속 결제하기'),
+          ),
+        ],
+      );
+    },
+  );
+  return leave ?? false;
+}
+
 /// After a card or security app hands back to us: reload the provider's page
 /// only when the WebView really left it (it navigated to the app's own
 /// `intent:`/custom scheme and shows an error, or shows nothing).
@@ -3310,6 +3375,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadPendingPayment() async {
+    // The buyer is still paying on the checkout above this screen (e.g. just
+    // came back from the bank app). That screen settles its own order.
+    if (OpenCheckout.isOpen) return;
     final expectedUid = widget.session.uid;
     final store = _pendingStore ??= PendingPaymentStore(
       SharedPreferencesPendingPaymentPreferences(
@@ -5943,10 +6011,41 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
   PendingPaymentStore? _pendingStore;
   PendingPayment? _pendingPayment;
   bool _settleStarted = false;
+  BuildContext? _leaveDialogContext;
+
+  bool get _askBeforeLeaving => shouldAskBeforeLeavingCheckout(
+        checkoutStarted: _checkoutStarted,
+        completed: _completed,
+        terminated: _checkoutTerminated,
+        approvalPending: _approvalPending,
+        showsError: _error != null,
+      );
+
+  Future<void> _handleBack() async {
+    if (_leaveDialogContext != null) return;
+    if (_askBeforeLeaving) {
+      final leave = await showLeaveCheckoutDialog(context,
+          onShown: (dialogContext) => _leaveDialogContext = dialogContext);
+      _leaveDialogContext = null;
+      // The approval may have landed while the question was on screen.
+      if (!leave || !mounted || _completed) return;
+    }
+    if (mounted) Navigator.of(context).pop(false);
+  }
+
+  /// The payment ended by itself: the question no longer applies.
+  void _dismissLeaveDialog() {
+    final dialogContext = _leaveDialogContext;
+    if (dialogContext == null || !dialogContext.mounted) return;
+    if (ModalRoute.of(dialogContext)?.isCurrent == true) {
+      Navigator.of(dialogContext).pop(false);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    OpenCheckout.opened(this);
     WidgetsBinding.instance.addObserver(this);
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -6028,6 +6127,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
 
   @override
   void dispose() {
+    OpenCheckout.closed(this);
     _externalRestoreTimer?.cancel();
     _confirmationTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -6234,6 +6334,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
       // The checkout GET atomically records provider entry. Set this before
       // navigation so disposal can never race an automatic cancellation.
       _checkoutStarted = true;
+      if (mounted) setState(() {}); // back now asks first
       await _controller.loadRequest(checkoutUri);
     } catch (error) {
       await _clearPendingPayment();
@@ -6369,6 +6470,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
     await _clearPendingPayment();
     await _releaseReservation(explicitCheckoutTermination: true);
     if (!mounted || _completed) return;
+    _dismissLeaveDialog();
     setState(() {
       _loading = false;
       _error = message;
@@ -6409,6 +6511,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
           .confirmPayment(orderId: orderId, amount: amount);
       await _clearPendingPayment();
       if (mounted) {
+        _dismissLeaveDialog();
         setState(() {
           _completion = PaymentCompletionData.fromConfirmDto(confirmed);
           _completed = true;
@@ -6456,7 +6559,12 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
             }),
       );
     }
-    return Scaffold(
+    return PopScope(
+        canPop: !_askBeforeLeaving,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_handleBack());
+        },
+        child: Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
           backgroundColor: AppColors.bg,
@@ -6558,7 +6666,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
                 ),
               ]),
             ),
-        ])));
+        ]))));
   }
 }
 

@@ -10,6 +10,21 @@ String pendingPaymentStorageKey(String uid) =>
 
 enum PendingPaymentValidity { valid, stale, malformed }
 
+/// Whether a checkout screen is open right now.
+///
+/// Home stays mounted underneath the checkout and settles leftover orders each
+/// time the app comes back to the front. Coming back from the bank app looks
+/// the same to it, so without this it cancelled the order the buyer was still
+/// paying once that order was two minutes old, and the transfer that finished
+/// afterwards was refunded.
+abstract final class OpenCheckout {
+  static final Set<Object> _screens = Set<Object>.identity();
+
+  static bool get isOpen => _screens.isNotEmpty;
+  static void opened(Object screen) => _screens.add(screen);
+  static void closed(Object screen) => _screens.remove(screen);
+}
+
 class PendingPayment {
   const PendingPayment({
     required this.uid,

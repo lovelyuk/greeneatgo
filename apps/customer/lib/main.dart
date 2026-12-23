@@ -6468,7 +6468,11 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
                   fontSize: 17,
                   fontWeight: FontWeight.w800)),
         ),
-        body: Stack(children: [
+        // The page stops above the phone's own buttons (recent / home / back) or gesture bar. Without this
+        // the payment page runs underneath them on Android 15+ and its bottom line or button is covered.
+        body: SafeArea(
+            top: false,
+            child: Stack(children: [
           WebViewWidget(controller: _controller),
           if (_loading)
             // P1: dark loading cover with a blue ring.
@@ -6554,7 +6558,7 @@ class _VoucherKiwoomPaymentScreenState extends State<VoucherKiwoomPaymentScreen>
                 ),
               ]),
             ),
-        ]));
+        ])));
   }
 }
 

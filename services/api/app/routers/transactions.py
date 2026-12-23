@@ -275,6 +275,27 @@ def redeem_member_qr(payload: MemberQrRedeemRequest, token: str = Depends(bearer
         raise _map_rpc_error(exc) from exc
 
 
+@router.get("/counter-feed")
+def counter_feed(token: str = Depends(bearer_token)):
+    """View-only counter screen: today's uses at the caller's restaurant, newest first."""
+    from app.routers.merchant_admin import JoinFlowError, _merchant_admin
+    from app.services import counter_feed as feed
+
+    repo = JoinRepository()
+    try:
+        try:
+            _, merchant_id = _merchant_admin(repo, token)
+        except JoinFlowError as exc:
+            raise _error(403, "FORBIDDEN", "식당관리자 계정으로 로그인해 주세요") from exc
+        return {"ok": True, "data": feed.load(repo.client, merchant_id), "error": None}
+    except HTTPException:
+        raise
+    except SupabaseHttpError as exc:
+        if exc.status in (401, 403):
+            raise _error(401, "UNAUTHENTICATED", "로그인이 필요해요") from exc
+        raise _error(502, "SUPABASE_ERROR", "사용 내역을 불러오지 못했어요") from exc
+
+
 @router.post("/kiosk-receipt/redeem")
 def redeem_kiosk_receipt(payload: KioskReceiptRedeemRequest, token: str = Depends(bearer_token)):
     """Restaurant counter: use a Tap&Pick kiosk paper receipt once (one meal).

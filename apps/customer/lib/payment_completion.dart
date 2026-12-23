@@ -506,11 +506,15 @@ class _ReceiptWebViewScreenState extends State<ReceiptWebViewScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(widget.title)),
-        body: Stack(
-          children: [
-            WebViewWidget(controller: _controller),
-            if (_loading) const Center(child: CircularProgressIndicator()),
-          ],
+        // kept above the phone's own buttons / gesture bar
+        body: SafeArea(
+          top: false,
+          child: Stack(
+            children: [
+              WebViewWidget(controller: _controller),
+              if (_loading) const Center(child: CircularProgressIndicator()),
+            ],
+          ),
         ),
       );
 }

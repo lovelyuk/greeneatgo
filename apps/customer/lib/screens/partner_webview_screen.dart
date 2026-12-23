@@ -136,7 +136,10 @@ class _PartnerWebviewScreenState extends State<PartnerWebviewScreen> {
           ),
           body: _currentUrl == null
               ? const Center(child: Text('안전하지 않은 주소는 열 수 없어요.'))
-              : WebViewWidget(controller: _controller),
+              // kept above the phone's own buttons / gesture bar
+              : SafeArea(
+                  top: false,
+                  child: WebViewWidget(controller: _controller)),
         ),
       );
 }

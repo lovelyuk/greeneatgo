@@ -30,7 +30,7 @@ const writes = (calls) => calls.filter((call) => call.method !== 'GET').map((cal
 test('before the admin joins, changing the e-mail asks first and re-sends the invitation', async ({ page, context }) => {
   const calls = await open(page, context);
   await row(page, '대기 업체').getByRole('button', { name: '상세' }).click();
-  await page.getByRole('button', { name: '변경' }).click();
+  await page.getByRole('button', { name: '변경', exact: true }).click();
   const input = page.getByLabel('새 담당자 이메일');
   await expect(input).toHaveValue('wrong-a@example.invalid');
   await input.fill('right@example.invalid');
@@ -51,7 +51,7 @@ test('before the admin joins, changing the e-mail asks first and re-sends the in
 test('after the admin joined, only the contact e-mail changes and the dialog says so', async ({ page, context }) => {
   const calls = await open(page, context);
   await row(page, '가입한 업체').getByRole('button', { name: '상세' }).click();
-  await page.getByRole('button', { name: '변경' }).click();
+  await page.getByRole('button', { name: '변경', exact: true }).click();
   await page.getByLabel('새 담당자 이메일').fill('new-contact@example.invalid');
   const asked = [];
   page.once('dialog', (dialog) => { asked.push(dialog.message()); dialog.accept(); });
@@ -64,12 +64,12 @@ test('after the admin joined, only the contact e-mail changes and the dialog say
 test('cancel closes the editor without saving, and an ended contract has no 변경 button', async ({ page, context }) => {
   const calls = await open(page, context);
   await row(page, '대기 업체').getByRole('button', { name: '상세' }).click();
-  await page.getByRole('button', { name: '변경' }).click();
-  await page.getByRole('button', { name: '취소' }).click();
+  await page.getByRole('button', { name: '변경', exact: true }).click();
+  await page.getByRole('button', { name: '취소', exact: true }).click();
   await expect(page.getByLabel('새 담당자 이메일')).toHaveCount(0);
   await expect(page.getByText('wrong-a@example.invalid').first()).toBeVisible();
   await page.getByRole('button', { name: '닫기' }).first().click();
   await row(page, '해지한 업체').getByRole('button', { name: '상세' }).click();
-  await expect(page.getByRole('button', { name: '변경' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '변경', exact: true })).toHaveCount(0);
   expect(writes(calls)).toEqual([]);
 });

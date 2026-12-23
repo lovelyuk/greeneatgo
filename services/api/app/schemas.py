@@ -640,6 +640,10 @@ class MerchantCompanyContactEmailUpdateRequest(BaseModel):
     contact_email: str = Field(min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
+class MerchantCompanyContactPhoneUpdateRequest(BaseModel):
+    contact_phone: str = Field(min_length=9, max_length=40)
+
+
 class SettlementPaymentConfirmRequest(BaseModel):
     paid_at: str = Field(min_length=8, max_length=40)
 

@@ -16,7 +16,7 @@ from app.services.invite_codes import new_company_invite_code
 from app.config import get_settings
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
-from app.schemas import CompanyInviteSendRequest, LegacyVoucherClassifyRequest, MerchantCompanyContactEmailUpdateRequest, MerchantCompanyContractUpdateRequest, MerchantCompanyCreateAndLinkRequest, MerchantCompanyPrepurchaseChargeRequest, MerchantProductCreateRequest, MerchantProductUpdateRequest, MerchantProfileUpdateRequest, MerchantRefundRequest, SettlementCreateRequest, SettlementPaymentConfirmRequest
+from app.schemas import CompanyInviteSendRequest, LegacyVoucherClassifyRequest, MerchantCompanyContactEmailUpdateRequest, MerchantCompanyContactPhoneUpdateRequest, MerchantCompanyContractUpdateRequest, MerchantCompanyCreateAndLinkRequest, MerchantCompanyPrepurchaseChargeRequest, MerchantProductCreateRequest, MerchantProductUpdateRequest, MerchantProfileUpdateRequest, MerchantRefundRequest, SettlementCreateRequest, SettlementPaymentConfirmRequest
 from app.services.join_flow import JoinErrorCode, JoinFlowError
 from app.services.company_invites import send_company_invitation
 from app.services.sms import normalize_mobile
@@ -891,6 +891,39 @@ def update_company_contact_email(company_id: str, payload: MerchantCompanyContac
         raise _error(403, str(exc.code), exc.message) from exc
     except SupabaseHttpError as exc:
         raise _error(502, "SUPABASE_ERROR", "담당자 이메일을 바꾸는 중 오류가 발생했어요") from exc
+
+
+@router.patch("/companies/{company_id}/contact-phone")
+def update_company_contact_phone(company_id: str, payload: MerchantCompanyContactPhoneUpdateRequest, token: str = Depends(bearer_token)):
+    """Correct the company contact's mobile number after the company was added.
+
+    Nothing is sent. An invitation that is still waiting follows the number, so the next
+    "send the invitation again" reaches the right phone; a joined admin's login is untouched."""
+    repo = JoinRepository()
+    try:
+        _, merchant_id = _merchant_admin(repo, token)
+        _require_company_link(repo, merchant_id, company_id)
+        company = (_company_rows(repo, [company_id]) or [None])[0]
+        if not company:
+            raise _error(404, "COMPANY_NOT_FOUND", "업체를 찾을 수 없어요")
+        mobile = normalize_mobile(payload.contact_phone)
+        if not mobile:
+            raise _error(422, "INVALID_PHONE", "휴대폰 번호를 010으로 시작하는 숫자로 입력해 주세요")
+        if normalize_mobile(company.get("contact_phone")) == mobile:
+            raise _error(409, "CONTACT_PHONE_UNCHANGED", "지금 연락처와 같아요")
+        repo.client.rest_patch("companies", {"id": f"eq.{company_id}"}, {"contact_phone": mobile})
+        pending = repo.client.rest_get("invites", {"select": "id,phone,status", "company_id": f"eq.{company_id}",
+            "role": "eq.company_admin", "status": "eq.pending"})
+        for row in pending:
+            if row.get("phone") != mobile:
+                repo.client.rest_patch("invites", {"id": f"eq.{row['id']}"}, {"phone": mobile})
+        return {"ok": True, "data": {"company": {**company, "contact_phone": mobile}, "invite_pending": bool(pending)}, "error": None}
+    except HTTPException:
+        raise
+    except JoinFlowError as exc:
+        raise _error(403, str(exc.code), exc.message) from exc
+    except SupabaseHttpError as exc:
+        raise _error(502, "SUPABASE_ERROR", "연락처를 바꾸는 중 오류가 발생했어요") from exc
 
 
 @router.post("/companies/{company_id}/terminate")

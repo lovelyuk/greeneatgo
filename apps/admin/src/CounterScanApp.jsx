@@ -11,11 +11,14 @@ import { classifyScan, counterResultView, isRepeatScan, scanKeyChar, counterHist
 import { installCounterManifest, keepScreenAwake, unlockAudio } from './counterKiosk.js';
 import { Settings } from 'lucide-react';
 import { tvBridge, tvUpdateView, TV_APK_ADDRESS } from './counterTv.js';
+import { readWatchMode, writeWatchMode, watchDiff, watchResultView, watchRowText, watchTime, WATCH_POLL_MS } from './counterWatch.js';
 import './counter.css';
 
 const RESET_AFTER_MS = 4000;
 const IDLE_SUBMIT_MS = 120;
 const MAX_SCAN_CHARS = 400;
+const WATCH_NEXT_MS = 2500;      // several uses arrived together: each gets this long before the next
+const WATCH_FAILS_BEFORE_NOTICE = 3;
 
 export default function CounterScanApp({ supabase, apiBaseUrl }) {
   const [session, setSession] = useState(null), [booting, setBooting] = useState(true);
@@ -167,6 +170,24 @@ function ReadyGuide() {
   </div>;
 }
 
+// View-only screen while nothing is happening: no scanner here, so instead of the how-to
+// it lists what the counter accepted most recently.
+function WatchReady({ feed }) {
+  const items = feed?.items ?? [];
+  return <div className="counter-ready-layout counter-watch-layout">
+    <div className="counter-guide">
+      <h1>어서 오세요!</h1>
+      <p className="counter-watch-lead">카운터에서 식권을 쓰면<br />여기에 바로 보여요</p>
+    </div>
+    <Mascot pose="hello" />
+    <section className="counter-watch-list" aria-label="방금 사용">
+      <h2>방금 사용<small>{feed ? `오늘 ${feed.today_count ?? 0}건` : '불러오는 중…'}</small></h2>
+      {feed && items.length === 0 && <p className="counter-watch-empty">오늘은 아직 사용 내역이 없어요</p>}
+      {items.length > 0 && <ol>{items.slice(0, 6).map((item) => <li key={item.id}><time>{watchTime(item.at)}</time><b>{item.name}</b><span>{watchRowText(item)}</span></li>)}</ol>}
+    </section>
+  </div>;
+}
+
 function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
   const buffer = useRef(''), idle = useRef(null), resetTimer = useRef(null), inFlight = useRef(false), submit = useRef(null), lastUsed = useRef(null);
   const [state, setState] = useState({ kind: 'ready' }), [history, setHistory] = useState([]);
@@ -175,6 +196,11 @@ function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [wake, setWake] = useState('pending');
   const [settings, setSettings] = useState(false);
+  // View-only: this device announces what another counter accepted and never uses a voucher itself.
+  const [watch, setWatch] = useState(() => readWatchMode());
+  const [feed, setFeed] = useState(null), [feedDown, setFeedDown] = useState(false);
+  const token = useRef(session.access_token);
+  token.current = session.access_token;
   const attention = app.update.state === 'available' || app.update.state === 'confirm' || app.tv.kind === 'old-app';
 
   // Kiosk: keep the tablet screen on, watch the connection, check the chime.
@@ -195,6 +221,7 @@ function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
   // on-screen keyboard on every scan, even with inputmode="none".
   useEffect(() => {
     document.activeElement?.blur?.(); // the login field is gone; drop its focus
+    if (watch) return undefined;      // view-only: a scanner plugged into this device does nothing
     const flush = () => {
       clearTimeout(idle.current);
       const raw = buffer.current; buffer.current = '';
@@ -211,8 +238,66 @@ function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
       idle.current = setTimeout(flush, IDLE_SUBMIT_MS);
     };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); clearTimeout(idle.current); };
-  }, []);
+    return () => { document.removeEventListener('keydown', onKey); clearTimeout(idle.current); buffer.current = ''; };
+  }, [watch]);
+
+  // View-only: read today's uses every few seconds and announce the new ones, one after another.
+  useEffect(() => {
+    if (!watch) return undefined;
+    let stopped = false, busy = false, seen = null, fails = 0, showing = false;
+    const waiting = [];
+    const showNext = () => {
+      clearTimeout(resetTimer.current);
+      const item = waiting.shift();
+      if (stopped || !item) { showing = false; if (!stopped) setState({ kind: 'ready' }); return; }
+      showing = true;
+      setState(watchResultView(item));
+      if (chime.current) { try { chime.current.currentTime = 0; chime.current.play().then(() => setSoundBlocked(false), () => setSoundBlocked(true)); } catch { setSoundBlocked(true); } }
+      resetTimer.current = setTimeout(showNext, waiting.length ? WATCH_NEXT_MS : RESET_AFTER_MS);
+    };
+    const read = async () => {
+      if (stopped || busy || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        const response = await fetch(`${apiBaseUrl}/transactions/counter-feed`, { headers: { Authorization: `Bearer ${token.current}` } });
+        const payload = await response.json().catch(() => ({}));
+        if (stopped) return;
+        if (response.status === 401 || response.status === 403) {
+          clearTimeout(resetTimer.current); waiting.length = 0; showing = false;
+          setState({ kind: 'error', ...counterResultView(false, payload) });
+          return;
+        }
+        if (!response.ok || !payload?.data) throw new Error('feed');
+        fails = 0; setFeedDown(false); setOnline(true);
+        const diff = watchDiff(seen, payload.data.items);
+        seen = diff.seen;
+        setFeed(payload.data);
+        if (diff.fresh.length) { waiting.push(...diff.fresh); if (!showing) showNext(); }
+        else if (!showing) setState((now) => (now.kind === 'error' ? { kind: 'ready' } : now));   // signed in again
+      } catch {
+        if (stopped) return;
+        setOnline(navigator.onLine !== false);
+        if (++fails >= WATCH_FAILS_BEFORE_NOTICE) setFeedDown(true);
+      } finally { busy = false; }
+    };
+    setState({ kind: 'ready' }); setHistory([]);
+    read();
+    const timer = setInterval(read, WATCH_POLL_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') read(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', read);
+    return () => {
+      stopped = true; clearInterval(timer); clearTimeout(resetTimer.current);
+      document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('online', read);
+      setFeed(null); setFeedDown(false); setState({ kind: 'ready' });
+    };
+  }, [watch, apiBaseUrl]);
+
+  function switchWatch(next) {
+    writeWatchMode(next);
+    setWatch(next);
+    setSettings(false);
+  }
 
   async function redeem(raw) {
     const scan = classifyScan(raw);
@@ -251,7 +336,8 @@ function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
   }
   submit.current = redeem;
 
-  return <main className={`counter-app counter-${state.kind}`}>
+  return <main className={`counter-app counter-${state.kind} ${watch ? 'counter-watch' : ''}`}>
+    {watch && <p className="counter-watch-badge" role="status"><i aria-hidden="true" />보기 전용 화면</p>}
     <button type="button" className={`counter-gear ${attention ? 'attention' : ''}`} onClick={() => setSettings(true)} aria-label={attention ? '설정 (새 버전이 있어요)' : '설정'} title="설정"><Settings aria-hidden="true" /></button>
     {settings && <CounterSettings app={app} title="설정" onClose={() => setSettings(false)}>
       <div className="counter-set-main">
@@ -259,6 +345,13 @@ function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
           <h3>로그인 계정</h3>
           <p className="counter-set-account">{session.user?.email ?? '-'}</p>
           <LogoutButton onLogout={onLogout} />
+        </section>
+        <section className="counter-set-block" aria-label="화면 용도">
+          <h3>화면 용도<small>{watch ? '보기 전용' : '스캔 카운터'}</small></h3>
+          <p className="counter-set-update">{watch
+            ? '다른 카운터에서 사용된 식권을 보여 주기만 해요. 이 기기에서는 QR을 찍어도 사용되지 않아요.'
+            : '주방이나 사무실 화면이라면 보기 전용으로 바꿀 수 있어요. 카운터에서 사용된 식권이 이 화면에도 떠요.'}</p>
+          <button type="button" onClick={() => switchWatch(!watch)}>{watch ? '스캔 카운터로 돌아가기' : '보기 전용으로 쓰기'}</button>
         </section>
         <section className="counter-set-block" aria-label="상태">
           <h3>상태</h3>
@@ -270,16 +363,17 @@ function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
         </section>
       </div>
     </CounterSettings>}
-    {!online && <div className="counter-banner offline" role="alert">인터넷 연결이 끊겼어요. 와이파이를 확인해 주세요. 연결되면 자동으로 다시 찍을 수 있어요.</div>}
+    {!online && <div className="counter-banner offline" role="alert">인터넷 연결이 끊겼어요. 와이파이를 확인해 주세요. {watch ? '연결되면 자동으로 다시 보여요.' : '연결되면 자동으로 다시 찍을 수 있어요.'}</div>}
+    {online && watch && feedDown && <div className="counter-banner offline" role="alert">사용 내역을 불러오지 못하고 있어요. 잠시 후 자동으로 다시 시도해요.</div>}
     {online && soundBlocked && <button type="button" className="counter-banner sound" onClick={enableSound}>🔈 효과음이 꺼져 있어요. 눌러서 소리 켜기</button>}
     <section className="counter-stage" aria-live="assertive">
-      {state.kind === 'ready' && <ReadyGuide />}
+      {state.kind === 'ready' && (watch ? <WatchReady feed={feed} /> : <ReadyGuide />)}
       {state.kind === 'busy' && <div className="counter-checking"><Mascot pose="hello" /><h1>확인 중…</h1></div>}
       {state.kind === 'success' && <div className="counter-result"><Mascot pose="done" /><div className="counter-card"><div className="counter-icon" aria-hidden="true">✓</div>{state.quantity > 1 && !state.duplicate && <p className="counter-quantity" data-testid="counter-quantity">{state.quantity}<small>{state.ledger ? '끼' : '장'}</small></p>}<h1>{state.title}</h1><p className="counter-name">{state.name}</p><p>{state.detail}</p></div></div>}
       {state.kind === 'error' && <div className="counter-result"><Mascot pose="sorry" /><div className="counter-card"><div className="counter-icon" aria-hidden="true">!</div><h1>{state.title}</h1><p>{state.detail}</p>{state.code === 'UNAUTHENTICATED' && <button type="button" onClick={onLogout}>다시 로그인</button>}</div></div>}
       <div className="counter-wave">{state.kind === 'ready' && <p className="counter-down"><span>오늘도 <b>맛있는 한 끼</b> 되세요</span></p>}</div>
     </section>
-    {history.length > 0 && <ol className="counter-history" aria-label="최근 사용">
+    {!watch && history.length > 0 && <ol className="counter-history" aria-label="최근 사용">
       {history.map((h, i) => <li key={i}><time>{h.at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time><span>{h.name}</span><span>{counterHistoryText(h)}</span></li>)}
     </ol>}
   </main>;

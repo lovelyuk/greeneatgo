@@ -17,7 +17,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
@@ -39,6 +39,10 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="greeneatgo" android:host="payment"/>
             </intent-filter>
+            <!-- launchMode is singleTask on purpose: a card app returns by starting greeneatgo://payment
+                 from its own screen. With singleTop Android puts a SECOND copy of this app on top of the
+                 card app (a fresh start at the home screen) and the payment page waiting in the first
+                 copy never gets its answer. singleTask brings the one existing copy back instead. -->
             <!-- A card app comes back through greeneatgo://payment only to bring this app to the
                  front. Flutter's own deep linking would push "/" over the payment screen (the new
                  home then closes the checkout), so it is off: same as FlutterDeepLinkingEnabled=false on iOS. -->

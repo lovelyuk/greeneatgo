@@ -70,7 +70,7 @@ def harness():
 def test_member_is_found_only_by_the_whole_number_and_shown_masked(harness):
     client, state, _ = harness
     data = client.get(f"{URL}/member?phone=010-1234-5678", headers=AUTH).json()["data"]
-    assert data == {"user_id": MEMBER, "name": "김*늘", "phone": "010-****-5678", "member_type": "개인 회원",
+    assert data == {"user_id": MEMBER, "name": "김하늘", "phone": "010-****-5678", "member_type": "개인 회원",
                     "company_name": None, "voucher_balance": 2, "charge_mode": "personal",
                     "company_subsidy_amount": 0, "restaurant_subsidy_amount": 0}
     lookup = next(params for table, params in state["calls"] if table == "app_users")
@@ -126,7 +126,7 @@ def test_overview_lists_products_and_charges_with_what_can_be_taken_back(harness
     assert data["products"] == [{"id": PRODUCT, "name": "1장", "unit_price": 8000}, {"id": "p10", "name": "10장 묶음", "unit_price": 7500}]
     assert data["max_quantity"] == 100
     first, used, back = data["items"]
-    assert first == {"order_id": ORDER, "created_at": "2026-12-16T03:00:00+00:00", "kind": "paid", "member_name": "김*늘", "member_phone": "010-****-5678",
+    assert first == {"order_id": ORDER, "created_at": "2026-12-16T03:00:00+00:00", "kind": "paid", "member_name": "김하늘", "member_phone": "010-****-5678",
                      "quantity": 3, "used_count": 0, "unit_price": 8000, "amount": 24000, "memo": "계좌이체", "charged_by": "사장님",
                      "status": "active", "revoke_reason": None, "revoked_at": None, "can_revoke": True,
                      "mode": "personal", "company_name": None, "company_subsidy_amount": 0, "company_charge_amount": 0}
@@ -158,7 +158,7 @@ def test_revoke_needs_a_reason_and_a_manual_order_id(harness):
 def test_subsidized_employee_is_charged_into_company_vouchers(harness):
     client, state, _ = harness
     data = client.get(f"{URL}/member?phone=01077778888", headers=AUTH).json()["data"]
-    assert data == {"user_id": EMPLOYEE, "name": "박*원", "phone": "010-****-8888", "member_type": "보조금 회사 직원",
+    assert data == {"user_id": EMPLOYEE, "name": "박직원", "phone": "010-****-8888", "member_type": "보조금 회사 직원",
                     "company_name": "보조상사", "voucher_balance": 3, "charge_mode": "company",
                     "company_subsidy_amount": 1500, "restaurant_subsidy_amount": 0}
     contract = next(params for table, params in state["calls"] if table == "merchant_companies")

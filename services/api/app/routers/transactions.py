@@ -9,6 +9,7 @@ from app.repositories.supabase_http import SupabaseHttpError
 from app.routers.pay import _map_rpc_error as _map_pay_error, charge_ledger_meal
 from app.schemas import KioskReceiptRedeemRequest, MemberQrRedeemRequest, TransactionScanRequest
 from app.services import kiosk_receipt, meal_qr
+from app.services.names import masked_name
 from app.services.vouchers import parse_qr_data, resolve_voucher_merchant
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -239,7 +240,7 @@ def redeem_member_qr(payload: MemberQrRedeemRequest, token: str = Depends(bearer
                     "duplicate": bool(payment.get("duplicate")),
                     "pay_type": "ledger",
                     "quantity": claim.quantity,
-                    "member_name": member.display_name,
+                    "member_name": masked_name(member.display_name),
                     "company_name": companies[0]["name"] if companies else None,
                     "remaining": None,
                     "amount": payment.get("amount"),
@@ -256,7 +257,7 @@ def redeem_member_qr(payload: MemberQrRedeemRequest, token: str = Depends(bearer
                 "duplicate": bool(tx.get("duplicate")),
                 "pay_type": used["pay_type"],
                 "quantity": claim.quantity,
-                "member_name": member.display_name,
+                "member_name": masked_name(member.display_name),
                 "remaining": used.get("remaining"),
                 "amount": tx.get("total_amount", tx.get("amount")),
                 "transaction_id": tx.get("id"),

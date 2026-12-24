@@ -78,7 +78,7 @@ class RedeemMemberQrTests(unittest.TestCase):
         self.assertEqual(args["p_user_id"], USER)
         self.assertEqual(args["p_merchant_id"], "merchant-1")
         self.assertEqual(args["p_idempotency_key"], meal_qr.verify(code, SECRET).idempotency_key)
-        self.assertEqual((out["remaining"], out["member_name"], out["amount"], out["duplicate"]), (4, "김구매", 7000, False))
+        self.assertEqual((out["remaining"], out["member_name"], out["amount"], out["duplicate"]), (4, "김*매", 7000, False))
 
     def test_same_code_twice_reuses_the_key_so_the_rpc_dedupes(self, repo_class, _settings):
         repo = _repo(repo_class)
@@ -140,7 +140,7 @@ class RedeemMemberQrTests(unittest.TestCase):
         context = prepare.call_args.args[0]
         self.assertEqual((context.user_id, context.amount, context.gps_lat), (USER, 8300, None))
         self.assertEqual((out["pay_type"], out["member_name"], out["company_name"], out["amount"], out["duplicate"],
-                          out["remaining"], out["transaction_id"]), ("ledger", "김구매", "합성테크", 8300, False, None, 77))
+                          out["remaining"], out["transaction_id"]), ("ledger", "김*매", "합성테크", 8300, False, None, 77))
         # The limit and policy reads are the member's, never the counter account's.
         self.assertIn(f"eq.{USER}", [params.get("user_id") for table, params in self.reads if table == "normal_meal_transactions"])
 

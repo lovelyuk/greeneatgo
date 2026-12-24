@@ -257,7 +257,7 @@ def _ask_before_repeat(repo: JoinRepository, merchant_id: str, payload: ChargeRe
     """
     now = datetime.now(timezone.utc)
     rows = repo.client.rest_get("payment_orders", {
-        "select": "order_id,voucher_count,payment_method,created_at", "merchant_id": f"eq.{merchant_id}",
+        "select": "order_id,voucher_count,created_at", "merchant_id": f"eq.{merchant_id}",
         "user_id": f"eq.{payload.user_id}", "payment_method": f"in.({','.join(MANUAL_METHODS)})", "status": "eq.done",
         "created_at": f"gte.{(now - timedelta(seconds=REPEAT_WINDOW_SECONDS)).strftime('%Y-%m-%dT%H:%M:%SZ')}",
         "order": "created_at.desc", "limit": "20",
@@ -266,8 +266,7 @@ def _ask_before_repeat(repo: JoinRepository, merchant_id: str, payload: ChargeRe
     digest = hashlib.md5(f"{merchant_id}:{payload.idempotency_key}".encode("utf-8"), usedforsecurity=False).hexdigest()
     if not rows or any(row.get("order_id") == f"GE-M-{digest[:20].upper()}" for row in rows):
         return
-    kind = "유료" if str(rows[0].get("payment_method")).upper() == "MANUAL_PAID" else "무료"
-    raise _error(409, "RECENT_CHARGE", f"1분 안에 이 회원에게 {kind} 식권 {int(rows[0].get('voucher_count') or 0)}장을 이미 넣었어요")
+    raise _error(409, "RECENT_CHARGE", f"식권 {int(rows[0].get('voucher_count') or 0)}장을 이미 넣었어요.")
 
 
 @router.post("", status_code=201)

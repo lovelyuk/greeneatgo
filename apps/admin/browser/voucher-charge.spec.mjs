@@ -185,7 +185,7 @@ test('식권충전 again to the same member within a minute asks first, also aft
     const body = route.request().postDataJSON();
     if (state.posts.some((post) => post.charged) && !body.confirm_repeat) {
       state.posts.push({ body, refused: true });
-      return route.fulfill({ status: 409, json: { detail: { code: 'RECENT_CHARGE', message: '1분 안에 이 회원에게 무료 식권 1장을 이미 넣었어요' } } });
+      return route.fulfill({ status: 409, json: { detail: { code: 'RECENT_CHARGE', message: '식권 4장을 이미 넣었어요.' } } });
     }
     state.posts.push({ body, charged: true });
     return route.fulfill({ status: 201, json: { ok: true, data: { order_id: 'GE-M-00000000000000000009', quantity: body.quantity, duplicate: false, balance: 3, mode: 'personal' } } });
@@ -215,8 +215,7 @@ test('식권충전 again to the same member within a minute asks first, also aft
   await page.reload();
   await find();
   const asked = await press(true, false);         // warned, declined
-  expect(asked[1]).toContain('중복 충전 확인');
-  expect(asked[1]).toContain('무료 식권 1장을 이미 넣었어요');
+  expect(asked[1]).toBe('⚠️ 중복 충전 확인\n식권 4장을 이미 넣었어요.\n김*늘님(010-****-5678)에게 1장을 또 넣을까요?');
   expect(charged()).toBe(1);
   await expect(page.getByRole('status').filter({ hasText: '추가로 넣지 않았어요' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);

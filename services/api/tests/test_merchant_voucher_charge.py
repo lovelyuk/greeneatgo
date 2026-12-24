@@ -194,7 +194,7 @@ def test_a_second_charge_within_a_minute_is_asked_about_first(harness):
     before = datetime.now(timezone.utc)
     response = client.post(URL, json=body, headers=AUTH)
     assert response.status_code == 409 and response.json()["detail"] == {
-        "code": "RECENT_CHARGE", "message": "1분 안에 이 회원에게 무료 식권 4장을 이미 넣었어요"}
+        "code": "RECENT_CHARGE", "message": "식권 4장을 이미 넣었어요."}
     assert state["rpc"] == []
     asked = [params for table, params in state["calls"] if table == "payment_orders"][-1]
     assert (asked["merchant_id"], asked["user_id"], asked["status"]) == (f"eq.{MERCHANT}", f"eq.{MEMBER}", "eq.done")   # a revoked one does not count

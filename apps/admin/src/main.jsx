@@ -3515,7 +3515,7 @@ function MerchantVoucherCharge({ request }) {
       catch (error) {
         // Charged within the last minute (perhaps a slow answer or a reload): ask before a second charge.
         if (error.code !== 'RECENT_CHARGE') throw error;
-        if (!window.confirm(`⚠ 중복 충전 확인\n\n${error.message}.\n${member.name}님(${member.phone})에게 ${quantity}장을 또 넣을까요?\n\n실수로 다시 눌렀다면 ‘취소’를 눌러 주세요.`)) {
+        if (!window.confirm(`⚠️ 중복 충전 확인\n${error.message}\n${member.name}님(${member.phone})에게 ${quantity}장을 또 넣을까요?`)) {
           setNotice('추가로 넣지 않았어요. 앞서 넣은 식권은 아래 충전 내역에서 확인해 주세요.');
           setReload((value) => value + 1);
           return;

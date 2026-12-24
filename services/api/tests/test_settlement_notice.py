@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
+from app.services.settlement_notice import settlement_notice_message
 from app.services.sms import SmsDelivery, SmsDeliveryError
 from tests.test_settlement_api import SETTLEMENT_ID, client_factory  # noqa: F401  (fixture)
 
@@ -38,6 +39,13 @@ def test_a_revised_statement_says_so(client_factory):  # noqa: F811
     with patch(TARGET, return_value=SmsDelivery("m1")) as sms:
         client.post(URL)
     assert "수정한 정산서를 보냈어요" in sms.call_args.args[1]
+
+
+@pytest.mark.parametrize("number,shown", [("0001", "합성 회사 (종사업장 0001) 정산서를"), (None, "합성 회사 정산서를"), ("", "합성 회사 정산서를")])
+def test_a_branch_office_is_named_by_its_number(number, shown):
+    detail = _detail()
+    detail["business_information"]["sub_biz_no"] = number
+    assert settlement_notice_message(detail, resent=False).startswith(f"[밥대리] 합성 식당에서 {shown} 보냈어요.")
 
 
 @pytest.mark.parametrize("phone", [None, "", "02-123-4567"])

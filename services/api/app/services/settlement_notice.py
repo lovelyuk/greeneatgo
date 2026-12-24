@@ -12,7 +12,11 @@ logger = logging.getLogger(__name__)
 
 def settlement_notice_message(detail: dict[str, Any], *, resent: bool) -> str:
     supplier = _one_line((detail.get("supplier_information") or {}).get("name"), "식당")
-    company = _one_line((detail.get("business_information") or {}).get("name"), "업체")
+    business = detail.get("business_information") or {}
+    company = _one_line(business.get("name"), "업체")
+    # Branch offices share one name and often one contact: the number tells their statements apart.
+    if branch := _one_line(business.get("sub_biz_no"), ""):
+        company += f" (종사업장 {branch})"
     document = "수정한 정산서" if resent else "정산서"
     return (
         f"[밥대리] {supplier}에서 {company} {document}를 보냈어요.\n\n"

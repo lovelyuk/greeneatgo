@@ -168,10 +168,15 @@ test('식권충전 for an employee of a subsidized company goes into company vou
   expect({ ...state.posts[0].body, idempotency_key: 'x' }).toEqual({ user_id: EMPLOYEE, product_id: PRODUCT, quantity: 2, kind: 'paid', unit_price: 6500, idempotency_key: 'x' });
   const row = page.locator('.voucher-charge-table tbody tr').first();
   await expect(row).toContainText('회사 식권 · 보조상사');
-  // free: the employee pays nothing, the company subsidy is still billed
+  // free (old voucher exchange): nobody is billed, and the question says so
   await form.getByRole('radio', { name: /무료/ }).check();
   await form.getByLabel('식권 매수').fill('1');
-  await expect(form.getByRole('status')).toHaveText('직원 부담 ₩0 · 회사 청구 ₩1,500');
+  await expect(form.getByRole('status')).toHaveText('직원 부담 ₩0 · 회사 청구 ₩0');
+  await expect(form.getByRole('radio', { name: /이전 식권 교환·서비스 \(회사 청구 없음\)/ })).toBeChecked();
+  page.once('dialog', (dialog) => { asked.push(dialog.message()); dialog.dismiss(); });
+  await form.getByRole('button', { name: '추가' }).click();
+  expect(asked[1]).toContain('회사 청구 없음 (이전 식권 교환·서비스)');
+  expect(asked[1]).not.toContain('회사 정산에 들어가요');
   // taking a company charge back says the company charge goes too
   await row.getByRole('button', { name: /회수/ }).click();
   await expect(page.getByRole('dialog', { name: '식권 회수' })).toContainText('회사 청구 ₩3,000도 함께 취소');

@@ -3487,7 +3487,8 @@ function MerchantVoucherCharge({ request }) {
     const own = Number(item?.unit_price ?? 0) - Number(forMember.company_subsidy_amount ?? 0) - Number(forMember.restaurant_subsidy_amount ?? 0);
     return own > 0 ? String(own) : '';
   };
-  const companyCharge = quantityOk ? quantity * companySubsidy : 0;
+  // Free = old voucher exchange or service: nobody is billed (migration 0100).
+  const companyCharge = quantityOk && form.kind === 'paid' ? quantity * companySubsidy : 0;
 
   async function search(event) {
     event.preventDefault();
@@ -3508,7 +3509,7 @@ function MerchantVoucherCharge({ request }) {
     if (!member || !product || !quantityOk || !priceOk || busy) return;
     const label = form.kind === 'paid' ? `유료 · ${companyMode ? '직원 부담 ' : ''}${krw(total)} (1장 ${krw(unitPrice)})` : `무료 지급${companyMode ? ' · 직원 부담 ₩0' : ''}`;
     const message = companyMode
-      ? `${member.name}님(${member.phone})에게 회사(보조금) 식권 ${quantity}장을 넣을까요?\n\n· ${member.company_name ?? '회사'} 보조금 식권 — 앱의 회사 QR로 사용해요\n· ${label}\n· 회사 청구 ${krw(companyCharge)} (1장 ${krw(companySubsidy)}, 구매한 식권처럼 회사 정산에 들어가요)${restaurantSubsidy > 0 ? `\n· 식당 부담 1장 ${krw(restaurantSubsidy)}` : ''}\n· 넣은 뒤에는 바로 사용할 수 있어요.`
+      ? `${member.name}님(${member.phone})에게 회사(보조금) 식권 ${quantity}장을 넣을까요?\n\n· ${member.company_name ?? '회사'} 보조금 식권 — 앱의 회사 QR로 사용해요\n· ${label}\n· ${form.kind === 'free' ? '회사 청구 없음 (이전 식권 교환·서비스)' : `회사 청구 ${krw(companyCharge)} (1장 ${krw(companySubsidy)}, 구매한 식권처럼 회사 정산에 들어가요)${restaurantSubsidy > 0 ? `\n· 식당 부담 1장 ${krw(restaurantSubsidy)}` : ''}`}\n· 넣은 뒤에는 바로 사용할 수 있어요.`
       : `${member.name}님(${member.phone})에게 식권 ${quantity}장을 넣을까요?\n\n· ${label}\n· 넣은 뒤에는 회원이 바로 사용할 수 있어요.`;
     if (!window.confirm(message)) return;
     setBusy(true); setProblem(''); setNotice('');
@@ -3546,7 +3547,7 @@ function MerchantVoucherCharge({ request }) {
     setBusy(true); setProblem(''); setNotice('');
     try {
       await request(`/admin/merchant/voucher-charge/${encodeURIComponent(revoking.order_id)}/revoke`, { method: 'POST', body: JSON.stringify({ reason: revokeReason.trim() }) });
-      setNotice(`${revoking.member_name}님에게 넣은 ${revoking.mode === 'company' ? '회사 식권' : '식권'} ${revoking.quantity}장을 회수했어요.${revoking.mode === 'company' ? ` 회사 청구 ${krw(revoking.company_charge_amount ?? 0)}도 취소됐어요.` : ''}`);
+      setNotice(`${revoking.member_name}님에게 넣은 ${revoking.mode === 'company' ? '회사 식권' : '식권'} ${revoking.quantity}장을 회수했어요.${revoking.mode === 'company' && revoking.company_charge_amount > 0 ? ` 회사 청구 ${krw(revoking.company_charge_amount ?? 0)}도 취소됐어요.` : ''}`);
       setRevoking(null); setRevokeReason(''); setMember(null);
       setReload((value) => value + 1);
     } catch (error) { setProblem(error.message || '회수하지 못했어요.'); }
@@ -3569,12 +3570,12 @@ function MerchantVoucherCharge({ request }) {
           <div><dt>구분</dt><dd>{member.member_type}{member.company_name ? ` · ${member.company_name}` : ''}</dd></div>
           <div><dt>{companyMode ? '회사 식권' : '보유 식권'}</dt><dd><strong>{Number(member.voucher_balance ?? 0).toLocaleString('ko-KR')}장</strong></dd></div>
         </dl>
-        {companyMode && <p className="alert info voucher-charge-company" role="note">회사 보조금 식권으로 들어가요. {member.company_name ?? '회사'} 보조금 계약 직원이라 앱의 회사 QR로 쓰는 회사 식권으로 넣고, 1장마다 회사 보조금 {krw(companySubsidy)}이 구매한 식권처럼 회사에 청구돼요{restaurantSubsidy > 0 ? ` (식당 부담 1장 ${krw(restaurantSubsidy)})` : ''}. 유료 1장 금액은 직원이 낸 돈(기본값 = 상품 단가 − 회사{restaurantSubsidy > 0 ? '·식당' : ''} 부담)입니다. 반납받은 식권만큼 다시 넣을 때 쓰세요.</p>}
+        {companyMode && <p className="alert info voucher-charge-company" role="note">회사 보조금 식권으로 들어가요. {member.company_name ?? '회사'} 보조금 계약 직원이라 앱의 회사 QR로 쓰는 회사 식권으로 넣어요. 유료는 1장마다 회사 보조금 {krw(companySubsidy)}이 구매한 식권처럼 회사에 청구되고{restaurantSubsidy > 0 ? ` (식당 부담 1장 ${krw(restaurantSubsidy)})` : ''}, 무료는 회사에 청구되지 않아요. 유료 1장 금액은 직원이 낸 돈(기본값 = 상품 단가 − 회사{restaurantSubsidy > 0 ? '·식당' : ''} 부담)입니다. 이전 식권을 교환해 줄 때는 무료를 고르세요.</p>}
         {products.length === 0 ? <p className="empty-state">식권 가격의 기준이 되는 판매 상품이 없습니다. 식당 관리 → 판매 상품에서 먼저 등록해 주세요.</p> :
         <form className="voucher-charge-form" aria-label="식권 넣기" onSubmit={charge}>
           <fieldset className="voucher-charge-kind"><legend>구분</legend>
             <label><input type="radio" name="voucher-charge-kind" checked={form.kind === 'paid'} onChange={() => set('kind')('paid')}/><span>유료 <small>{companyMode ? '직원 부담분을 현금·계좌이체로 받음 (매출에 포함)' : '현금·계좌이체로 받음 (매출에 포함)'}</small></span></label>
-            <label><input type="radio" name="voucher-charge-kind" checked={form.kind === 'free'} onChange={() => set('kind')('free')}/><span>무료 <small>{companyMode ? '직원 부담 0원 (회사 보조금은 청구됨)' : '서비스·보상 (매출 아님)'}</small></span></label>
+            <label><input type="radio" name="voucher-charge-kind" checked={form.kind === 'free'} onChange={() => set('kind')('free')}/><span>무료 <small>{companyMode ? '이전 식권 교환·서비스 (회사 청구 없음)' : '이전 식권 교환·서비스 (매출 아님)'}</small></span></label>
           </fieldset>
           <label><span>식권 매수</span><input type="number" min="1" max={maxQuantity} step="1" inputMode="numeric" aria-label="식권 매수" value={form.quantity} onChange={(event) => set('quantity')(event.target.value)}/></label>
           {form.kind === 'paid' && <>
@@ -3599,7 +3600,7 @@ function MerchantVoucherCharge({ request }) {
     </article>
     {revoking && <div className="modal-backdrop" onClick={() => !busy && setRevoking(null)}><section className="invite-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-revoke-title" onClick={(event) => event.stopPropagation()}>
       <h2 id="voucher-revoke-title">식권 회수</h2>
-      <p>{revoking.member_name}님({revoking.member_phone})에게 넣은 식권 {revoking.quantity}장을 모두 회수합니다.{revoking.kind === 'paid' ? ` 이 충전의 ${krw(revoking.amount)}은 매출에서도 빠집니다. 받은 돈은 직접 돌려주셔야 합니다.` : ''}{revoking.mode === 'company' ? ` 회사 식권이라 회사 청구 ${krw(revoking.company_charge_amount ?? 0)}도 함께 취소됩니다.` : ''} 회수한 뒤에는 되돌릴 수 없습니다.</p>
+      <p>{revoking.member_name}님({revoking.member_phone})에게 넣은 식권 {revoking.quantity}장을 모두 회수합니다.{revoking.kind === 'paid' ? ` 이 충전의 ${krw(revoking.amount)}은 매출에서도 빠집니다. 받은 돈은 직접 돌려주셔야 합니다.` : ''}{revoking.mode === 'company' && revoking.company_charge_amount > 0 ? ` 회사 식권이라 회사 청구 ${krw(revoking.company_charge_amount ?? 0)}도 함께 취소됩니다.` : ''} 회수한 뒤에는 되돌릴 수 없습니다.</p>
       <form onSubmit={revoke}><label>회수 사유<input type="text" maxLength={200} autoFocus required aria-label="회수 사유" placeholder="예: 번호를 잘못 입력" value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)}/></label>
         <div className="modal-actions"><button type="button" className="ghost" onClick={() => setRevoking(null)} disabled={busy}>취소</button><button type="submit" className="primary" disabled={busy || revokeReason.trim().length < 2}>{busy ? '회수 중…' : '회수'}</button></div></form>
     </section></div>}

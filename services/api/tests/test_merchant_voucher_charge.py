@@ -1,4 +1,6 @@
 """식권충전: member lookup, charge, list and revoke through the API (the database part is in the postgres test)."""
+import hashlib
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -183,3 +185,27 @@ def test_charge_list_marks_company_vouchers(harness):
     assert (company["mode"], company["company_name"], company["unit_price"], company["amount"], company["company_subsidy_amount"],
             company["company_charge_amount"]) == ("company", "보조상사", 500, 1000, 1500, 3000)
     assert (personal["mode"], personal["company_name"], personal["company_charge_amount"]) == ("personal", None, 0)
+
+
+def test_a_second_charge_within_a_minute_is_asked_about_first(harness):
+    client, state, _ = harness
+    body = {"user_id": MEMBER, "product_id": PRODUCT, "quantity": 3, "kind": "paid", "unit_price": 8000, "idempotency_key": "key-00000002"}
+    state["orders"] = [{"order_id": ORDER, "voucher_count": 4, "payment_method": "MANUAL_FREE", "created_at": "2026-12-24T00:00:00+00:00"}]
+    before = datetime.now(timezone.utc)
+    response = client.post(URL, json=body, headers=AUTH)
+    assert response.status_code == 409 and response.json()["detail"] == {
+        "code": "RECENT_CHARGE", "message": "1분 안에 이 회원에게 무료 식권 4장을 이미 넣었어요"}
+    assert state["rpc"] == []
+    asked = [params for table, params in state["calls"] if table == "payment_orders"][-1]
+    assert (asked["merchant_id"], asked["user_id"], asked["status"]) == (f"eq.{MERCHANT}", f"eq.{MEMBER}", "eq.done")   # a revoked one does not count
+    since = datetime.fromisoformat(asked["created_at"].removeprefix("gte.").replace("Z", "+00:00"))
+    assert 59 <= (before - since).total_seconds() <= 61
+    # Confirmed by the admin: charged, and the flag never reaches the database.
+    assert client.post(URL, json={**body, "confirm_repeat": True}, headers=AUTH).status_code == 201
+    assert len(state["rpc"]) == 1 and "confirm_repeat" not in str(state["rpc"][-1][1])
+    # The same request sent again (lost answer) is not a second charge: the database answers with the stored one.
+    own = "GE-M-" + hashlib.md5(f"{MERCHANT}:key-00000002".encode()).hexdigest()[:20].upper()
+    state["orders"].insert(0, {**state["orders"][0], "order_id": own})
+    assert client.post(URL, json=body, headers=AUTH).status_code == 201
+    state["orders"] = []
+    assert client.post(URL, json=body, headers=AUTH).status_code == 201

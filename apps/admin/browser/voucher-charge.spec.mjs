@@ -176,3 +176,53 @@ test('식권충전 for an employee of a subsidized company goes into company vou
   await row.getByRole('button', { name: /회수/ }).click();
   await expect(page.getByRole('dialog', { name: '식권 회수' })).toContainText('회사 청구 ₩3,000도 함께 취소');
 });
+
+test('식권충전 again to the same member within a minute asks first, also after a reload', async ({ page, context }) => {
+  const { state } = await open(page, context);
+  // The server's rule: a recent charge is refused until the admin confirms.
+  await page.route('**/api-fixture/admin/merchant/voucher-charge', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON();
+    if (state.posts.some((post) => post.charged) && !body.confirm_repeat) {
+      state.posts.push({ body, refused: true });
+      return route.fulfill({ status: 409, json: { detail: { code: 'RECENT_CHARGE', message: '1분 안에 이 회원에게 무료 식권 1장을 이미 넣었어요' } } });
+    }
+    state.posts.push({ body, charged: true });
+    return route.fulfill({ status: 201, json: { ok: true, data: { order_id: 'GE-M-00000000000000000009', quantity: body.quantity, duplicate: false, balance: 3, mode: 'personal' } } });
+  });
+  const form = page.getByRole('form', { name: '식권 넣기' });
+  const find = async () => {
+    await page.getByRole('navigation', { name: '식당 관리자 메뉴' }).getByRole('button', { name: '식권충전', exact: true }).click();
+    await page.getByRole('form', { name: '회원 조회' }).getByLabel('휴대폰 번호').fill('010-1234-5678');
+    await page.getByRole('form', { name: '회원 조회' }).getByRole('button', { name: '조회' }).click();
+    await form.getByRole('radio', { name: /무료/ }).check();
+  };
+  const press = async (...answers) => {
+    const asked = [];
+    const answer = (dialog) => { asked.push(dialog.message()); return answers[asked.length - 1] ? dialog.accept() : dialog.dismiss(); };
+    page.on('dialog', answer);
+    await form.getByRole('button', { name: '추가' }).click();
+    await expect.poll(() => asked.length).toBe(answers.length);
+    await expect(form.getByRole('button', { name: '추가' })).toBeEnabled();
+    page.off('dialog', answer);
+    return asked;
+  };
+  const charged = () => state.posts.filter((post) => post.charged).length;
+  await find();
+  expect(await press(true)).toHaveLength(1);      // the first charge: only the usual question
+  expect(charged()).toBe(1);
+
+  await page.reload();
+  await find();
+  const asked = await press(true, false);         // warned, declined
+  expect(asked[1]).toContain('중복 충전 확인');
+  expect(asked[1]).toContain('무료 식권 1장을 이미 넣었어요');
+  expect(charged()).toBe(1);
+  await expect(page.getByRole('status').filter({ hasText: '추가로 넣지 않았어요' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await press(true, true);                        // warned, wanted: the same request with the confirmation
+  expect(charged()).toBe(2);
+  const [refused, sent] = state.posts.slice(-2);
+  expect(sent.body).toEqual({ ...refused.body, confirm_repeat: true });
+});

@@ -3506,10 +3506,22 @@ function MerchantVoucherCharge({ request }) {
     setBusy(true); setProblem(''); setNotice('');
     keyRef.current ??= crypto.randomUUID();
     try {
-      const result = await request('/admin/merchant/voucher-charge', { method: 'POST', body: JSON.stringify({
+      const send = (extra = {}) => request('/admin/merchant/voucher-charge', { method: 'POST', body: JSON.stringify({
         user_id: member.user_id, product_id: product.id, quantity, kind: form.kind,
         ...(form.kind === 'paid' ? { unit_price: unitPrice } : {}), ...(form.memo.trim() ? { memo: form.memo.trim() } : {}),
-        idempotency_key: keyRef.current }) });
+        idempotency_key: keyRef.current, ...extra }) });
+      let result;
+      try { result = await send(); }
+      catch (error) {
+        // Charged within the last minute (perhaps a slow answer or a reload): ask before a second charge.
+        if (error.code !== 'RECENT_CHARGE') throw error;
+        if (!window.confirm(`⚠ 중복 충전 확인\n\n${error.message}.\n${member.name}님(${member.phone})에게 ${quantity}장을 또 넣을까요?\n\n실수로 다시 눌렀다면 ‘취소’를 눌러 주세요.`)) {
+          setNotice('추가로 넣지 않았어요. 앞서 넣은 식권은 아래 충전 내역에서 확인해 주세요.');
+          setReload((value) => value + 1);
+          return;
+        }
+        result = await send({ confirm_repeat: true });
+      }
       keyRef.current = null;
       setNotice(result.mode === 'company'
         ? `${member.name}님에게 회사(보조금) 식권 ${quantity}장을 넣었어요. 회사 식권 ${Number(result.balance ?? 0).toLocaleString('ko-KR')}장 · 회사 청구 ${krw(result.company_charge_amount ?? 0)}`

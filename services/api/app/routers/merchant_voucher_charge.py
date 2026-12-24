@@ -10,7 +10,9 @@ a subsidized order (pay_type 'subsidized') carrying the contract's company / res
 the app's company QR (consume_subsidized_voucher) and billed to the company like a bought subsidized voucher.
 paid = what the employee paid (default: product price - company - restaurant subsidy), free = the employee paid 0.
 """
+import hashlib
 import re
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -26,6 +28,7 @@ router = APIRouter(prefix="/admin/merchant/voucher-charge", tags=["merchant-admi
 
 MANUAL_METHODS = ("MANUAL_PAID", "MANUAL_FREE")
 MAX_QUANTITY = 100
+REPEAT_WINDOW_SECONDS = 60
 _PHONE = re.compile(r"^01[016789]\d{7,8}$")
 _RPC_ERRORS = {
     "INVALID_QUANTITY": (422, f"식권은 한 번에 1~{MAX_QUANTITY}장까지 넣을 수 있어요"),
@@ -243,6 +246,28 @@ class ChargeRequest(BaseModel):
     unit_price: int | None = Field(default=None, ge=1, le=1_000_000)
     memo: str | None = Field(default=None, max_length=200)
     idempotency_key: str = Field(min_length=8, max_length=80)
+    confirm_repeat: bool = False      # the admin saw RECENT_CHARGE and wants a second charge
+
+
+def _ask_before_repeat(repo: JoinRepository, merchant_id: str, payload: ChargeRequest) -> None:
+    """Refuse once when this member was charged here within the last minute, so the admin is asked.
+
+    The key alone does not cover it: a page reload or a new member lookup after a slow answer makes a new key.
+    A resend of the same request (same key) goes through: the DB function answers with the stored charge.
+    """
+    now = datetime.now(timezone.utc)
+    rows = repo.client.rest_get("payment_orders", {
+        "select": "order_id,voucher_count,payment_method,created_at", "merchant_id": f"eq.{merchant_id}",
+        "user_id": f"eq.{payload.user_id}", "payment_method": f"in.({','.join(MANUAL_METHODS)})", "status": "eq.done",
+        "created_at": f"gte.{(now - timedelta(seconds=REPEAT_WINDOW_SECONDS)).strftime('%Y-%m-%dT%H:%M:%SZ')}",
+        "order": "created_at.desc", "limit": "20",
+    })
+    # Same formula as merchant_manual_voucher_charge (0095).
+    digest = hashlib.md5(f"{merchant_id}:{payload.idempotency_key}".encode("utf-8"), usedforsecurity=False).hexdigest()
+    if not rows or any(row.get("order_id") == f"GE-M-{digest[:20].upper()}" for row in rows):
+        return
+    kind = "유료" if str(rows[0].get("payment_method")).upper() == "MANUAL_PAID" else "무료"
+    raise _error(409, "RECENT_CHARGE", f"1분 안에 이 회원에게 {kind} 식권 {int(rows[0].get('voucher_count') or 0)}장을 이미 넣었어요")
 
 
 @router.post("", status_code=201)
@@ -253,6 +278,8 @@ def voucher_charge(payload: ChargeRequest, token: str = Depends(bearer_token)):
         actor, merchant_id = _merchant_admin(repo, token)
         if payload.kind == "paid" and payload.unit_price is None:
             raise _error(422, "INVALID_UNIT_PRICE", _RPC_ERRORS["INVALID_UNIT_PRICE"][1])
+        if not payload.confirm_repeat:
+            _ask_before_repeat(repo, merchant_id, payload)
         result = repo.client.rpc("merchant_manual_voucher_charge", {
             "p_actor_id": actor.id, "p_merchant_id": merchant_id, "p_user_id": str(payload.user_id),
             "p_product_id": str(payload.product_id), "p_quantity": payload.quantity, "p_kind": payload.kind,

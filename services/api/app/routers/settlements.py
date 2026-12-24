@@ -24,6 +24,7 @@ from app.services.popbill_service import (
     safe_provider_code,
     safe_provider_message,
 )
+from app.services.settlement_notice import notify_settlement_sent
 from app.services.settlement_documents import (
     XLSX_MEDIA_TYPE,
     build_settlement_html,
@@ -532,11 +533,16 @@ def merchant_send(settlement_id: UUID, token: str = Depends(bearer_token), repo:
     actor = _actor(repo, token, "merchant_admin")
     assert actor.merchant_id is not None
     try:
-        if repo.merchant_detail(settlement_id, actor.merchant_id) is None:
+        detail = repo.merchant_detail(settlement_id, actor.merchant_id)
+        if detail is None:
             raise _error(404, "SETTLEMENT_NOT_FOUND", "정산을 찾을 수 없어요")
-        return {"ok": True, "data": _public(repo.send(actor, settlement_id)), "error": None}
+        result = repo.send(actor, settlement_id)
     except SupabaseHttpError as exc:
         raise _rpc_error(exc) from exc
+    # A repeated press finds it already sent (idempotent): no second text.
+    notice = None if result.get("idempotent") else notify_settlement_sent(
+        detail, resent=detail.get("settlement_status") == "revising")
+    return {"ok": True, "data": {**_public(result), "sms_notice": notice}, "error": None}
 
 
 @merchant_router.post("/{settlement_id}/begin-revision")

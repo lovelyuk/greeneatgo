@@ -1815,6 +1815,14 @@ function SettlementV2Empty({ text = '내역이 없습니다' }) {
   return <div className="settlement-v2-empty" role="status"><FileText size={32}/><strong>{text}</strong></div>;
 }
 
+// What happened to the text to the company contact, added to "정산서를 발송했습니다."
+function settlementSmsNote(notice) {
+  if (!notice) return '';
+  if (notice.status === 'sent') return ` 업체 담당자(${notice.phone})에게 안내 문자를 보냈습니다.`;
+  if (notice.status === 'no_mobile') return ' 등록된 담당자 휴대폰 번호가 없어 안내 문자는 보내지 못했습니다. 업체에 직접 알려 주세요.';
+  return ' 안내 문자는 보내지 못했습니다. 업체에 직접 알려 주세요.';
+}
+
 function SettlementV2Screen({ viewer, token, companyProfile = null, onCompanyInfo = null }) {
   const isMerchant = viewer === 'merchant';
   const { rows: loadedRows, error: loadError, warning: loadWarning, loading, reload, clearMessages, setRows } = useSettlementV2Rows(token, isMerchant);
@@ -2001,13 +2009,13 @@ function SettlementV2Screen({ viewer, token, companyProfile = null, onCompanyInf
     if (!selected || !isMerchant || pendingAction) return;
     setPendingAction(action); setActionError('');
     try {
-      await apiFetch(`/admin/merchant/settlements/${encodeURIComponent(selected.id)}/${action}`, token, { method: 'POST', body: '{}' });
+      const result = await apiFetch(`/admin/merchant/settlements/${encodeURIComponent(selected.id)}/${action}`, token, { method: 'POST', body: '{}' });
       const message = action === 'begin-revision'
         ? '정산서 수정 검토를 시작했습니다. 검토 후 업체에 정산서를 재발송해 주세요.'
         : selected.settlement_status === 'revising'
           ? '수정 검토한 정산서를 업체에 재발송했습니다.'
           : '정산서를 업체에 발송했습니다.';
-      await refreshAfterAction(message);
+      await refreshAfterAction(message + settlementSmsNote(result?.sms_notice));
     } catch (workflowError) { setActionError(workflowError.message); }
     finally { setPendingAction(''); }
   }

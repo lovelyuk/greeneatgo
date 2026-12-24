@@ -22,6 +22,7 @@ async function setup(page, context, { role = 'merchant_admin', status = 'dispute
       { id: 2, event_type: 'company_disputed', payload: { reason: REASON }, created_at: '2026-12-02T02:30:00+00:00' },
     ],
     posts: [],
+    sms: { status: 'sent', phone: '010****5678' },
   };
   const detail = () => {
     const total = state.transactions.reduce((sum, row) => sum + row.total_amount, 0);
@@ -52,7 +53,7 @@ async function setup(page, context, { role = 'merchant_admin', status = 'dispute
           cancel_reason: route.request().postDataJSON().reason, tx_code: `CX-${id}`,
           supply_amount: -8000, vat_amount: -800, total_amount: -8800 });
       }
-      return route.fulfill({ json: { ok: true, data: { settlement: detail(), idempotent: false } } });
+      return route.fulfill({ json: { ok: true, data: { settlement: detail(), idempotent: false, ...(path.endsWith('/send') ? { sms_notice: state.sms } : {}) } } });
     }
     if (path.endsWith('/popbill-readiness')) return route.fulfill({ json: { ok: true, data: {} } });
     if (path.endsWith(`/${SID}`)) return route.fulfill({ json: { ok: true, data: detail() } });
@@ -96,12 +97,24 @@ test('restaurant sees the dispute reason, cancels the wrong meal and resends', a
   await expect(page.getByRole('button', { name: /거래 취소/ })).toHaveCount(2);
 
   await page.getByRole('button', { name: '업체에 정산서 재발송' }).click();
-  await expect(page.getByText('수정 검토한 정산서를 업체에 재발송했습니다.')).toBeVisible();
+  await expect(page.getByText('수정 검토한 정산서를 업체에 재발송했습니다. 업체 담당자(010****5678)에게 안내 문자를 보냈습니다.')).toBeVisible();
   // Sent again: read-only, and the old dispute banner is gone.
   await expect(page.getByRole('button', { name: /거래 취소/ })).toHaveCount(0);
   await expect(banner).toHaveCount(0);
   expect(state.posts.map((post) => post.path.split('/').at(-1))).toEqual(['begin-revision', 'cancel', 'send']);
 });
+
+for (const [status, text] of [['no_mobile', '등록된 담당자 휴대폰 번호가 없어'], ['failed', '안내 문자는 보내지 못했습니다. 업체에 직접']]) {
+  test(`a statement that was sent without a text says so (${status})`, async ({ page, context }) => {
+    const state = await setup(page, context, { status: 'draft' });
+    state.sms = { status, phone: null };
+    await page.getByRole('navigation', { name: '식당 관리자 메뉴' }).getByRole('button', { name: '매출 정산' }).click();
+    await page.getByRole('button', { name: /2026-11 합성테크 정산서 상세 보기/ }).click();
+    await page.getByRole('button', { name: '업체에 정산서 발송', exact: true }).click();
+    const notice = page.getByRole('status').filter({ hasText: '정산서를 업체에 발송했습니다.' });
+    await expect(notice).toContainText(text);
+  });
+}
 
 test('company sees its own dispute reason but no cancel controls', async ({ page, context }) => {
   await setup(page, context, { role: 'company_admin', status: 'revising' });

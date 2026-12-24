@@ -1623,7 +1623,7 @@ def payment_history(date_: str = Query(alias="date"), granularity: str = Query(p
             start, end, pattern = _analytics_bounds(selected, granularity)
         start_iso, end_iso = start.astimezone(timezone.utc).isoformat(), end.astimezone(timezone.utc).isoformat()
         txs = _paged_get(repo, "meal_transactions", {
-            "select": "id,user_id,company_id,amount,kind,pay_type,voucher_id,is_demo,settlement_total_amount,flags,created_at", "merchant_id": f"eq.{merchant_id}",
+            "select": "id,user_id,company_id,amount,company_subsidy_amount,kind,pay_type,voucher_id,is_demo,settlement_total_amount,flags,created_at", "merchant_id": f"eq.{merchant_id}",
             "and": f"(created_at.gte.{start_iso},created_at.lt.{end_iso})", "order": "created_at.desc",
         })
         payments = _paged_get(repo, "payment_orders", {

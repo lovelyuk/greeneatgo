@@ -14,12 +14,13 @@ export function paymentMethodLabel(item = {}) {
 
 // 실시간 매출 → 거래내역: what one meal is worth on this list (user decision 2026-12-24).
 // Meals paid for beforehand (일반 식권, 선구매) are worth 0 here: the money is in 결제 · 환불 or the prepurchase.
-// 장부 and 보조금 keep the amount recorded on the meal; an exchanged (free) voucher is recorded as 0.
+// 장부 shows the meal amount. 보조금 shows only what the company pays (not the whole voucher price);
+// an exchanged (free) voucher has a company subsidy of 0.
 export function transactionDisplay(item = {}) {
   const raw = Math.abs(Number(item.amount ?? item.total ?? 0)) || 0;
   const reversed = ['refund', 'cancel'].includes(item.kind);
   const worth = (label, tone, amount) => ({ label, tone, amount, signed: reversed ? -amount : amount });
-  if (item.pay_type === 'subsidized') return worth('보조금', 'subsidized', raw);
+  if (item.pay_type === 'subsidized') return worth('보조금', 'subsidized', Math.abs(Number(item.company_subsidy_amount ?? 0)) || 0);
   if (item.pay_type === 'ledger' && item.company_name !== '일반 고객') {
     return item.flags?.prepurchase ? worth('선구매', 'prepurchase', 0) : worth('장부', 'ledger', raw);
   }

@@ -24,6 +24,8 @@ export function transactionDisplay(item = {}) {
   if (item.pay_type === 'ledger' && item.company_name !== '일반 고객') {
     return item.flags?.prepurchase ? worth('선구매', 'prepurchase', 0) : worth('장부', 'ledger', raw);
   }
+  // A company's employee who paid with a voucher of their own: the row names the company, which pays nothing.
+  if (item.pay_type === 'voucher' && item.company_name && item.company_name !== '일반 고객') return worth('개인 식권', 'voucher', 0);
   return worth(item.is_bonus ? '일반 (보너스)' : '일반', 'voucher', 0);
 }
 

@@ -121,6 +121,22 @@ def _subsidy_contract(repo: JoinRepository, member: dict, merchant_id: str) -> d
     return rows[0] if rows and rows[0].get("subsidy_enabled") else None
 
 
+def find_member(repo: JoinRepository, phone: str) -> dict:
+    """The one active member with this whole phone number (식권충전 and 식권환불)."""
+    digits = _digits(phone)
+    if not _PHONE.fullmatch(digits):
+        raise _error(422, "INVALID_PHONE", "휴대폰 번호를 끝까지 입력해 주세요 (예: 01012345678)")
+    rows = repo.client.rest_get("app_users", {
+        "select": "id,display_name,phone,role,status,company_id", "phone": f"eq.{digits}",
+        "role": "in.(customer,employee)", "status": "eq.active", "limit": "2",
+    })
+    if not rows:
+        raise _error(404, "MEMBER_NOT_FOUND", "이 번호로 가입한 회원이 없어요. 앱에서 먼저 가입해야 해요")
+    if len(rows) > 1:
+        raise _error(409, "MEMBER_AMBIGUOUS", "같은 번호의 회원이 여러 명이라 처리할 수 없어요. 고객센터에 문의해 주세요")
+    return rows[0]
+
+
 def _charge_row(order: dict, users: dict[str, dict], used: dict[str, int], companies: dict[str, str] | None = None) -> dict:
     companies = companies or {}
     manual = (order.get("provider_response") or {}).get("manual") or {}
@@ -201,18 +217,7 @@ def voucher_charge_member(phone: str = Query(min_length=9, max_length=20), token
 
     def run():
         _, merchant_id = _merchant_admin(repo, token)
-        digits = _digits(phone)
-        if not _PHONE.fullmatch(digits):
-            raise _error(422, "INVALID_PHONE", "휴대폰 번호를 끝까지 입력해 주세요 (예: 01012345678)")
-        rows = repo.client.rest_get("app_users", {
-            "select": "id,display_name,phone,role,status,company_id", "phone": f"eq.{digits}",
-            "role": "in.(customer,employee)", "status": "eq.active", "limit": "2",
-        })
-        if not rows:
-            raise _error(404, "MEMBER_NOT_FOUND", "이 번호로 가입한 회원이 없어요. 앱에서 먼저 가입해야 해요")
-        if len(rows) > 1:
-            raise _error(409, "MEMBER_AMBIGUOUS", "같은 번호의 회원이 여러 명이라 넣을 수 없어요. 고객센터에 문의해 주세요")
-        member = rows[0]
+        member = find_member(repo, phone)
         company = None
         if member.get("company_id"):
             found = repo.client.rest_get("companies", {"select": "name", "id": f"eq.{member['company_id']}", "limit": "1"})

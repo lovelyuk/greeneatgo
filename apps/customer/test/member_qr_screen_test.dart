@@ -40,7 +40,8 @@ void main() {
     expect(find.byType(QrImageView), findsOneWidget);
     expect(loads, 1);
     expect(find.textContaining('초 후 새 QR로 바뀌어요'), findsOneWidget);
-    expect(qr.size, 240);
+    expect(qr.size, greaterThan(270), reason: 'fills the card on a 360 wide phone');
+    expect(tester.takeException(), isNull);
 
     balance = 4; // counter redeemed one voucher
     for (var i = 0; i < 6; i++) {
@@ -144,6 +145,7 @@ void main() {
 
     // The camera fallback takes the chosen quantity along.
     await tester.ensureVisible(find.byKey(const ValueKey('scan-store-qr-button')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('scan-store-qr-button')));
     expect(scanned, 3);
 

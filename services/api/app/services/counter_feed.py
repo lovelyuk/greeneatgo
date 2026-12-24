@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from app.repositories.supabase_http import SupabaseHttpError
+from app.services.names import masked_name
 from app.services.subsidy_charge import without_subsidy_charges
 
 KST = timezone(timedelta(hours=9))
@@ -80,7 +81,7 @@ def load(client, merchant_id: str, now: datetime | None = None) -> dict:
         "app_users", {"select": "id,display_name", "id": f"in.({','.join(ids)})"})} if ids else {}
     items = [{
         "id": use["id"], "at": use["at"], "kind": use["kind"], "quantity": use["quantity"],
-        "name": "영수증 식권" if use["kind"] == "kiosk" else (names.get(use["user_id"]) or "회원"),
+        "name": "영수증 식권" if use["kind"] == "kiosk" else (masked_name(names.get(use["user_id"])) or "회원"),
         **({"receipt_tail": use["receipt_tail"]} if use["kind"] == "kiosk" else {}),
     } for use in shown]
     return {"items": items, "today_count": len(uses), "today_meals": sum(use["quantity"] for use in uses)}

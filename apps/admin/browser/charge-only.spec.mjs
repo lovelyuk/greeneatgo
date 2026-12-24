@@ -4,7 +4,7 @@ import { adminFixtureData } from './admin-fixture.mjs';
 // /charge: the 식권충전 screen alone. Same login and same server calls as 식당 관리 → 식권충전, nothing else on the page.
 const MEMBER = '66666666-6666-4666-8666-666666666666';
 const PRODUCT = '77777777-7777-4777-8777-777777777777';
-const row = (n, extra = {}) => ({ order_id: `GE-M-0000000000000000000${n}`, created_at: '2026-12-18T03:00:00+00:00', kind: 'paid', member_name: '김*늘', member_phone: '010-****-5678',
+const row = (n, extra = {}) => ({ order_id: `GE-M-0000000000000000000${n}`, created_at: '2026-12-18T03:00:00+00:00', kind: 'paid', member_name: '김하늘', member_phone: '010-****-5678',
   quantity: 3, used_count: 0, unit_price: 8000, amount: 24000, memo: '계좌이체', charged_by: '사장님', status: 'active', revoke_reason: null, revoked_at: null, can_revoke: true, ...extra });
 
 async function open(page, context, role = 'merchant_admin') {
@@ -30,7 +30,7 @@ async function open(page, context, role = 'merchant_admin') {
         state.items = [row(9, { quantity: body.quantity, kind: body.kind, unit_price: body.unit_price ?? 0, amount: (body.unit_price ?? 0) * body.quantity, memo: body.memo ?? null }), ...state.items];
         return route.fulfill({ status: 201, json: { ok: true, data: { order_id: 'GE-M-00000000000000000009', quantity: body.quantity, duplicate: false, balance: state.balance, mode: 'personal', company_charge_amount: 0 } } });
       }
-      if (path.endsWith('/member')) return route.fulfill({ json: { ok: true, data: { user_id: MEMBER, name: '김*늘', phone: '010-****-5678', member_type: '개인 회원', company_name: null, voucher_balance: state.balance, charge_mode: 'personal', company_subsidy_amount: 0, restaurant_subsidy_amount: 0 } } });
+      if (path.endsWith('/member')) return route.fulfill({ json: { ok: true, data: { user_id: MEMBER, name: '김하늘', phone: '010-****-5678', member_type: '개인 회원', company_name: null, voucher_balance: state.balance, charge_mode: 'personal', company_subsidy_amount: 0, restaurant_subsidy_amount: 0 } } });
       return route.fulfill({ json: { ok: true, data: { products: [{ id: PRODUCT, name: '1장', unit_price: 8000 }], items: state.items, max_quantity: 100 } } });
     }
     return route.fulfill({ json: { ok: true, data: data[path] ?? { items: [] } } });
@@ -55,7 +55,7 @@ test('/charge shows only 식권충전 after the restaurant-admin login, and char
   const search = page.getByRole('form', { name: '회원 조회' });
   await search.getByLabel('휴대폰 번호').fill('010-1234-5678');
   await search.getByRole('button', { name: '조회' }).click();
-  await expect(page.getByLabel('조회한 회원')).toContainText('김*늘');
+  await expect(page.getByLabel('조회한 회원')).toContainText('김하늘');
   const form = page.getByRole('form', { name: '식권 넣기' });
   await form.getByRole('radio', { name: /무료/ }).check();
   page.once('dialog', (dialog) => dialog.accept());            // the same "넣을까요?" question as on the admin page
@@ -103,7 +103,7 @@ test('/charge on a phone: no sideways scrolling, history as cards, thumb-sized c
   const search = page.getByRole('form', { name: '회원 조회' });
   await search.getByLabel('휴대폰 번호').fill('010-1234-5678');
   await search.getByRole('button', { name: '조회' }).click();
-  await expect(page.getByLabel('조회한 회원')).toContainText('김*늘');
+  await expect(page.getByLabel('조회한 회원')).toContainText('김하늘');
   const seen = await page.evaluate(() => {
     const wrap = document.querySelector('.charge-only .table-wrap');
     const box = (el) => el.getBoundingClientRect();

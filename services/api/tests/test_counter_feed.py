@@ -44,7 +44,7 @@ class CounterFeedTests(unittest.TestCase):
         client = _Client([_row(3, "u-b", T2), _row(2, "u-b", T2), _row(4, "u-b", T2), _row(1, "u-a", T1, pay="ledger")],
                          users={"u-a": "김구매", "u-b": "이손님"})
         data = counter_feed.load(client, "m-1")
-        self.assertEqual([(i["name"], i["quantity"], i["kind"]) for i in data["items"]], [("이손님", 3, "voucher"), ("김구매", 1, "ledger")])
+        self.assertEqual([(i["name"], i["quantity"], i["kind"]) for i in data["items"]], [("이*님", 3, "voucher"), ("김*매", 1, "ledger")])
         self.assertEqual(data["items"][0]["id"], "tx-2")                       # stable whatever the row order
         self.assertEqual((data["today_count"], data["today_meals"]), (2, 4))
 
@@ -62,7 +62,7 @@ class CounterFeedTests(unittest.TestCase):
         client = _Client([_row(1, "u-a", T1), _row(2, "u-a", T3)], receipts=[{"id": "r-1", "receipt_id": "6b24a71c73875101f78bc93f", "redeemed_at": T2}], users={"u-a": "김구매"})
         data = counter_feed.load(client, "m-1")
         self.assertEqual([(i["id"], i["kind"], i["name"]) for i in data["items"]],
-                         [("tx-2", "voucher", "김구매"), ("kiosk-r-1", "kiosk", "영수증 식권"), ("tx-1", "voucher", "김구매")])
+                         [("tx-2", "voucher", "김*매"), ("kiosk-r-1", "kiosk", "영수증 식권"), ("tx-1", "voucher", "김*매")])
         self.assertEqual(data["items"][1]["receipt_tail"], "8bc93f")
         self.assertNotIn("receipt_tail", data["items"][0])
 
@@ -95,7 +95,7 @@ class CounterFeedRouteTests(unittest.TestCase):
         repo_class.return_value.client = client
         with patch("app.routers.merchant_admin._merchant_admin", return_value=({"id": "admin"}, "m-9")):
             data = counter_feed_route("token")["data"]
-        self.assertEqual(data["items"][0]["name"], "김구매")
+        self.assertEqual(data["items"][0]["name"], "김*매")
         self.assertEqual(client.calls[0][1]["merchant_id"], "eq.m-9")
 
     def test_anyone_else_is_refused_and_nothing_is_read(self, repo_class):

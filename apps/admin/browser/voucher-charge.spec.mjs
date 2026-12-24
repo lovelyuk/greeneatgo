@@ -5,7 +5,7 @@ import { adminLogin } from './admin-fixture.mjs';
 const MEMBER = '66666666-6666-4666-8666-666666666666';
 const PRODUCT = '77777777-7777-4777-8777-777777777777';
 const EMPLOYEE = '88888888-8888-4888-8888-888888888888';
-const charge = (n, extra = {}) => ({ order_id: `GE-M-0000000000000000000${n}`, created_at: '2026-12-16T03:00:00+00:00', kind: 'paid', member_name: '김*늘', member_phone: '010-****-5678',
+const charge = (n, extra = {}) => ({ order_id: `GE-M-0000000000000000000${n}`, created_at: '2026-12-16T03:00:00+00:00', kind: 'paid', member_name: '김하늘', member_phone: '010-****-5678',
   quantity: 3, used_count: 0, unit_price: 8000, amount: 24000, memo: '계좌이체', charged_by: '사장님', status: 'active', revoke_reason: null, revoked_at: null, can_revoke: true, ...extra });
 
 async function open(page, context) {
@@ -30,10 +30,10 @@ async function open(page, context) {
     }
     if (path.endsWith('/member')) {
       state.lookups.push(url.searchParams.get('phone'));
-      if (url.searchParams.get('phone') === '01077778888') return route.fulfill({ json: { ok: true, data: { user_id: EMPLOYEE, name: '박*원', phone: '010-****-8888',
+      if (url.searchParams.get('phone') === '01077778888') return route.fulfill({ json: { ok: true, data: { user_id: EMPLOYEE, name: '박직원', phone: '010-****-8888',
         member_type: '보조금 회사 직원', company_name: '보조상사', voucher_balance: state.companyBalance, charge_mode: 'company', company_subsidy_amount: 1500, restaurant_subsidy_amount: 0 } } });
       if (url.searchParams.get('phone') !== '01012345678') return route.fulfill({ status: 404, json: { detail: { code: 'MEMBER_NOT_FOUND', message: '이 번호로 가입한 회원이 없어요. 앱에서 먼저 가입해야 해요' } } });
-      return route.fulfill({ json: { ok: true, data: { user_id: MEMBER, name: '김*늘', phone: '010-****-5678', member_type: '개인 회원', company_name: null, voucher_balance: state.balance, charge_mode: 'personal', company_subsidy_amount: 0, restaurant_subsidy_amount: 0 } } });
+      return route.fulfill({ json: { ok: true, data: { user_id: MEMBER, name: '김하늘', phone: '010-****-5678', member_type: '개인 회원', company_name: null, voucher_balance: state.balance, charge_mode: 'personal', company_subsidy_amount: 0, restaurant_subsidy_amount: 0 } } });
     }
     return route.fulfill({ json: { ok: true, data: { products: [{ id: PRODUCT, name: '1장', unit_price: 8000 }, { id: 'p10', name: '10장 묶음', unit_price: 7500 }], items: state.items, max_quantity: 100 } } });
   });
@@ -66,7 +66,7 @@ test('식권충전 sits under the logout button after a divider and charges a me
   await search.getByLabel('휴대폰 번호').fill('010-1234-5678');
   await search.getByRole('button', { name: '조회' }).click();
   const member = page.getByLabel('조회한 회원');
-  await expect(member).toContainText('김*늘');
+  await expect(member).toContainText('김하늘');
   await expect(member).toContainText('010-****-5678');
   await expect(member).toContainText('2장');
   expect(state.lookups.at(-1)).toBe('01012345678');
@@ -220,7 +220,7 @@ test('식권충전 again to the same member within a minute asks first, also aft
   await page.reload();
   await find();
   const asked = await press(true, false);         // warned, declined
-  expect(asked[1]).toBe('⚠️ 중복 충전 확인\n식권 4장을 이미 넣었어요.\n김*늘님(010-****-5678)에게 1장을 또 넣을까요?');
+  expect(asked[1]).toBe('⚠️ 중복 충전 확인\n식권 4장을 이미 넣었어요.\n김하늘님(010-****-5678)에게 1장을 또 넣을까요?');
   expect(charged()).toBe(1);
   await expect(page.getByRole('status').filter({ hasText: '추가로 넣지 않았어요' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);

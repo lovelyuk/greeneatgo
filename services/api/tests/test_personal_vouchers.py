@@ -173,7 +173,7 @@ class MemberQrSourceTests(unittest.TestCase):
         code, _ = meal_qr.issue(USER, SECRET, personal=True)
         out = redeem_member_qr(MemberQrRedeemRequest(code=code), "bearer")["data"]
         self.assertEqual(repo.client.rpc.call_args.args[0], "consume_voucher")
-        self.assertEqual((out["pay_type"], out["remaining"], out["member_name"]), ("voucher", 0, "김직원"))
+        self.assertEqual((out["pay_type"], out["remaining"], out["member_name"]), ("voucher", 0, "김*원"))
 
 
 @patch("app.routers.voucher_products.get_settings", return_value=SETTINGS)

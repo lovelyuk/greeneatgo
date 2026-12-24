@@ -73,11 +73,9 @@ def _digits(phone: str) -> str:
     return digits
 
 
-def _masked_name(name: str | None) -> str:
-    text = (name or "").strip()
-    if len(text) <= 1:
-        return text or "이름 없음"
-    return text[0] + "*" * (len(text) - 2) + (text[-1] if len(text) > 2 else "*")
+def _member_name(name: str | None) -> str:
+    """In full: the admin must see whose wallet this is (user decision 2026-12-24). Only the phone is masked."""
+    return (name or "").strip() or "이름 없음"
 
 
 def _masked_phone(phone: str | None) -> str:
@@ -137,7 +135,7 @@ def _charge_row(order: dict, users: dict[str, dict], used: dict[str, int], compa
     return {
         "order_id": order.get("order_id"), "created_at": order.get("approved_at") or order.get("created_at"),
         "kind": "paid" if str(order.get("payment_method")).upper() == "MANUAL_PAID" else "free",
-        "member_name": _masked_name(member.get("display_name")), "member_phone": _masked_phone(member.get("phone")),
+        "member_name": _member_name(member.get("display_name")), "member_phone": _masked_phone(member.get("phone")),
         "quantity": int(order.get("voucher_count") or 0), "used_count": used_count,
         "unit_price": int(float(order.get("voucher_purchase_price") or 0)), "amount": int(order.get("amount") or 0),
         "memo": manual.get("memo"), "charged_by": by.get("display_name") or "-",
@@ -229,7 +227,7 @@ def voucher_charge_member(phone: str = Query(min_length=9, max_length=20), token
             subsidy = {"charge_mode": "company", "company_subsidy_amount": int(contract.get("company_subsidy_amount") or 0),
                        "restaurant_subsidy_amount": int(contract.get("restaurant_subsidy_amount") or 0)}
         return {"ok": True, "data": {
-            "user_id": member["id"], "name": _masked_name(member.get("display_name")), "phone": _masked_phone(member.get("phone")),
+            "user_id": member["id"], "name": _member_name(member.get("display_name")), "phone": _masked_phone(member.get("phone")),
             "member_type": member_type, "company_name": company,
             "voucher_balance": _balance(repo, member["id"], merchant_id, member["company_id"] if contract else None),
             **subsidy,

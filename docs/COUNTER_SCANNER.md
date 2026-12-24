@@ -21,6 +21,7 @@
 
 ## 규칙
 
+- 카운터(TV) 화면의 손님 이름은 서버가 가려서 보낸다(`박*우`, `services/names.py`). 다른 손님도 보는 화면이라 전체 이름은 기기로 보내지 않는다.
 - 사용 처리 권한: 활성 `merchant_admin`만. 차감 식당은 **로그인한 식당관리자의 식당**(QR에 식당 정보 없음).
 - 차감 로직은 기존 `/transactions/scan`과 같은 `consume_meal()` 공유: 일반 구매자 `consume_voucher`, 보조금 임직원 `consume_subsidized_voucher`.
 - 장부 결제 임직원(보조금 없음)은 카운터 처리 거절(`LEDGER_NOT_SUPPORTED`) → 앱에서 매장 QR 방식 사용. 장부 결제는 손님 본인 토큰·GPS·식대 정책 검사가 필요하기 때문.

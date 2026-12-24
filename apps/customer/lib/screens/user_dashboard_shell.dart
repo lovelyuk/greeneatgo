@@ -45,6 +45,7 @@ class UserDashboardShell extends StatefulWidget {
     this.qrPageBuilder,
     this.couponCountFuture,
     this.pointBalance,
+    this.onLeaveActionPage,
     this.subsidizedFuture,
     this.purchaseHistoryLoader,
     this.onOpenPurchase,
@@ -71,6 +72,9 @@ class UserDashboardShell extends StatefulWidget {
   final DashboardPageBuilder? qrPageBuilder;
   final Future<int>? couponCountFuture;
   final int? pointBalance;
+
+  /// Runs when the purchase or QR tab is left, whichever way; [onRefresh] when not given.
+  final AsyncAction? onLeaveActionPage;
 
   /// Resolves true when the server catalog says this employee buys
   /// subsidized vouchers (purchase_mode 'subsidized'); drives the avatar.
@@ -189,7 +193,14 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
   void _closeActionPage() {
     if (!mounted) return;
     setState(() => _index = 0);
-    unawaited(_runAction(widget.onRefresh));
+    unawaited(_refreshAfterLeaving());
+  }
+
+  /// In the background: buttons stay usable, and a failure leaves the old numbers.
+  Future<void> _refreshAfterLeaving() async {
+    try {
+      await (widget.onLeaveActionPage ?? widget.onRefresh)();
+    } catch (_) {}
   }
 
   List<Map<String, dynamic>> get _transactions {
@@ -330,6 +341,10 @@ class _UserDashboardShellState extends State<UserDashboardShell> {
               child: AppTabBar(
                 index: _index,
                 onChanged: (value) async {
+                  // Vouchers may have been bought or used on the tab being left.
+                  if ((_index == 1 || _index == 2) && value != _index) {
+                    unawaited(_refreshAfterLeaving());
+                  }
                   if (value == 1) {
                     await _openActionPage(
                       1,

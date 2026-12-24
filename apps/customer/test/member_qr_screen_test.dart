@@ -40,7 +40,7 @@ void main() {
     expect(find.byType(QrImageView), findsOneWidget);
     expect(loads, 1);
     expect(find.textContaining('초 후 새 QR로 바뀌어요'), findsOneWidget);
-    expect(qr.size, greaterThan(270), reason: 'fills the card on a 360 wide phone');
+    expect(qr.size, 264, reason: '10% larger than the first design (240)');
     expect(tester.takeException(), isNull);
 
     balance = 4; // counter redeemed one voucher

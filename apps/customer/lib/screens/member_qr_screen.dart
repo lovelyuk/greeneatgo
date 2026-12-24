@@ -31,6 +31,7 @@ class MemberQrScreen extends StatefulWidget {
     required this.loadCode,
     required this.readBalance,
     this.onClose,
+    this.onUsed,
     this.onScanStoreQr,
     this.pollInterval = const Duration(seconds: 4),
     this.header,
@@ -51,6 +52,9 @@ class MemberQrScreen extends StatefulWidget {
   final MemberQrLoader loadCode;
   final BalanceReader readBalance;
   final VoidCallback? onClose;
+
+  /// The counter used this QR (the "사용 완료" card is on screen).
+  final VoidCallback? onUsed;
 
   /// Opens the camera fallback with the quantity chosen here.
   final void Function(int quantity)? onScanStoreQr;
@@ -224,6 +228,7 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
       _usedQuantity = _quantity;
     });
     unawaited(HapticFeedback.mediumImpact());
+    widget.onUsed?.call();
   }
 
   @override
@@ -419,7 +424,7 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
       key: const ValueKey('member-qr-ready'),
       sidePadding: 10,
       children: [
-        // As wide as the card allows, with a white margin the scanner needs.
+        // Narrower only when the card is; the white margin is for the scanner.
         LayoutBuilder(
           builder: (context, box) => Semantics(
             label: '식권 사용 QR 코드',
@@ -435,7 +440,7 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
                 data: code,
                 version: QrVersions.auto,
                 errorCorrectionLevel: QrErrorCorrectLevel.M,
-                size: (box.maxWidth - 24).clamp(200.0, 300.0),
+                size: (box.maxWidth - 24).clamp(200.0, 264.0),
                 backgroundColor: Colors.white,
                 padding: const EdgeInsets.all(6),
               ),

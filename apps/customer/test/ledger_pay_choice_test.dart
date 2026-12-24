@@ -186,6 +186,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the last voucher: the home screen learning about it keeps the used card',
+      (tester) async {
+    var held = 1;
+    var told = 0;
+    // The home screen reads the account again when told, and rebuilds this tab with 0 vouchers.
+    await tester.pumpWidget(StatefulBuilder(
+      builder: (context, setState) => MaterialApp(
+        home: LedgerPayChoiceScreen(
+          session: _FakeUser(),
+          personalBalance: 0,
+          subsidizedBalance: held,
+          subsidizedFuture: Future.value(true),
+          onBuyVoucher: () async {},
+          onUsed: () => setState(() => told++),
+          loadCompanyCode: (_) async => code(),
+          readCompanyUsage: () async => held,
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('member-qr-image')), findsOneWidget);
+    held = 0;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump();
+    expect(told, 1);
+    expect(find.byKey(const ValueKey('member-qr-used')), findsOneWidget);
+    expect(find.byKey(const ValueKey('no-voucher-notice')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   Map<String, dynamic> many(int quantity) => {
         'code': '${quantity > 1 ? '83' : '81'}${'7' * 79}',
         'quantity': quantity,

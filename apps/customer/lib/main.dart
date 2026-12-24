@@ -1147,7 +1147,8 @@ class _AppGateState extends State<AppGate> {
     super.dispose();
   }
 
-  Future<void> _loadMe({bool showLoading = true}) async {
+  /// [quiet]: nobody asked for it (left the QR tab, app reopened). A failure keeps the screen as it is.
+  Future<void> _loadMe({bool showLoading = true, bool quiet = false}) async {
     final session = _session;
     final generation = ++_loadGeneration;
     if (session == null) {
@@ -1191,6 +1192,7 @@ class _AppGateState extends State<AppGate> {
       }
     } catch (error) {
       if (!_isCurrentLoad(generation, uid)) return;
+      if (keepsScreenOnLoadFailure(quiet: quiet, hasProfile: _me != null)) return;
       setState(() => _error = friendlyLoadError(error));
     } finally {
       if (_isCurrentLoad(generation, uid)) {
@@ -1294,6 +1296,7 @@ class _AppGateState extends State<AppGate> {
         session: _session!,
         me: _me!,
         onRefresh: () => _loadMe(showLoading: false),
+        onQuietRefresh: () => _loadMe(showLoading: false, quiet: true),
         onSignOut: _signOut);
   }
 }
@@ -3234,16 +3237,24 @@ class _PendingButton extends StatelessWidget {
       );
 }
 
+/// A refresh in the background may only replace the screen with an error when there is nothing to show.
+bool keepsScreenOnLoadFailure({required bool quiet, required bool hasProfile}) =>
+    quiet && hasProfile;
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen(
       {super.key,
       required this.session,
       required this.me,
       required this.onRefresh,
+      required this.onQuietRefresh,
       required this.onSignOut});
   final User session;
   final Map<String, dynamic> me;
   final Future<void> Function() onRefresh;
+
+  /// Reads the account again without a loading or error screen.
+  final Future<void> Function() onQuietRefresh;
   final Future<void> Function() onSignOut;
 
   @override
@@ -3371,8 +3382,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_loadPendingPayment());
+      // Not over an open checkout: it refreshes by itself when it ends.
+      if (!OpenCheckout.isOpen) unawaited(widget.onQuietRefresh());
     }
   }
+
+  /// Leaving the purchase or QR tab: vouchers may have been bought or used there.
+  Future<void> _leftActionPage() =>
+      Future.wait([widget.onQuietRefresh(), _loadPendingPayment()]);
 
   Future<void> _loadPendingPayment() async {
     // The buyer is still paying on the checkout above this screen (e.g. just
@@ -3467,6 +3484,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       subsidizedFuture: _subsidizedFuture,
       pointBalance: pointBalance,
       onRefresh: _refreshHome,
+      onLeaveActionPage: _leftActionPage,
       purchaseHistoryLoader: api.getPurchaseHistory,
       restaurantsLoader: api.getRestaurants,
       onOpenPurchase: (purchase) => Navigator.of(context).push<void>(
@@ -3516,6 +3534,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   (me['subsidized_voucher_balance'] as num?)?.round(),
               subsidizedFuture: _subsidizedFuture,
               companyMeal: CompanyMealStatus.fromMe(me),
+              onUsed: () => unawaited(widget.onQuietRefresh()),
               onClose: close,
               onBuyVoucher: () async {
                 await Navigator.of(context).push(MaterialPageRoute(
@@ -3551,6 +3570,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ((await ApiClient(session).getMe())['voucher_balance']
                           as num?)
                       ?.round(),
+              onUsed: () => unawaited(widget.onQuietRefresh()),
               onClose: close,
               onScanStoreQr: (quantity) async {
                 await Navigator.of(context).push(MaterialPageRoute(
@@ -4530,6 +4550,7 @@ class LedgerPayChoiceScreen extends StatefulWidget {
     this.readCompanyUsage,
     this.subsidizedBalance,
     this.loadMe,
+    this.onUsed,
   });
 
   final User session;
@@ -4557,11 +4578,21 @@ class LedgerPayChoiceScreen extends StatefulWidget {
   final Future<void> Function() onBuyVoucher;
   final VoidCallback? onClose;
 
+  /// A QR of this screen was used at the counter.
+  final VoidCallback? onUsed;
+
   @override
   State<LedgerPayChoiceScreen> createState() => _LedgerPayChoiceScreenState();
 }
 
 class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
+  bool _used = false;
+
+  void _onUsed() {
+    _used = true;
+    widget.onUsed?.call();
+  }
+
   late CompanyMealStatus? _meal = widget.companyMeal;
   // Judged synchronously from the /me already on screen: no flash of a QR the
   // counter would refuse.
@@ -4626,6 +4657,9 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
   @override
   void didUpdateWidget(LedgerPayChoiceScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // The home screen now knows about the meal just paid here. Adopting that (0 vouchers, limit
+    // reached) would put a notice over the "사용 완료" card the diner is showing.
+    if (_used) return;
     if (oldWidget.personalBalance != widget.personalBalance) {
       _balance = widget.personalBalance;
     }
@@ -4703,6 +4737,7 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
                 ApiClient(widget.session).getMemberQr(quantity: quantity),
         readBalance: widget.readCompanyUsage ??
             (subsidized ? _readSubsidizedBalance : _readCompanyUsage),
+        onUsed: _onUsed,
         onClose: widget.onClose,
         onScanStoreQr: (quantity) async {
           await Navigator.of(context).push(MaterialPageRoute(
@@ -4785,6 +4820,7 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
       loadCode: (quantity) => ApiClient(widget.session)
           .getMemberQr(personal: true, quantity: quantity),
       readBalance: _readBalance,
+      onUsed: _onUsed,
       onClose: widget.onClose,
       onScanStoreQr: (quantity) async {
         await Navigator.of(context).push(MaterialPageRoute(

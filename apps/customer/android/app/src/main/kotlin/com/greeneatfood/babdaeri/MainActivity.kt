@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -30,6 +31,26 @@ class MainActivity : FlutterActivity() {
             }
             result.success(openIntentUrl(url))
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.greeneat.greeneatgo/screen_light"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "hold" -> { setScreenLight(true); result.success(null) }
+                "release" -> { setScreenLight(false); result.success(null) }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    // This window only: the phone's own brightness setting is never changed.
+    private fun setScreenLight(on: Boolean) {
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (on) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
+                else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun openIntentUrl(url: String): String {

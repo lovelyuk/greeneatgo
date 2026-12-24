@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../bright_screen.dart';
 import '../load_error.dart';
 import '../restaurants.dart';
 import '../theme/app_colors.dart';
@@ -30,6 +31,7 @@ class MemberQrScreen extends StatefulWidget {
     required this.loadCode,
     required this.readBalance,
     this.onClose,
+    this.onUsed,
     this.onScanStoreQr,
     this.pollInterval = const Duration(seconds: 4),
     this.header,
@@ -50,6 +52,9 @@ class MemberQrScreen extends StatefulWidget {
   final MemberQrLoader loadCode;
   final BalanceReader readBalance;
   final VoidCallback? onClose;
+
+  /// The counter used this QR (the "사용 완료" card is on screen).
+  final VoidCallback? onUsed;
 
   /// Opens the camera fallback with the quantity chosen here.
   final void Function(int quantity)? onScanStoreQr;
@@ -223,10 +228,17 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
       _usedQuantity = _quantity;
     });
     unawaited(HapticFeedback.mediumImpact());
+    widget.onUsed?.call();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => BrightScreen(
+        // Not on the "used" card or an error: nothing is scanned there.
+        active: _usedRemaining == null && _error == null,
+        child: _page(),
+      );
+
+  Widget _page() => Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
           backgroundColor: _band ? AppColors.brand : AppColors.bg,
@@ -410,24 +422,28 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
     }
     return _Card(
       key: const ValueKey('member-qr-ready'),
+      sidePadding: 10,
       children: [
-        Semantics(
-          label: '식권 사용 QR 코드',
-          image: true,
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: QrImageView(
-              key: const ValueKey('member-qr-image'),
-              data: code,
-              version: QrVersions.auto,
-              errorCorrectionLevel: QrErrorCorrectLevel.M,
-              size: 240,
-              backgroundColor: Colors.white,
-              padding: const EdgeInsets.all(6),
+        // Narrower only when the card is; the white margin is for the scanner.
+        LayoutBuilder(
+          builder: (context, box) => Semantics(
+            label: '식권 사용 QR 코드',
+            image: true,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: QrImageView(
+                key: const ValueKey('member-qr-image'),
+                data: code,
+                version: QrVersions.auto,
+                errorCorrectionLevel: QrErrorCorrectLevel.M,
+                size: (box.maxWidth - 24).clamp(200.0, 264.0),
+                backgroundColor: Colors.white,
+                padding: const EdgeInsets.all(6),
+              ),
             ),
           ),
         ),
@@ -531,12 +547,13 @@ class _QuantityStepper extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({super.key, required this.children});
+  const _Card({super.key, required this.children, this.sidePadding = 18});
   final List<Widget> children;
+  final double sidePadding;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
+        padding: EdgeInsets.symmetric(horizontal: sidePadding, vertical: 22),
         decoration: BoxDecoration(
           color: AppColors.card,
           borderRadius: BorderRadius.circular(AppRadii.card),

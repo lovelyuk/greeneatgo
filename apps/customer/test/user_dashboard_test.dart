@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:greeneatgo_customer/main.dart' show keepsScreenOnLoadFailure;
 import 'package:greeneatgo_customer/screens/user_dashboard_shell.dart';
 import 'package:greeneatgo_customer/widgets/dashboard_components.dart';
 
@@ -37,6 +38,7 @@ void main() {
 
   Future<void> pumpDashboard(WidgetTester tester,
       {Map<String, dynamic>? data,
+      Future<void> Function()? onLeaveActionPage,
       Future<void> Function()? onBuyVoucher,
       Future<void> Function()? onScanQr,
       Future<void> Function()? onCoupons,
@@ -58,6 +60,7 @@ void main() {
           home: UserDashboardShell(
             data: data ?? fixture,
             onRefresh: () async {},
+            onLeaveActionPage: onLeaveActionPage,
             onScanQr: onScanQr ?? () async {},
             onBuyVoucher: onBuyVoucher ?? () async {},
             onCoupons: onCoupons ?? () async {},
@@ -379,6 +382,48 @@ void main() {
     expect(find.textContaining('비밀번호'), findsNothing);
     expect(find.text('회사 장부'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('leaving the QR or purchase tab by any way reads the account again',
+      (tester) async {
+    var reads = 0;
+    Widget page(VoidCallback close) => Scaffold(
+        body: TextButton(onPressed: close, child: const Text('뒤로')));
+    await pumpDashboard(tester,
+        onLeaveActionPage: () async {
+          reads++;
+          throw Exception('offline'); // must not break the tab change
+        },
+        purchasePageBuilder: page,
+        qrPageBuilder: page);
+    Future<void> go(String tab, int expected) async {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      expect(reads, expected, reason: tab);
+      expect(tester.takeException(), isNull);
+    }
+
+    await go('QR', 0);
+    await go('QR', 0); // the same tab again: nothing was left
+    await go('홈', 1);
+    expect(find.byType(MealTicketCard), findsOneWidget);
+    await go('내역', 1); // from home: nothing to read
+    await go('QR', 1);
+    await go('내역', 2);
+    await go('구매', 2);
+    await go('홈', 3);
+    await go('QR', 3);
+    await go('뒤로', 4);
+    await go('QR', 4);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(reads, 5);
+  });
+
+  test('a background refresh that fails never replaces a screen that has data', () {
+    expect(keepsScreenOnLoadFailure(quiet: true, hasProfile: true), isTrue);
+    expect(keepsScreenOnLoadFailure(quiet: true, hasProfile: false), isFalse);
+    expect(keepsScreenOnLoadFailure(quiet: false, hasProfile: true), isFalse);
   });
 
   testWidgets('purchase and QR pages stay inside the five-item navigation',

@@ -26,5 +26,11 @@ test('amounts by kind of member, and a total that matches the rows', async ({ pa
   const shown = await card.locator('.history-row').evaluateAll((rows) => rows.map((r) => [r.querySelector('.payment-type-badge').textContent, r.querySelector('b').textContent]));
   expect(shown).toEqual([['보조금', '-'], ['보조금', '₩8,000'], ['일반', '-'], ['선구매', '-'], ['장부', '₩8,000']]);
   await expect(card.locator('header b')).toHaveText('₩16,000');
-  if (process.env.TX_SHOT) await card.screenshot({ path: process.env.TX_SHOT });
+  // "-" is short: the columns still line up, on a phone too
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const lefts = await card.locator('.history-row').evaluateAll((rows) => rows.map((r) => Math.round(r.querySelector('.history-person').getBoundingClientRect().left)));
+    expect(new Set(lefts).size, `${width}: ${lefts}`).toBe(1);
+    if (process.env.TX_SHOT) await card.screenshot({ path: `${process.env.TX_SHOT}-${width}.png` });
+  }
 });

@@ -4,7 +4,7 @@ import { CalendarDays, CheckCircle2, ChevronDown, ReceiptText, RotateCcw, Search
 import { receiptAmountLabel, receiptApiPath, receiptLookupRows, receiptRows, receiptTypeLabel, validateReceiptUrl } from './receiptUtils.js';
 import { BUSINESS_INFO } from './businessInfo.js';
 import { paymentHistoryPeriod } from './paymentHistoryPeriod.js';
-import { paymentMethodLabel, refundButtonState } from './paymentHistoryDisplay.js';
+import { paymentMethodLabel, refundButtonState, transactionDisplay, transactionTotal } from './paymentHistoryDisplay.js';
 
 const money = (value) => `₩${Number(value ?? 0).toLocaleString('ko-KR')}`;
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
@@ -60,17 +60,13 @@ function Rows({ items, kind, onOpenReceipt, onRefund }) {
     const person = item.customer_name ?? item.employee_name ?? '-';
     const amount = item.is_bonus ? '0원' : money(Math.abs(Number(item.amount ?? item.total ?? item.payment_amount ?? item.refund_amount ?? 0)));
     if (kind === 'transaction') {
-      const transactionType = item.pay_type === 'subsidized'
-        ? { label: '보조금', tone: 'subsidized' }
-        : item.pay_type === 'voucher' || item.company_name === '일반 고객'
-          ? { label: item.is_bonus ? '식권 (보너스)' : '식권', tone: 'voucher' }
-          : { label: '장부', tone: 'ledger' };
+      const shown = transactionDisplay(item);
       return <div className="history-row history-row-columns history-row-transaction" key={item.id ?? `${kind}-${index}`}>
         <time dateTime={item.created_at}>{dateTime(item.created_at)}</time>
         <span className="history-company">{item.company_name ?? '일반 고객'}</span>
         <strong className="history-person">{person}</strong>
-        <span className={`payment-type-badge ${transactionType.tone}`}>{transactionType.label}</span>
-        <b>{amount}</b>
+        <span className={`payment-type-badge ${shown.tone}`}>{shown.label}</span>
+        <b>{shown.amount === 0 ? '-' : money(shown.amount)}</b>
       </div>;
     }
     const paymentType = paymentMethodLabel(item);
@@ -278,7 +274,7 @@ export function PaymentHistoryDashboard({ request }) {
     </div>
     {error && <div className="alert error">결제내역을 불러오지 못했어요: {error}</div>}
     <div className="payment-history-grid is-detail-only">
-      <article className="panel history-detail-card"><header><div><span>거래내역 및 총합</span><strong>{Number(transaction.detail_count ?? (transaction.items ?? []).length).toLocaleString('ko-KR')}건</strong></div><b>{money(transaction.total)}</b></header>{loading ? <p className="history-list-empty">거래내역을 불러오는 중...</p> : <Rows items={transaction.items} kind="transaction"/>}</article>
+      <article className="panel history-detail-card"><header><div><span>거래내역 및 총합</span><strong>{Number(transaction.detail_count ?? (transaction.items ?? []).length).toLocaleString('ko-KR')}건</strong></div><b>{money(transactionTotal(transaction.items))}</b></header>{loading ? <p className="history-list-empty">거래내역을 불러오는 중...</p> : <Rows items={transaction.items} kind="transaction"/>}</article>
       <article className="panel history-detail-card payment-detail-card"><header><div><span>결제 · 환불 및 총합</span><strong>{Number(payment.detail_count ?? (payment.items ?? []).length).toLocaleString('ko-KR')}건</strong></div><div className="history-payment-totals"><small>환불 {money(payment.refund_total)}</small><b>순결제 {money(payment.total)}</b></div></header>{loading ? <p className="history-list-empty">결제내역을 불러오는 중...</p> : <Rows items={payment.items} kind="payment" onOpenReceipt={openReceipt} onRefund={openRefund}/>}</article>
     </div>
     {receiptModal && <ReceiptModal modal={receiptModal} onClose={closeReceipt} onSelectType={(type) => loadReceipt(receiptModal.descriptor, type)}/>}

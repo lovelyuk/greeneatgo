@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AlertTriangle, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, ChevronDown, Coffee, CreditCard, Download, FileSpreadsheet, FileText, Home, LogOut, Printer, QrCode, RefreshCw, Search, Send, Settings, Users, WalletCards, X, XCircle, Layers, Ticket } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, Building2, CalendarDays, CheckCircle2, ChevronDown, Coffee, CreditCard, Download, FileSpreadsheet, FileText, Home, LogOut, Printer, QrCode, RefreshCw, Search, Send, Settings, Users, WalletCards, X, XCircle, Layers, Ticket, Undo2 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import Cropper from 'react-easy-crop';
 import './style.css';
@@ -3606,6 +3606,122 @@ function MerchantVoucherCharge({ request }) {
     </section></div>}
   </AdminPage>;
 }
+// 식권환불: find a member by phone, one row per purchase, and refund every unused voucher of that purchase.
+// The refund goes through the same endpoint as 실시간 매출 → 환불, which cancels the payment and closes the vouchers.
+const REFUND_ORDER_STATES = { used_up: '환불할 식권 없음', manual: '식권충전에서 회수', processing: '환불 처리 중', refunded: '환불 완료', unavailable: '환불 불가 (결제 정보 없음)' };
+const REFUND_REQUEST_STATES = { completed: '환불 완료', failed: '환불 실패', processing: '처리 중', check: '확인 필요' };
+const refundCount = (value) => `${Number(value ?? 0).toLocaleString('ko-KR')}장`;
+const refundMoney = (item) => [Number(item.refund_amount) > 0 || !Number(item.point_amount) ? krw(item.refund_amount) : null, Number(item.point_amount) > 0 ? `${Number(item.point_amount).toLocaleString('ko-KR')}P` : null].filter(Boolean).join(' + ');
+// Kiwoom takes a cancel made on a later day out of that day's sales.
+const refundProblem = (message) => (/취소가능 금액/.test(message ?? '') ? `${message} — 오늘 키움페이 매출이 환불 금액보다 적으면 거절돼요. 오늘 매출이 더 쌓인 뒤 다시 시도해 주세요.` : message);
+
+function MerchantVoucherRefund({ request }) {
+  const [recent, setRecent] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [phone, setPhone] = useState('');
+  const [found, setFound] = useState(null);             // { digits, ...member, orders }
+  const [searching, setSearching] = useState(false);
+  const [confirming, setConfirming] = useState(null);   // purchase about to be refunded
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    let live = true;
+    request('/admin/merchant/voucher-refund')
+      .then((data) => { if (live) { setRecent(data?.items ?? []); setLoadError(''); } })
+      .catch((error) => { if (live) setLoadError(error.message || '환불 내역을 불러오지 못했어요.'); });
+    return () => { live = false; };
+  }, [request, reload]);
+  const read = async (digits) => ({ ...await request(`/admin/merchant/voucher-refund/member?phone=${encodeURIComponent(digits)}`), digits });
+
+  async function search(event) {
+    event.preventDefault();
+    setProblem(''); setNotice(''); setFound(null);
+    const digits = phone.replace(/\D/g, '');
+    if (!/^01\d{8,9}$/.test(digits)) { setProblem('휴대폰 번호를 끝까지 입력해 주세요. (예: 01012345678)'); return; }
+    setSearching(true);
+    try { setFound(await read(digits)); }
+    catch (error) { setProblem(error.message || '회원을 조회하지 못했어요.'); }
+    finally { setSearching(false); }
+  }
+  // The member may have eaten since the list was read, so the amount asked about is read again.
+  async function ask(order) {
+    if (busy) return;
+    setBusy(true); setProblem(''); setNotice('');
+    try {
+      const fresh = await read(found.digits);
+      setFound(fresh);
+      const now = fresh.orders.find((item) => item.order_id === order.order_id);
+      if (now?.state === 'refundable') setConfirming(now);
+      else setProblem('그사이 식권을 사용했거나 이미 환불돼 환불할 수 없어요. 목록을 다시 확인해 주세요.');
+    } catch (error) { setProblem(error.message || '환불 금액을 확인하지 못했어요.'); }
+    finally { setBusy(false); }
+  }
+  async function refund() {
+    if (!confirming || busy) return;
+    setBusy(true); setProblem(''); setNotice('');
+    try {
+      const result = await request('/admin/merchant/refunds', { method: 'POST', body: JSON.stringify({ order_id: confirming.order_id, account_id: found.user_id }) });
+      const done = { refund_amount: result?.refund_amount ?? confirming.refund_amount, point_amount: result?.point_amount ?? confirming.point_amount };
+      setNotice(`${found.name}님에게 ${refundMoney(done)}을 환불했어요.`);
+    } catch (error) { setProblem(refundProblem(error.message) || '환불하지 못했어요.'); }
+    // Refused or done, both lists changed.
+    try { setFound(await read(found.digits)); } catch { setFound(null); }
+    setConfirming(null); setReload((value) => value + 1); setBusy(false);
+  }
+  const orders = found?.orders ?? [];
+  const manualLeft = orders.some((item) => item.state === 'manual' && item.remaining_count > 0);
+  return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table voucher-refund-page">
+    {loadError && <div className="alert error" role="alert">{loadError} <button type="button" className="ghost" onClick={() => setReload((value) => value + 1)}>다시 시도</button></div>}
+    {problem && <div className="alert error" role="alert">{problem}</div>}
+    {notice && <div className="alert success" role="status" aria-live="polite">{notice}</div>}
+    <article className="panel"><div className="panel-title"><div><h3>식권환불</h3><p className="panel-note">휴대폰 번호로 회원을 찾아 결제 건별로 환불합니다. 사용한 식권을 뺀 나머지가 모두 환불됩니다.</p></div></div>
+      <form className="voucher-charge-search" aria-label="환불 회원 조회" onSubmit={search}>
+        <label><span>휴대폰 번호</span><input type="tel" inputMode="numeric" autoComplete="off" placeholder="01012345678" aria-label="휴대폰 번호" value={phone} onChange={(event) => setPhone(event.target.value)}/></label>
+        <button type="submit" className="primary" disabled={searching || busy}>{searching ? '조회 중…' : '조회'}</button>
+      </form>
+      {found && <>
+        <dl className="voucher-charge-member" aria-label="조회한 회원">
+          <div><dt>이름</dt><dd>{found.name}</dd></div>
+          <div><dt>휴대폰</dt><dd>{found.phone}<small> {found.member_type}{found.company_name ? ` · ${found.company_name}` : ''}</small></dd></div>
+          <div><dt>남은 식권</dt><dd>{refundCount(found.remaining_count)}</dd></div>
+          <div><dt>환불 가능 금액</dt><dd><strong>{refundMoney({ refund_amount: found.refundable_amount, point_amount: found.refundable_points })}</strong></dd></div>
+        </dl>
+        {orders.length === 0 ? <p className="empty-state">이 회원이 결제한 내역이 없습니다.</p> :
+        <div className="table-wrap"><table className="voucher-refund-table" aria-label="결제 목록"><thead><tr><th>결제일시</th><th>상품</th><th className="money">결제 금액</th><th className="money">사용</th><th className="money">남음</th><th className="money">환불 금액</th><th>관리</th></tr></thead>
+          <tbody>{orders.map((item) => <tr key={item.order_id} className={item.state === 'refundable' ? undefined : 'voucher-refund-closed'}>
+            <td>{formatKoreanTimestamp(item.purchased_at)}</td><td>{item.product_name ?? '식권'}</td>
+            <td className="money">{krw(item.paid_amount)}</td><td className="money">{refundCount(item.used_count)}</td><td className="money">{refundCount(item.remaining_count)}</td>
+            <td className="money">{item.state === 'refundable' ? <strong>{refundMoney(item)}</strong> : '-'}</td>
+            <td>{item.state === 'refundable' ? <button type="button" className="ghost" aria-label={`${item.product_name ?? '식권'} ${refundMoney(item)} 환불`} disabled={busy} onClick={() => ask(item)}>환불</button> : <span className="panel-note">{REFUND_ORDER_STATES[item.state] ?? '-'}</span>}</td>
+          </tr>)}</tbody></table></div>}
+        {manualLeft && <p className="panel-note">식권충전으로 넣은 식권은 여기서 환불되지 않습니다. 식권충전 메뉴의 충전 내역에서 회수해 주세요.</p>}
+      </>}
+      <p className="panel-note">업체가 결제한 선구매 식권은 업체 정보 → 선구매에서 처리합니다.</p>
+    </article>
+    <article className="panel"><div className="panel-title"><div><h3>환불 내역</h3><p className="panel-note">최근 {(recent ?? []).length}건</p></div></div>
+      {!recent && !loadError ? <p className="empty-state" role="status">환불 내역을 불러오는 중입니다.</p> : !(recent ?? []).length ? <p className="empty-state">아직 환불한 내역이 없습니다.</p> :
+      <div className="table-wrap"><table className="voucher-refund-table" aria-label="환불 내역"><thead><tr><th>일시</th><th>회원</th><th>상품</th><th className="money">결제 금액</th><th className="money">매수</th><th className="money">환불 금액</th><th>처리자</th><th>결과</th></tr></thead>
+        <tbody>{recent.map((item) => <tr key={item.id}>
+          <td>{formatKoreanTimestamp(item.created_at)}</td><td>{item.member_name}<small> {item.member_phone}</small></td><td>{item.product_name ?? '식권'}</td>
+          <td className="money">{krw(item.paid_amount)}</td><td className="money">{refundCount(item.refund_count)}</td><td className="money">{refundMoney(item)}</td><td>{item.requested_by}</td>
+          <td className="voucher-refund-result"><span className={`voucher-refund-badge ${item.state}`}>{REFUND_REQUEST_STATES[item.state] ?? '-'}</span>{item.state !== 'completed' && item.failure_message && <small>{refundProblem(item.failure_message)}</small>}</td>
+        </tr>)}</tbody></table></div>}
+    </article>
+    {confirming && <div className="modal-backdrop" onClick={() => !busy && setConfirming(null)}><section className="invite-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-refund-title" onClick={(event) => event.stopPropagation()}>
+      <h2 id="voucher-refund-title">{refundMoney(confirming)}을 환불할까요?</h2>
+      <p>{found.name}님({found.phone})이 {formatKoreanTimestamp(confirming.purchased_at)}에 결제한 {confirming.product_name ?? '식권'}입니다.</p>
+      <ul className="voucher-refund-facts">
+        <li>결제 {krw(confirming.paid_amount)} · 사용 {refundCount(confirming.used_count)} · 남음 {refundCount(confirming.remaining_count)}</li>
+        {confirming.total_count > 0 && <li>이 결제의 남은 식권 {refundCount(confirming.remaining_count)}은 더 이상 사용할 수 없습니다.</li>}
+        {confirming.forfeited_bonus_count > 0 && <li>보너스 {refundCount(confirming.forfeited_bonus_count)}은 돈으로 돌려주지 않고 회수합니다.</li>}
+        <li>결제한 방법으로 취소되며 되돌릴 수 없습니다.</li>
+      </ul>
+      <div className="modal-actions"><button type="button" className="ghost" onClick={() => setConfirming(null)} disabled={busy}>취소</button><button type="button" className="primary" onClick={refund} disabled={busy}>{busy ? '환불 중…' : '환불 확정'}</button></div>
+    </section></div>}
+  </AdminPage>;
+}
 // 선구매 현황: what the company bought in advance and how much is left, and 식권구매 through the payment provider.
 function CompanyPrepurchaseScreen({ token }) {
   const [data, setData] = useState(null);
@@ -4784,6 +4900,7 @@ function Dashboard({ session, onLogout }) {
       <button type="button" className="merchant-sidebar-logout" onClick={onLogout}><LogOut size={18}/><span>로그아웃</span></button>
       <div className="merchant-nav-divider merchant-nav-divider-after-logout" role="separator" />
       <button type="button" className={`merchant-voucher-charge-nav${merchantSection === 'voucher-charge' ? ' active' : ''}`} onClick={() => setMerchantSection('voucher-charge')} aria-current={merchantSection === 'voucher-charge' ? 'page' : undefined}><Ticket size={20}/><span>식권충전</span></button>
+      <button type="button" className={`merchant-voucher-charge-nav${merchantSection === 'voucher-refund' ? ' active' : ''}`} onClick={() => setMerchantSection('voucher-refund')} aria-current={merchantSection === 'voucher-refund' ? 'page' : undefined}><Undo2 size={20}/><span>식권환불</span></button>
       <div className="merchant-sidebar-legal">
         <a href="/privacy.html" target="_blank" rel="noreferrer">개인정보 처리방침</a>
         <span aria-hidden="true">|</span>
@@ -4807,7 +4924,7 @@ function Dashboard({ session, onLogout }) {
       </div>
     </nav>}
 
-    <div className={isMerchantAdmin ? `merchant-content${merchantSection === 'main' || merchantSection === 'payment-history' || merchantSection === 'merchant-usage' || merchantSection === 'voucher-charge' || ['vouchers', 'coupons', 'payment-qr', 'announcements', 'reviews'].includes(merchantContentSection) ? ' merchant-regular-weight' : ''}` : isCompanyAdmin ? 'company-content merchant-regular-weight' : undefined}>
+    <div className={isMerchantAdmin ? `merchant-content${merchantSection === 'main' || merchantSection === 'payment-history' || merchantSection === 'merchant-usage' || merchantSection === 'voucher-charge' || merchantSection === 'voucher-refund' || ['vouchers', 'coupons', 'payment-qr', 'announcements', 'reviews'].includes(merchantContentSection) ? ' merchant-regular-weight' : ''}` : isCompanyAdmin ? 'company-content merchant-regular-weight' : undefined}>
     {isCompanyAdmin && companySection === 'company-usage' && <nav className="merchant-section-tabs" aria-label="사용 내역 페이지">
       {companyUsageTabs.map(([id, label]) => <button key={id} type="button" className={companyUsageTab === id ? 'active' : ''} onClick={() => setCompanyUsageTab(id)} aria-current={companyUsageTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}
@@ -4817,6 +4934,7 @@ function Dashboard({ session, onLogout }) {
     {isMerchantAdmin && merchantSection === 'merchant-usage' && merchantUsageTab === 'usage-by-company' && <MerchantCompanyUsage request={merchantRequest}/>}
     {isMerchantAdmin && merchantSection === 'merchant-usage' && merchantUsageTab === 'usage-monthly' && <MerchantMonthlyUsage request={merchantRequest}/>}
     {isMerchantAdmin && merchantSection === 'voucher-charge' && <MerchantVoucherCharge request={merchantRequest}/>}
+    {isMerchantAdmin && merchantSection === 'voucher-refund' && <MerchantVoucherRefund request={merchantRequest}/>}
     {isMerchantAdmin && merchantSection === 'companies' && <nav className="merchant-section-tabs" aria-label="업체 정보 페이지">
       {companyManagementTabs.map(([id, label]) => <button key={id} type="button" className={companyManagementTab === id ? 'active' : ''} onClick={() => setCompanyManagementTab(id)} aria-current={companyManagementTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}

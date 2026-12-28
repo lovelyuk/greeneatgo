@@ -105,6 +105,8 @@ class TaxinvoiceSDK(Protocol):
 
     def getCertificateExpireDate(self, CorpNum: str) -> datetime: ...
 
+    def checkIsMember(self, CorpNum: str) -> Any: ...
+
 
 SDKFactory = Callable[[str, str], TaxinvoiceSDK]
 
@@ -170,8 +172,8 @@ def safe_provider_code(value: Any) -> int | str | None:
 class PopbillError(Exception):
     """A caller-safe error. Request data is never retained.
 
-    provider_message is only set for an explicit issue rejection, already passed through
-    safe_provider_message (so it can be stored as the failure reason).
+    provider_message is only set for an explicit issue rejection or a failed certificate
+    check, already passed through safe_provider_message (so it can be stored or shown).
     """
 
     def __init__(
@@ -417,7 +419,13 @@ class PopbillService:
             self._sdk.checkCertValidation(self._corp_num, self._config.user_id)
             expires_at = self._sdk.getCertificateExpireDate(self._corp_num)
         except Exception as exc:
-            raise self._safe_error(exc, operation="certificate") from None
+            error = self._safe_error(exc, operation="certificate")
+            if error.code == "POPBILL_CERTIFICATE_NOT_READY":
+                error.provider_message = safe_provider_message(
+                    getattr(exc, "message", None),
+                    redact=(self._config.link_id, self._config.secret_key, self._config.user_id),
+                )
+            raise error from None
         if not isinstance(expires_at, datetime):
             raise PopbillError(
                 "POPBILL_INVALID_PROVIDER_RESPONSE",
@@ -427,6 +435,14 @@ class PopbillService:
             certificate_verified=True,
             certificate_expires_on=expires_at.date().isoformat(),
         )
+
+    def member_linked(self) -> bool | None:
+        """Whether the business number is a member under our LinkID; None = could not tell."""
+        try:
+            code = _attr(self._sdk.checkIsMember(self._corp_num), "code")
+        except Exception:
+            return None
+        return {1: True, 0: False}.get(code)
 
     def get_status(self, management_key: str) -> PopbillStatus:
         key = _management_key(management_key)

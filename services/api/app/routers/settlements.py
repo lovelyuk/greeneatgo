@@ -118,6 +118,21 @@ def _rejection_message(exc: PopbillError) -> str:
     return " ".join(parts)[:300]
 
 
+def _certificate_problem(service: PopbillService, exc: PopbillError) -> str:
+    """Why the certificate check failed, for the restaurant admin. Holds no credentials."""
+    if exc.code == "POPBILL_CERTIFICATE_NOT_READY":
+        code = safe_provider_code(exc.provider_code)
+        text = " ".join(part for part in (
+            f"[{code}]" if code is not None else "", exc.provider_message or "사유 미수신") if part)
+        reason = f"팝빌 응답: {text}"
+    else:
+        reason = "팝빌에서 확인 결과를 받지 못했어요. 잠시 후 새로고침해 주세요"
+    if service.member_linked() is False:
+        reason += " / 식당 사업자번호가 우리 링크아이디의 연동회원으로 가입돼 있지 않아요"
+    logger.warning("Popbill certificate check failed code=%s provider_code=%s", exc.code, exc.provider_code)
+    return reason[:400]
+
+
 def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
 
@@ -450,8 +465,8 @@ def merchant_popbill_readiness(token: str = Depends(bearer_token), repo: Settlem
                         "certificate_verified": provider.certificate_verified,
                         "certificate_expires_on": provider.certificate_expires_on,
                     }
-                except PopbillError:
-                    pass
+                except PopbillError as exc:
+                    certificate["certificate_problem"] = _certificate_problem(service, exc)
         supplier = repo.supplier_popbill_readiness(actor.merchant_id, config.corp_num)
     except SupabaseHttpError as exc:
         raise _rpc_error(exc) from exc
@@ -822,11 +837,15 @@ def _demo_readiness(actor, repo: SettlementRepository) -> dict:
         try:
             service = PopbillService(config)
             result["configured"] = True
-            ready = service.certificate_readiness()
-            result.update(certificate_verified=ready.certificate_verified,
-                          certificate_expires_on=ready.certificate_expires_on)
         except PopbillError:
-            pass
+            service = None
+        if service is not None:
+            try:
+                ready = service.certificate_readiness()
+                result.update(certificate_verified=ready.certificate_verified,
+                              certificate_expires_on=ready.certificate_expires_on)
+            except PopbillError as exc:
+                result["certificate_problem"] = _certificate_problem(service, exc)
     result.update(repo.supplier_popbill_readiness(actor.merchant_id, config.corp_num))
     return result
 

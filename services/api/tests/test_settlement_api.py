@@ -247,6 +247,9 @@ def test_popbill_readiness_separates_configuration_from_provider_failure(
         def certificate_readiness(self):
             raise PopbillError("POPBILL_TEMPORARILY_UNAVAILABLE", "safe")
 
+        def member_linked(self):
+            return None
+
     monkeypatch.setattr(settlements_router, "PopbillService", UnreachablePopbill)
 
     response = client.get("/v1/admin/merchant/settlements/popbill-readiness")
@@ -257,6 +260,7 @@ def test_popbill_readiness_separates_configuration_from_provider_failure(
         "is_test": True,
         "certificate_verified": False,
         "certificate_expires_on": None,
+        "certificate_problem": "팝빌에서 확인 결과를 받지 못했어요. 잠시 후 새로고침해 주세요",
         "supplier_ready": True,
         "corp_matches": True,
     }

@@ -211,6 +211,7 @@ export default function SettlementDemoPanel({ token, apiFetch, openDocumentInNew
       </span>)}
     </div>}
     {state?.readiness?.certificate_expires_on && <p className="panel-note">인증서 만료일: {state.readiness.certificate_expires_on}</p>}
+    {state?.readiness?.certificate_problem && <div className="alert error" role="alert">인증서 확인 실패 · {state.readiness.certificate_problem}</div>}
     {readiness.production && <div className="alert error" role="alert">실제 발행 위험을 막기 위해 운영 모드에서는 단계 버튼을 사용할 수 없습니다. 초기화만 가능합니다.</div>}
     {error && <div className="alert error" role="alert" aria-live="assertive">{error}</div>}
     {loadStatus === 'stale' && <div className="alert warning" role="status">표시된 정보는 이전 상태입니다. 최신 상태를 성공적으로 불러올 때까지 모든 작업과 문서 열기를 사용할 수 없습니다.</div>}

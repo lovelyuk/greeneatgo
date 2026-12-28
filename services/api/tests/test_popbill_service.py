@@ -676,3 +676,28 @@ def test_branch_office_number_is_sent_as_the_buyer_tax_reg_id(config: PopbillCon
         with pytest.raises(PopbillError) as caught:
             make_service(config, FakeTaxinvoiceSDK()).issue(invoice)
         assert caught.value.code == "POPBILL_INVALID_INPUT"
+
+
+def test_certificate_failure_keeps_the_provider_reason_without_credentials(config: PopbillConfig) -> None:
+    sdk = FakeTaxinvoiceSDK()
+    sdk.raise_on["checkCertValidation"] = PopbillException(-99, f"{config.link_id} {config.secret_key} 회원 아님")
+    with pytest.raises(PopbillError) as exc:
+        make_service(config, sdk).certificate_readiness()
+    assert exc.value.provider_code == -99
+    assert "회원 아님" in exc.value.provider_message
+    assert config.link_id not in exc.value.provider_message and config.secret_key not in exc.value.provider_message
+
+
+@pytest.mark.parametrize("code, linked", [(1, True), (0, False), (None, None)])
+def test_member_linked_asks_popbill_about_the_business_number(config: PopbillConfig, code, linked) -> None:
+    sdk = FakeTaxinvoiceSDK()
+    asked = []
+    sdk.checkIsMember = lambda corp: asked.append(corp) or SimpleNamespace(code=code)
+    service = make_service(config, sdk)
+    assert service.member_linked() is linked
+    assert len(asked) == 1 and asked[0].isdigit()
+
+    def broken(_corp):
+        raise PopbillException(-1, "down")
+    sdk.checkIsMember = broken
+    assert service.member_linked() is None

@@ -404,3 +404,26 @@ def test_current_demo_readiness_in_non_test_mode_never_constructs_provider(demo_
         readiness = response.json()["data"].get("readiness", response.json()["data"])
         assert readiness["configured"] is False
     assert calls == []
+
+
+@pytest.mark.parametrize("linked, expected", [
+    (False, "팝빌 응답: [-99] 확인 실패 / 식당 사업자번호가 우리 링크아이디의 연동회원으로 가입돼 있지 않아요"),
+    (True, "팝빌 응답: [-99] 확인 실패"),
+    (None, "팝빌 응답: [-99] 확인 실패"),
+])
+def test_readiness_tells_why_the_certificate_check_failed(demo_client, monkeypatch, linked, expected):
+    client, _ = demo_client
+
+    class Failing:
+        def certificate_readiness(self):
+            raise router.PopbillError("POPBILL_CERTIFICATE_NOT_READY", "x", provider_code=-99, provider_message="확인 실패")
+
+        def member_linked(self):
+            return linked
+
+    monkeypatch.setattr(router, "PopbillService", lambda config: Failing())
+    for path in ("/v1/admin/merchant/settlements/popbill-readiness", "/v1/admin/merchant/settlement-demo"):
+        data = client.get(path).json()["data"]
+        readiness = data.get("readiness", data)
+        assert readiness["configured"] is True and readiness["certificate_verified"] is False
+        assert readiness["certificate_problem"] == expected

@@ -9,6 +9,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from app.config import Settings, get_settings
+from app.repositories import http_pool
 
 
 class SupabaseHttpError(Exception):
@@ -38,13 +39,14 @@ class SupabaseHttpClient:
         }
         if prefer:
             headers["Prefer"] = prefer
-        req = Request(f"{self.settings.supabase_url}{path}", data=data, headers=headers, method=method)
-        try:
-            with urlopen(req, timeout=30) as response:
-                text = response.read().decode("utf-8")
-                return json.loads(text) if text else None
-        except HTTPError as exc:
-            raise SupabaseHttpError(exc.code, exc.read().decode("utf-8")) from exc
+        return self._send(method, path, headers, data)
+
+    def _send(self, method: str, path: str, headers: dict[str, str], data: bytes | None = None) -> Any:
+        status, body = http_pool.send(method, f"{self.settings.supabase_url}{path}", headers, data)
+        text = body.decode("utf-8")
+        if not 200 <= status < 300:
+            raise SupabaseHttpError(status, text)
+        return json.loads(text) if text else None
 
     def rest_get(self, table: str, params: dict[str, str], *, service: bool = True) -> list[dict[str, Any]]:
         query = urlencode(params, safe="*,.():")
@@ -147,10 +149,5 @@ class SupabaseHttpClient:
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json",
         }
-        req = Request(f"{self.settings.supabase_url}/auth/v1/user", headers=headers, method="GET")
-        try:
-            with urlopen(req, timeout=30) as response:
-                data = json.loads(response.read().decode("utf-8"))
-        except HTTPError as exc:
-            raise SupabaseHttpError(exc.code, exc.read().decode("utf-8")) from exc
+        data = self._send("GET", "/auth/v1/user", headers)
         return AuthUser(id=data["id"], email=data.get("email"), metadata=data.get("user_metadata") or {})

@@ -10,6 +10,7 @@ from app.routers.pay import _map_rpc_error as _map_pay_error, charge_ledger_meal
 from app.schemas import KioskReceiptRedeemRequest, MemberQrRedeemRequest, TransactionScanRequest
 from app.services import kiosk_receipt, meal_qr
 from app.services.names import masked_name
+from app.services.parallel import start
 from app.services.vouchers import parse_qr_data, resolve_voucher_merchant
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -78,6 +79,11 @@ def _consume_personal_voucher(repo: JoinRepository, profile, merchant: dict, ide
         "transaction": result, "merchant": {"id": merchant["id"], "name": merchant["name"]}}
 
 
+def _company_name(repo: JoinRepository, company_id: str) -> str | None:
+    rows = repo.client.rest_get("companies", {"select": "name", "id": f"eq.{company_id}", "limit": "1"})
+    return rows[0]["name"] if rows else None
+
+
 def consume_meal(repo: JoinRepository, profile, merchant: dict, idempotency_key: str, gps=None,
                  pay_source: str | None = None, quantity: int = 1) -> dict:
     """Use one voucher (or a ledger meal) for profile at merchant.
@@ -103,10 +109,10 @@ def consume_meal(repo: JoinRepository, profile, merchant: dict, idempotency_key:
             raise _error(400, "PRICE_NOT_CONFIGURED", "식당 계약 단가가 설정되지 않았어요")
         if links[0].get("subsidy_enabled"):
             args = {"p_user_id": profile.id, "p_company_id": profile.company_id, "p_merchant_id": merchant["id"], "p_idempotency_key": idempotency_key}
+            name_read = start(_company_name, repo, profile.company_id)
             result = (repo.client.rpc("consume_subsidized_voucher", args) if quantity == 1
                       else repo.client.rpc("consume_subsidized_vouchers_many", {**args, "p_quantity": quantity}))
-            companies = repo.client.rest_get("companies", {"select": "name", "id": f"eq.{profile.company_id}", "limit": "1"})
-            return {"result": "success", "pay_type": "subsidized", "quantity": quantity, "company_name": companies[0]["name"] if companies else None, "remaining": result["remaining"], "transaction": result}
+            return {"result": "success", "pay_type": "subsidized", "quantity": quantity, "company_name": name_read.result(), "remaining": result["remaining"], "transaction": result}
         return {"ledger_amount": amount}  # ledger: caller pays with the buyer's own token
     if profile.role == "customer":
         return _consume_personal_voucher(repo, profile, merchant, idempotency_key, quantity)
@@ -202,21 +208,27 @@ def redeem_member_qr(payload: MemberQrRedeemRequest, token: str = Depends(bearer
     repo = JoinRepository()
     claim = None
     try:
+        # The signature check needs no database, so the member can be read while the
+        # counter's own login is checked. Nothing is answered before that check.
+        bad_code = member_read = None
+        try:
+            claim = meal_qr.verify(payload.code, get_settings().meal_qr_secret)
+            member_read = start(repo.get_profile, claim.user_id)
+        except meal_qr.MealQrError as exc:
+            bad_code = exc
         try:
             _, merchant_id = _merchant_admin(repo, token)
         except JoinFlowError as exc:
             raise _error(403, "FORBIDDEN", "식당관리자 계정으로 로그인해 주세요") from exc
-        try:
-            claim = meal_qr.verify(payload.code, get_settings().meal_qr_secret)
-        except meal_qr.MealQrError as exc:
-            raise _error(400, exc.code, exc.message) from exc
+        if bad_code is not None:
+            raise _error(400, bad_code.code, bad_code.message) from bad_code
         merchants = repo.client.rest_get("merchants", {
             "select": "id,name,qr_token,lat,lng,status", "id": f"eq.{merchant_id}", "status": "eq.active", "limit": "1",
         })
         if not merchants:
             raise _error(403, "MERCHANT_NOT_ACTIVE", "식당이 활성 상태가 아니에요")
         merchant = merchants[0]
-        member = repo.get_profile(claim.user_id)
+        member = member_read.result()
         if member is None or member.status != "active":
             raise _error(403, "ACCOUNT_INACTIVE", "사용할 수 없는 회원이에요")
         used = consume_meal(repo, member, merchant, claim.idempotency_key, pay_source=claim.pay_source,
@@ -225,6 +237,7 @@ def redeem_member_qr(payload: MemberQrRedeemRequest, token: str = Depends(bearer
             # Company-ledger employee: the signed QR names the employee, so the counter can
             # charge the company ledger by the same rules as the store-QR path (limits, meal
             # hours, weekend, contract). No GPS: the scan happens at the restaurant's counter.
+            name_read = start(_company_name, repo, member.company_id)
             try:
                 payment = charge_ledger_meal(repo, member, merchant, used["ledger_amount"], None,
                                              claim.idempotency_key, claim.quantity)
@@ -232,7 +245,6 @@ def redeem_member_qr(payload: MemberQrRedeemRequest, token: str = Depends(bearer
                 if exc.status in (401, 403):
                     raise
                 raise _map_pay_error(exc) from exc   # limits, contract, count: the company's reason
-            companies = repo.client.rest_get("companies", {"select": "name", "id": f"eq.{member.company_id}", "limit": "1"})
             return {
                 "ok": True,
                 "data": {
@@ -241,7 +253,7 @@ def redeem_member_qr(payload: MemberQrRedeemRequest, token: str = Depends(bearer
                     "pay_type": "ledger",
                     "quantity": claim.quantity,
                     "member_name": masked_name(member.display_name),
-                    "company_name": companies[0]["name"] if companies else None,
+                    "company_name": name_read.result(),
                     "remaining": None,
                     "amount": payment.get("amount"),
                     "transaction_id": payment.get("id"),

@@ -25,6 +25,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # The counter asks permission (OPTIONS) before a scan; remember it for 2 hours
+    # (the browser's maximum) instead of 10 minutes.
+    max_age=7200,
 )
 app.include_router(health.router, prefix="/v1")
 app.include_router(app_version.router, prefix="/v1")

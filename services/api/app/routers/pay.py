@@ -9,6 +9,7 @@ from app.auth import bearer_token
 from app.repositories.join_repository import JoinRepository
 from app.repositories.supabase_http import SupabaseHttpError
 from app.schemas import PayRequest
+from app.services.parallel import start
 from app.services.payment import MerchantSnapshot, PaymentContext, prepare_payment_draft
 from app.services.policy_engine import KST, MealPolicy, MealWindow, UNRESTRICTED_WINDOWS
 
@@ -162,14 +163,16 @@ def charge_ledger_meal(repo: JoinRepository, user, merchant: dict, amount: int, 
         raise _error(403, "FORBIDDEN", "활성 직원 계정만 결제할 수 있어요")
     if not 1 <= quantity <= 10:
         raise _error(400, "INVALID_QUANTITY", "한 번에 1~10끼까지 결제할 수 있어요")
-    policy_row = meal_policy_row(repo, user.company_id)
-    policy = _policy_from_row(policy_row)
-    count_limit = daily_count_limit_of(policy_row)
-
+    # Three independent reads; every check below still runs before the charge.
+    policy_read = start(meal_policy_row, repo, user.company_id)
+    limit_read = start(_employee_monthly_limit, repo, user.id)
     tx_rows = repo.client.rest_get(
         "normal_meal_transactions",
         {"select": "amount,kind,created_at,pay_type", "user_id": f"eq.{user.id}"},
     )
+    policy_row = policy_read.result()
+    policy = _policy_from_row(policy_row)
+    count_limit = daily_count_limit_of(policy_row)
     # Meals paid with a personal voucher are not company spending (0077).
     tx_rows = [row for row in tx_rows if row.get("pay_type") != "voucher"]
     now = datetime.now(timezone.utc)
@@ -183,7 +186,7 @@ def charge_ledger_meal(repo: JoinRepository, user, merchant: dict, amount: int, 
     ]
     spent_today = sum(amount_ for amount_, at in signed if at >= today_start)
     spent_month = sum(amount_ for amount_, at in signed if at >= month_start)
-    monthly_limit = _employee_monthly_limit(repo, user.id)
+    monthly_limit = limit_read.result()
     if spent_month + amount * quantity > monthly_limit:
         raise _error(400, "MONTHLY_LIMIT", f"월 한도 {monthly_limit:,}원을 초과해요")
     if count_limit is not None:

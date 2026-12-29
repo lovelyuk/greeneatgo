@@ -184,7 +184,7 @@ def purchase_subsidized(payload: LegacyCompatibleVoucherPurchaseRequest | None =
             "card_amount": card_amount, "point_only": card_amount == 0,
             "product_id": product["id"], "product_name": units["product_name"], "total_count": paid + bonus,
             "paid_voucher_count": paid, "bonus_voucher_count": bonus, "quantity": units["quantity"],
-            "total_company_subsidy_amount": company * paid, "total_restaurant_subsidy_amount": restaurant * paid,
+            "total_company_subsidy_amount": company * (paid + bonus), "total_restaurant_subsidy_amount": restaurant * paid,
             "payment_method": product.get("kiwoom_pay_method") or "TOTAL",
             "checkout_url": None if card_amount == 0 else f"{settings.public_api_base_url}/payments/checkout/{checkout_token}",
             "fulfillment": fulfilled,
@@ -617,8 +617,8 @@ def active_products(token: str | None = Depends(optional_bearer_token)):
                         "per_voucher_restaurant_subsidy_amount": restaurant,
                         "company_subsidy_amount": company,
                         "restaurant_subsidy_amount": restaurant,
-                        # Subsidies apply only to paid vouchers; bonuses are free.
-                        "total_company_subsidy_amount": company * paid_count,
+                        # The company subsidy is billed for bonus vouchers too (0101); the restaurant's is not.
+                        "total_company_subsidy_amount": company * (paid_count + int(item.get("bonus_count") or 0)),
                         "total_restaurant_subsidy_amount": restaurant * paid_count,
                     })
             items = priced
@@ -668,7 +668,7 @@ def quote_purchase(payload: VoucherQuoteRequest, token: str = Depends(bearer_tok
             restaurant = int(contract.get("restaurant_subsidy_amount") or 0)
             gross = units["list_amount"] - (company + restaurant) * paid
             subsidy = {
-                "total_company_subsidy_amount": company * paid,
+                "total_company_subsidy_amount": company * (paid + units["bonus"]),
                 "total_restaurant_subsidy_amount": restaurant * paid,
             }
             if gross <= 0:

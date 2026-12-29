@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -7,6 +7,9 @@ from app.company_usage_schemas import CompanyMonthlyUsageResponse
 from app.repositories.company_usage import CompanyUsageRepository
 from app.repositories.supabase_http import SupabaseHttpError
 from app.services.join_flow import JoinFlowError
+from app.services.subsidy_charge import company_charge
+
+KST = timezone(timedelta(hours=9))
 
 router = APIRouter(prefix="/admin/company-usage", tags=["company-usage"])
 
@@ -74,3 +77,61 @@ def company_monthly_usage(
     except SupabaseHttpError as exc:
         raise _database_error(exc) from exc
     return {"ok": True, "data": data, "error": None}
+
+
+@router.get("/subsidy")
+def company_monthly_subsidy(
+    ym: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    token: str = Depends(bearer_token),
+    repo: CompanyUsageRepository = Depends(get_company_usage_repository),
+):
+    """보조금 내역: vouchers bought and the subsidy billed for them, on the purchase date (same basis as the settlement)."""
+    try:
+        start = datetime.strptime(ym, "%Y-%m").replace(tzinfo=KST)
+    except ValueError as exc:
+        raise _error(422, "INVALID_PERIOD_YM", "조회 월은 YYYY-MM 형식이어야 해요") from exc
+    end = (start + timedelta(days=32)).replace(day=1)
+    try:
+        actor = repo.actor(token)
+        assert actor.company_id is not None
+        # A meal bills 0 when its voucher was charged at purchase, so it drops out here.
+        rows = [row for row in repo.subsidy_rows(
+            actor.company_id, start.astimezone(timezone.utc).isoformat(), end.astimezone(timezone.utc).isoformat())
+            if not row.get("is_demo") and company_charge(row) > 0]
+        people = repo.people(sorted({str(row["user_id"]) for row in rows if row.get("user_id")}))
+    except JoinFlowError as exc:
+        raise _error(403, "FORBIDDEN", exc.message) from exc
+    except SupabaseHttpError as exc:
+        if exc.status in (401, 403):
+            raise _error(401, "UNAUTHENTICATED", "로그인이 필요해요") from exc
+        raise _error(502, "SUPABASE_ERROR", "보조금 내역을 조회하지 못했어요") from exc
+
+    daily: dict[str, dict] = {}
+    employees: dict[str, dict] = {}
+    for row in rows:
+        sign = 1 if row.get("kind") == "spend" else -1
+        user_id = str(row.get("user_id"))
+        day = datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00")).astimezone(KST).date().isoformat()
+        for bucket, key in ((daily, day), (employees, user_id)):
+            item = bucket.setdefault(key, {"count": 0, "amount": 0, "by_user": {}})
+            item["count"] += sign
+            item["amount"] += sign * company_charge(row)
+            item["by_user"][user_id] = item["by_user"].get(user_id, 0) + sign
+
+    def person(user_id: str) -> dict:
+        user = people.get(user_id) or {}
+        same = str(user.get("company_id")) == str(actor.company_id)   # moved away: no number or department
+        return {"user_id": user_id, "display_name": (user.get("display_name") or "").strip() or "알 수 없는 사용자",
+                "employee_no": user.get("employee_no") if same else None, "department": user.get("department") if same else None}
+
+    people_rows = [{**person(user_id), "count": item["count"], "amount": item["amount"]}
+                   for user_id, item in employees.items() if item["count"] or item["amount"]]
+    people_rows.sort(key=lambda item: (-item["amount"], item["display_name"], item["user_id"]))
+    return {"ok": True, "data": {
+        "ym": ym,
+        "count": sum(item["count"] for item in employees.values()),
+        "amount": sum(item["amount"] for item in employees.values()),
+        "daily": [{"date": day, "people": sum(1 for n in item["by_user"].values() if n > 0), "count": item["count"], "amount": item["amount"]}
+                  for day, item in sorted(daily.items()) if item["count"] or item["amount"]],
+        "employees": people_rows,
+    }, "error": None}

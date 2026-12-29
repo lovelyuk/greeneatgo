@@ -191,3 +191,35 @@ test('사원 관리 lists 부서 and 팀 separately and saves them back together
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect.poll(() => calls.filter((c) => c.method === 'PATCH' && c.path === '/admin/employees/e-1').map((c) => c.body.department)).toEqual(['개발본부 / 결제팀']);
 });
+
+test('a subsidy company sees 보조금 내역, by purchase, in every tab', async ({ page, context }) => {
+  const usageCalls = [];
+  await adminLogin(page, context, { role: 'company_admin', overrides: { '/admin/company-prepurchase': { enabled: false, prepurchase_only: false, subsidy_only: true, items: [] } } });
+  await page.route('**/api-fixture/admin/company-usage**', (route) => {
+    const url = new URL(route.request().url());
+    usageCalls.push(url.pathname.replace('/api-fixture', ''));
+    const ym = url.searchParams.get('ym');
+    return route.fulfill({ json: { ok: true, data: { ym, count: 11, amount: 16500, daily: [{ date: `${ym}-03`, people: 1, count: 11, amount: 16500 }],
+      employees: [{ user_id: 'u1', display_name: '합성 김하늘', employee_no: 'E001', department: '개발본부 / 플랫폼팀', count: 11, amount: 16500 }] } } });
+  });
+  const nav = page.getByRole('navigation', { name: '업체 관리자 메뉴' });
+  await expect(nav.getByRole('button', { name: '사용 내역', exact: true })).toHaveCount(0);
+  await nav.getByRole('button', { name: '보조금 내역', exact: true }).click();
+  const tabs = page.getByRole('navigation', { name: '보조금 내역 페이지' });
+  await expect(tabs.getByRole('button')).toHaveText(['사원별', '일자별', '월별']);
+  const area = page.locator('.company-usage-page');
+  await expect(area.locator('thead th')).toHaveText(['사원명', '부서', '팀', '사번', '구매수량', '보조금']);
+  await expect(area.locator('tbody tr').first().locator('td')).toHaveText(['합성 김하늘', '개발본부', '플랫폼팀', 'E001', '11장', '₩16,500']);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/subsidy-employee.png` });
+  await area.getByRole('button', { name: '엑셀 저장' }).click();
+  await expect(page.getByRole('dialog').getByRole('heading')).toHaveText('사원별 보조금 내역');
+  await page.keyboard.press('Escape');
+  await tabs.getByRole('button', { name: '일자별' }).click();
+  await expect(area.locator('thead th')).toHaveText(['날짜', '사원수', '구매수량', '보조금']);
+  await tabs.getByRole('button', { name: '월별' }).click();
+  await expect(area.locator('tbody th')).toHaveText(['구매수량', '보조금']);
+  await expect(area.locator('.usage-line-panel h3')).toHaveText(['월별 구매수량', '월별 보조금']);
+  await expect(area).not.toContainText('사용');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/subsidy-monthly.png` });
+  expect(new Set(usageCalls)).toEqual(new Set(['/admin/company-usage/subsidy']));
+});

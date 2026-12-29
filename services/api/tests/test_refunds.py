@@ -603,6 +603,7 @@ def test_payment_history_separates_usage_payments_and_refunds(repo_class, settin
         [{"id": "order", "user_id": "customer-1", "amount": 80000, "point_amount": 0, "pay_type": "subsidized", "payment_method": "CARD", "provider_payment_key": "card-trx", "provider_response": {}, "approved_at": "2026-07-18T02:00:00Z"}],
         [{"id": "refund", "order_id": "order", "user_id": "customer-1", "refund_amount": 72000, "point_amount": 0, "completed_at": "2026-07-18T03:00:00Z"}],
         [{"id": "order", "pay_type": "subsidized", "product_name": "보조금 식권", "payment_method": "CARD", "provider_payment_key": "card-trx", "provider_response": {}}],
+        [],  # subsidy reversals
         [{"id": "customer-1", "display_name": "홍고객", "company_id": None}],
     ]
 
@@ -648,7 +649,7 @@ def test_payment_history_uses_demo_snapshot_for_item_and_every_total(repo_class,
         [{"id": "demo-tx", "user_id": "customer-1", "company_id": None,
           "amount": 0, "kind": "spend", "pay_type": "ledger", "is_demo": True,
           "settlement_total_amount": 71000, "created_at": "2026-07-18T01:00:00Z"}],
-        [], [],
+        [], [], [],
         [{"id": "customer-1", "display_name": "시연사용자", "company_id": None}],
     ]
 

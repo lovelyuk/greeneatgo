@@ -190,11 +190,11 @@ def test_vouchers_bought_before_the_change_are_still_billed_when_used(pg):
     assert _rows(pg, old) == []
 
 
-def test_bonus_vouchers_and_restaurant_discounts_are_not_billed(pg):
+def test_bonus_vouchers_are_billed_and_restaurant_discounts_are_not(pg):
     s = _scene(pg)
     _, vouchers = _buy(pg, s, count=2, bonus=1, restaurant=500)
-    assert [len(_rows(pg, v)) for v in vouchers] == [1, 1, 0]    # the free bonus voucher bills nothing
-    assert _settlement(pg, s)[4] == 2 * SUBSIDY                  # the restaurant's own 500 is not billed
+    assert [len(_rows(pg, v)) for v in vouchers] == [1, 1, 1]    # 0101: the bonus voucher bills the company too
+    assert _settlement(pg, s)[4] == 3 * SUBSIDY                  # the restaurant's own 500 is not billed
     assert _use(pg, s)["company_subsidy_amount"] == SUBSIDY
 
 

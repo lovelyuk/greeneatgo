@@ -747,6 +747,21 @@ bool shouldAskBeforeLeavingCheckout({
     !terminated &&
     (approvalPending || !showsError);
 
+ButtonStyle _leaveCheckoutButtonStyle({
+  required Color background,
+  required Color foreground,
+}) =>
+    FilledButton.styleFrom(
+      backgroundColor: background,
+      foregroundColor: foreground,
+      elevation: 0,
+      minimumSize: const Size(0, 52),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      textStyle: const TextStyle(
+          fontFamily: 'Pretendard', fontSize: 16, fontWeight: FontWeight.w800),
+    );
+
 /// Returns true only when the buyer chose to leave.
 Future<bool> showLeaveCheckoutDialog(
   BuildContext context, {
@@ -771,25 +786,39 @@ Future<bool> showLeaveCheckoutDialog(
                 color: AppColors.fg2,
                 fontSize: 15,
                 height: 1.5)),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         actions: [
-          TextButton(
-            key: const ValueKey('leave-checkout-leave'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text('나가기',
-                style: TextStyle(
-                    fontFamily: 'Pretendard', color: AppColors.fg2)),
-          ),
-          FilledButton(
-            key: const ValueKey('leave-checkout-stay'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.blue,
-              foregroundColor: AppColors.onPrimary,
-              textStyle: const TextStyle(
-                  fontFamily: 'Pretendard', fontWeight: FontWeight.w800),
+          Row(children: [
+            Expanded(
+              flex: 3,
+              child: FilledButton(
+                key: const ValueKey('leave-checkout-leave'),
+                style: _leaveCheckoutButtonStyle(
+                  // A quiet grey that follows every theme, dark included.
+                  background: Color.alphaBlend(
+                      AppColors.fg.withValues(alpha: 0.09), AppColors.card),
+                  foreground: AppColors.fg,
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const FittedBox(
+                    fit: BoxFit.scaleDown, child: Text('나가기')),
+              ),
             ),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('계속 결제하기'),
-          ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 5,
+              child: FilledButton(
+                key: const ValueKey('leave-checkout-stay'),
+                style: _leaveCheckoutButtonStyle(
+                  background: AppColors.blue,
+                  foreground: AppColors.onPrimary,
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const FittedBox(
+                    fit: BoxFit.scaleDown, child: Text('계속 결제하기')),
+              ),
+            ),
+          ]),
         ],
       );
     },
@@ -5537,8 +5566,8 @@ String _productPrice(
         : product.salePrice);
 
 String _voucherPurchaseMeta(VoucherProduct product) =>
-    '결제방법  ${product.kiwoomPayMethod == 'BANK' ? '계좌이체 전용' : '통합결제창'}'
-    '${product.bonusCount > 0 ? '  ·  보너스 ${product.bonusCount}장' : ''}';
+    '${product.kiwoomPayMethod == 'BANK' ? '계좌이체 전용' : '통합결제창'}'
+    '${product.bonusCount > 0 ? ' · 보너스 ${product.bonusCount}장' : ''}';
 
 class VoucherProductCard extends StatelessWidget {
   const VoucherProductCard(
@@ -5652,15 +5681,19 @@ class VoucherProductCard extends StatelessWidget {
                             ),
                           ]),
                           const SizedBox(height: 5),
-                          Text(_productPrice(product, purchaseMode),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: _strong,
-                                  fontSize: 30,
-                                  height: 1,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -1)),
+                          // A price must never be cut off: it shrinks.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(_productPrice(product, purchaseMode),
+                                maxLines: 1,
+                                style: TextStyle(
+                                    color: _strong,
+                                    fontSize: 30,
+                                    height: 1,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -1)),
+                          ),
                           const SizedBox(height: 5),
                           Text(product.name,
                               maxLines: 1,
@@ -5669,14 +5702,24 @@ class VoucherProductCard extends StatelessWidget {
                                   color: _strong,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800)),
-                          const Spacer(),
-                          Text(_voucherPurchaseMeta(product),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: _soft,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600)),
+                          // Shrinks instead of being cut off on a narrow
+                          // phone or with large system text.
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.bottomLeft,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.bottomLeft,
+                                child: Text(_voucherPurchaseMeta(product),
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                        color: _strong,
+                                        fontSize: 17,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w800)),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),

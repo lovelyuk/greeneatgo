@@ -65,11 +65,12 @@ test('native catalog ticket geometry and header count at every supported width',
   await expect(page.locator('.catalog-count')).toHaveText('1종');
   await expect(ticket.locator('.product-rail')).toHaveText('TICKET');
   await expect(ticket).toContainText('11장 식권');
-  await expect(ticket).toContainText('결제방법 계좌이체 전용 · 보너스 1장');
+  await expect(ticket.locator('.product-payment')).toHaveText('계좌이체 전용 · 보너스 1장');
   for (const width of [320, 360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(ticket).toHaveCSS('height', '154px');
     await expect(ticket.locator('.product-price')).toHaveCSS('font-size', '30px');
+    expect(await ticket.locator('.product-payment').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const styles = await ticket.evaluate(el => ({ gradient: getComputedStyle(el).backgroundImage, paper: getComputedStyle(el).backgroundColor, notch: getComputedStyle(el, '::before').width, rail: getComputedStyle(el.querySelector('.product-rail')).width }));
     // The fixture product is bank-transfer only: a paper ticket, which wins over the event purple.
     expect(styles.gradient).toBe('none'); expect(styles.paper).toBe('rgb(244, 241, 233)'); expect(styles.notch).toBe('18px'); expect(styles.rail).toBe('60px');

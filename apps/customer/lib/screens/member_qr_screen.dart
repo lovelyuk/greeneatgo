@@ -33,7 +33,7 @@ class MemberQrScreen extends StatefulWidget {
     this.onClose,
     this.onUsed,
     this.onScanStoreQr,
-    this.pollInterval = const Duration(seconds: 4),
+    this.pollInterval = const Duration(milliseconds: 1500),
     this.header,
     this.title = '내 식권 QR',
     this.guide = _voucherGuide,
@@ -96,6 +96,7 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
   int? _usedRemaining;
   int _quantity = 1;
   int _usedQuantity = 1;
+  bool _checking = false; // one question at a time, also on a slow network
   int _generation = 0; // drops answers for a quantity that is no longer chosen
   Timer? _refresh;
   Timer? _poll;
@@ -212,12 +213,15 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
   }
 
   Future<void> _checkUsed() async {
-    if (_usedRemaining != null || _startBalance == null) return;
+    if (_checking || _usedRemaining != null || _startBalance == null) return;
+    _checking = true;
     int? now;
     try {
       now = await widget.readBalance();
     } catch (_) {
       return;
+    } finally {
+      _checking = false;
     }
     if (!mounted || now == null || now >= _startBalance!) return;
     _refresh?.cancel();

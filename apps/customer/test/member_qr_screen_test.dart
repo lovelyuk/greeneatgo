@@ -208,4 +208,50 @@ void main() {
     expect(qr, isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a use shows within two seconds and slow answers never pile up',
+      (tester) async {
+    var balance = 3, asked = 0, open = 0, most = 0;
+    var delay = Duration.zero;
+    await tester.pumpWidget(MaterialApp(
+      home: MemberQrScreen(
+        showRestaurantBalances: false,
+        loadCode: (_) async => {
+          'code': '81${'0' * 79}',
+          'expires_at': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+          'ttl': 60,
+        },
+        readBalance: () async {
+          asked++;
+          open++;
+          if (open > most) most = open;
+          if (delay > Duration.zero) await Future<void>.delayed(delay);
+          open--;
+          return balance;
+        },
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    delay = const Duration(seconds: 5);
+    final before = asked;
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(most, 1);
+    expect(asked - before, lessThanOrEqualTo(2));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    delay = Duration.zero;
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    balance = 2;
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.text('식권 1장 사용 완료'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

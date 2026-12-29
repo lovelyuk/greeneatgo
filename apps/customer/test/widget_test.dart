@@ -316,7 +316,7 @@ void main() {
 
     expect(find.text('11장 식권'), findsOneWidget);
     expect(find.text('50,000원'), findsOneWidget);
-    expect(find.text('결제방법  계좌이체 전용  ·  보너스 1장'), findsOneWidget);
+    expect(find.text('계좌이체 전용 · 보너스 1장'), findsOneWidget);
     expect(find.textContaining('유효'), findsNothing);
     expect(find.textContaining('90일'), findsNothing);
     expect(find.byKey(const Key('product-thumbnail')), findsNothing);

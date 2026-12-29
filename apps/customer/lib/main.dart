@@ -747,6 +747,21 @@ bool shouldAskBeforeLeavingCheckout({
     !terminated &&
     (approvalPending || !showsError);
 
+ButtonStyle _leaveCheckoutButtonStyle({
+  required Color background,
+  required Color foreground,
+}) =>
+    FilledButton.styleFrom(
+      backgroundColor: background,
+      foregroundColor: foreground,
+      elevation: 0,
+      minimumSize: const Size(0, 52),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      textStyle: const TextStyle(
+          fontFamily: 'Pretendard', fontSize: 16, fontWeight: FontWeight.w800),
+    );
+
 /// Returns true only when the buyer chose to leave.
 Future<bool> showLeaveCheckoutDialog(
   BuildContext context, {
@@ -771,25 +786,39 @@ Future<bool> showLeaveCheckoutDialog(
                 color: AppColors.fg2,
                 fontSize: 15,
                 height: 1.5)),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         actions: [
-          TextButton(
-            key: const ValueKey('leave-checkout-leave'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text('나가기',
-                style: TextStyle(
-                    fontFamily: 'Pretendard', color: AppColors.fg2)),
-          ),
-          FilledButton(
-            key: const ValueKey('leave-checkout-stay'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.blue,
-              foregroundColor: AppColors.onPrimary,
-              textStyle: const TextStyle(
-                  fontFamily: 'Pretendard', fontWeight: FontWeight.w800),
+          Row(children: [
+            Expanded(
+              flex: 3,
+              child: FilledButton(
+                key: const ValueKey('leave-checkout-leave'),
+                style: _leaveCheckoutButtonStyle(
+                  // A quiet grey that follows every theme, dark included.
+                  background: Color.alphaBlend(
+                      AppColors.fg.withValues(alpha: 0.09), AppColors.card),
+                  foreground: AppColors.fg,
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const FittedBox(
+                    fit: BoxFit.scaleDown, child: Text('나가기')),
+              ),
             ),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('계속 결제하기'),
-          ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 5,
+              child: FilledButton(
+                key: const ValueKey('leave-checkout-stay'),
+                style: _leaveCheckoutButtonStyle(
+                  background: AppColors.blue,
+                  foreground: AppColors.onPrimary,
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const FittedBox(
+                    fit: BoxFit.scaleDown, child: Text('계속 결제하기')),
+              ),
+            ),
+          ]),
         ],
       );
     },

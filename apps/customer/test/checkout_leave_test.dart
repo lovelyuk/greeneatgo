@@ -70,4 +70,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(await answer, isFalse, reason: 'only 나가기 leaves');
   });
+
+  testWidgets('both answers sit side by side, also on a small phone with big text',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+      builder: (c, child) => MediaQuery(
+          data: MediaQuery.of(c)
+              .copyWith(textScaler: const TextScaler.linear(1.5)),
+          child: child!),
+      home: Builder(builder: (c) {
+        context = c;
+        return const Scaffold();
+      }),
+    ));
+    showLeaveCheckoutDialog(context);
+    await tester.pumpAndSettle();
+    final leave =
+        tester.getRect(find.byKey(const ValueKey('leave-checkout-leave')));
+    final stay =
+        tester.getRect(find.byKey(const ValueKey('leave-checkout-stay')));
+    expect(leave.center.dy, stay.center.dy);
+    expect(leave.right, lessThan(stay.left));
+    expect(stay.width, greaterThan(leave.width));
+    expect(tester.takeException(), isNull);
+  });
 }

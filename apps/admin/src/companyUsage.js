@@ -193,3 +193,28 @@ export function mapCompanyUsage(payload, requestedYm) {
     settlements: { ...payload.settlements },
   };
 }
+
+// 보조금 업체: the same pages show what was bought (구매한 날 기준) instead of what was eaten.
+export const USAGE_WORDS = {
+  menu: '사용 내역', tabs: ['사원별 사용내역', '일자별 사용내역', '월별 사용내역'], count: '사용수량', amount: '사용금액', unit: '건', unitKind: 'count',
+  note: '취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.', empty: '사용 내역이 없습니다.', titles: ['사원별 사용내역', '일자별 사용내역', '월별 사용내역'],
+};
+export const SUBSIDY_WORDS = {
+  menu: '보조금 내역', tabs: ['사원별', '일자별', '월별'], count: '구매수량', amount: '보조금', unit: '장', unitKind: 'vouchers',
+  note: '식권을 구매한 날 기준이며, 환불한 식권은 뺀 값입니다.', empty: '보조금 내역이 없습니다.', titles: ['사원별 보조금 내역', '일자별 보조금 내역', '월별 보조금 내역'],
+};
+
+export function mapCompanySubsidy(payload, requestedYm) {
+  if (payload?.ym !== requestedYm || !Array.isArray(payload.daily) || !Array.isArray(payload.employees)) fail('data', '보조금 내역 형식 필요');
+  integerAt(payload.count, 'data.count');
+  integerAt(payload.amount, 'data.amount');
+  return {
+    periodYm: payload.ym,
+    summary: { usedCount: payload.count, usageAmount: payload.amount },
+    daily: payload.daily.map((row) => ({ id: row.date, date: row.date, uniqueUsers: row.people, usedCount: row.count, usageAmount: row.amount })),
+    employees: payload.employees.map((row) => ({
+      id: row.user_id, name: row.display_name, employeeNo: row.employee_no, department: row.department,
+      ...departmentParts(row.department), usedCount: row.count, usageAmount: row.amount,
+    })),
+  };
+}

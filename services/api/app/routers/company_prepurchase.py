@@ -50,7 +50,7 @@ _MIGRATION_MESSAGE = "이 기능을 쓰려면 DB 설정(0091·0093)이 필요해
 
 
 def _empty() -> dict:
-    return {"enabled": False, "prepurchase_only": False, "low_remaining": LOW_REMAINING,
+    return {"enabled": False, "prepurchase_only": False, "subsidy_only": False, "low_remaining": LOW_REMAINING,
             "total_purchased": 0, "total_remaining": 0, "items": [],
             "purchase_available": False, "max_purchase_quantity": MAX_PURCHASE_QUANTITY}
 
@@ -146,8 +146,10 @@ def company_prepurchase(
             return {"ok": True, "data": _empty(), "error": None}  # database predates prepurchase
         current = [link for link in links if not link.get("ended_at")]
         prepaid = [link for link in current if link.get("prepurchase_enabled")]
+        # Every current contract is a subsidy one: 사용 내역 becomes 보조금 내역 in the company admin.
+        subsidy_only = bool(current) and all(link.get("subsidy_enabled") for link in current)
         if not prepaid:
-            return {"ok": True, "data": _empty(), "error": None}
+            return {"ok": True, "data": {**_empty(), "subsidy_only": subsidy_only}, "error": None}
 
         batches = client.rest_get("merchant_company_prepurchase_batches", {
             "select": "id,merchant_id,purchase_quantity,unit_price,total_amount,remaining_quantity,purchased_at",
@@ -197,7 +199,7 @@ def company_prepurchase(
                 "select": "id", "company_id": company, "is_demo": "eq.false", "total_amount": "gt.0", "limit": "1"})
             prepurchase_only = not billed
         return {"ok": True, "data": {
-            "enabled": True, "prepurchase_only": prepurchase_only, "low_remaining": LOW_REMAINING,
+            "enabled": True, "prepurchase_only": prepurchase_only, "subsidy_only": subsidy_only, "low_remaining": LOW_REMAINING,
             "purchase_available": purchase_available, "max_purchase_quantity": MAX_PURCHASE_QUANTITY,
             "refunded": _refunded(client, company, names) if refunds_available else [],
             "total_purchased": sum(item["purchased_quantity"] for item in items),

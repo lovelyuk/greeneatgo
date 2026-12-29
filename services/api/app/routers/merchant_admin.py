@@ -23,7 +23,7 @@ from app.services.sms import normalize_mobile
 from app.services.refunds import calculate_refund
 from app.services.kiwoom_payment import KiwoomCancellationOutcomeUnknown, KiwoomPaymentError, cancel_payment
 from app.services.payment_completion import payment_receipt_details, payment_receipt_links, payment_receipt_title
-from app.services.subsidy_charge import company_charge as _subsidy_company_charge, without_subsidy_charges
+from app.services.subsidy_charge import charge_entry_at, company_charge as _subsidy_company_charge, is_subsidy_charge, purchase_entries, without_subsidy_charges
 from app.services.vouchers import decorate_bonus_voucher_transactions
 
 router = APIRouter(prefix="/admin/merchant", tags=["merchant-admin"])
@@ -1646,6 +1646,18 @@ def payment_history(date_: str = Query(alias="date"), granularity: str = Query(p
             row["pay_type"] = order.get("pay_type") or "direct"
             row["product_name"] = order.get("product_name") or "환불"
             row["payment_method"] = order.get("payment_method")
+        # The company subsidy is shown once, when the vouchers are bought (user decision 2026-12-29).
+        # A reversal row is stored under the purchase date, so refunds are read apart and dated by the refund.
+        reversals = _paged_get(repo, "meal_transactions", {
+            "select": "id,user_id,company_id,kind,company_subsidy_amount,settlement_total_amount,is_demo,flags,created_at",
+            "merchant_id": f"eq.{merchant_id}", "pay_type": "eq.subsidized", "kind": "eq.refund",
+            "flags": 'cs.{"subsidy_charge_reversal":true}', "order": "created_at.desc,id.desc",
+        })
+        in_period = lambda row: start <= datetime.fromisoformat(charge_entry_at(row).replace("Z", "+00:00")) < end
+        subsidy_rows = purchase_entries([
+            *[row for row in txs if is_subsidy_charge(row) and row.get("kind") == "spend" and not row.get("is_demo")],
+            *[row for row in reversals if is_subsidy_charge(row) and not row.get("is_demo") and in_period(row)],
+        ])
         txs = without_subsidy_charges(txs)  # a purchase charge is a billing entry, not a meal
         decorate_bonus_voucher_transactions(repo, txs)
         for row in txs:
@@ -1653,7 +1665,7 @@ def payment_history(date_: str = Query(alias="date"), granularity: str = Query(p
                 total = abs(int(row.get("settlement_total_amount") or 0))
                 row["amount"] = -total if row.get("kind") == "spend" else total
         _decorate_payment_receipts(payments, refunds, refund_order_details)
-        _decorate_transaction_people(repo, txs, payments, refunds)
+        _decorate_transaction_people(repo, txs, payments, refunds, subsidy_rows)
         series: dict[str, dict[str, int]] = {}
         for row in txs:
             key = _bucket(row["created_at"], pattern)
@@ -1675,6 +1687,9 @@ def payment_history(date_: str = Query(alias="date"), granularity: str = Query(p
         transaction_total = sum(_tx_amount(row) for row in txs)
         is_selected_day = lambda value: datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(KST).date() == selected
         detail_txs = [row for row in txs if is_selected_day(row.get("created_at"))] if granularity in ("day", "hour") else txs
+        detail_subsidies = [row for row in subsidy_rows if is_selected_day(row["created_at"])] if granularity in ("day", "hour") else subsidy_rows
+        detail_txs = sorted([*detail_txs, *detail_subsidies],
+                            key=lambda row: datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00")), reverse=True)
         detail_payments = [row for row in payments if is_selected_day(row.get("approved_at") or row.get("created_at"))] if granularity in ("day", "hour") else payments
         detail_refunds = [row for row in refunds if is_selected_day(row.get("completed_at") or row.get("created_at"))] if granularity in ("day", "hour") else refunds
         payment_items = [*detail_payments, *[{**row, "kind": "refund", "amount": -int(row.get("refund_amount") or 0) - int(row.get("point_amount") or 0), "created_at": row.get("completed_at") or row.get("created_at")} for row in detail_refunds]]

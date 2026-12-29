@@ -1,9 +1,9 @@
 // 사용 내역 내보내기: one sheet model feeds the on-screen preview, the print page and the Excel file,
 // so the three always show the same rows.
-import { formatPeriodYm } from './companyUsage.js';
+import { formatPeriodYm, USAGE_WORDS } from './companyUsage.js';
 import { buildXlsx, columnName, XLSX_STYLE } from './simpleXlsx.js';
 
-const UNITS = { count: '건', money: '원', people: '명' };
+const UNITS = { count: '건', vouchers: '장', money: '원', people: '명' };
 const num = (value, kind) => ({ value: Number(value ?? 0), kind });
 
 export function displayCell(cell) {
@@ -16,46 +16,47 @@ export function displayCell(cell) {
 const isNumber = (cell) => cell !== null && typeof cell === 'object';
 const safeFilePart = (value) => String(value ?? '').replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
 
-function sheet({ title, period, periodKey, companyName, columns, rows, total, note }) {
+function sheet({ title, period, periodKey, companyName, columns, rows, total, note, empty }) {
   const name = safeFilePart(companyName);
   return {
     title, period, companyName: companyName || '', columns, rows, total: total ?? null,
+    empty: empty ?? USAGE_WORDS.empty,
     note: note ?? '취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.',
     filename: `${name ? `${name}_` : ''}${safeFilePart(title)}_${periodKey}.xlsx`,
   };
 }
 
-export function employeeUsageSheet(usage, companyName) {
-  const rows = usage.employees.map((row) => [row.name, row.departmentName || '-', row.teamName || '-', row.employeeNo || '-', num(row.usedCount, 'count'), num(row.usageAmount, 'money')]);
+export function employeeUsageSheet(usage, companyName, words = USAGE_WORDS) {
+  const rows = usage.employees.map((row) => [row.name, row.departmentName || '-', row.teamName || '-', row.employeeNo || '-', num(row.usedCount, words.unitKind), num(row.usageAmount, 'money')]);
   const sum = usage.employees.reduce((acc, row) => ({ count: acc.count + row.usedCount, amount: acc.amount + row.usageAmount }), { count: 0, amount: 0 });
   return sheet({
-    title: '사원별 사용내역', period: formatPeriodYm(usage.periodYm), periodKey: usage.periodYm, companyName,
-    columns: [{ label: '사원명' }, { label: '부서' }, { label: '팀' }, { label: '사번' }, { label: '사용수량', kind: 'count' }, { label: '사용금액', kind: 'money' }],
-    rows, total: rows.length ? ['합계', '', '', '', num(sum.count, 'count'), num(sum.amount, 'money')] : null,
+    note: words.note, empty: words.empty, title: words.titles[0], period: formatPeriodYm(usage.periodYm), periodKey: usage.periodYm, companyName,
+    columns: [{ label: '사원명' }, { label: '부서' }, { label: '팀' }, { label: '사번' }, { label: words.count, kind: words.unitKind }, { label: words.amount, kind: 'money' }],
+    rows, total: rows.length ? ['합계', '', '', '', num(sum.count, words.unitKind), num(sum.amount, 'money')] : null,
   });
 }
 
-export function dailyUsageSheet(usage, companyName) {
-  const rows = usage.daily.map((row) => [row.date, num(row.uniqueUsers, 'people'), num(row.usedCount, 'count'), num(row.usageAmount, 'money')]);
+export function dailyUsageSheet(usage, companyName, words = USAGE_WORDS) {
+  const rows = usage.daily.map((row) => [row.date, num(row.uniqueUsers, 'people'), num(row.usedCount, words.unitKind), num(row.usageAmount, 'money')]);
   const sum = usage.daily.reduce((acc, row) => ({ count: acc.count + row.usedCount, amount: acc.amount + row.usageAmount }), { count: 0, amount: 0 });
   return sheet({
-    title: '일자별 사용내역', period: formatPeriodYm(usage.periodYm), periodKey: usage.periodYm, companyName,
-    columns: [{ label: '날짜' }, { label: '사원수', kind: 'people' }, { label: '사용수량', kind: 'count' }, { label: '사용금액', kind: 'money' }],
-    rows, total: rows.length ? ['합계', '', num(sum.count, 'count'), num(sum.amount, 'money')] : null,
+    note: words.note, empty: words.empty, title: words.titles[1], period: formatPeriodYm(usage.periodYm), periodKey: usage.periodYm, companyName,
+    columns: [{ label: '날짜' }, { label: '사원수', kind: 'people' }, { label: words.count, kind: words.unitKind }, { label: words.amount, kind: 'money' }],
+    rows, total: rows.length ? ['합계', '', num(sum.count, words.unitKind), num(sum.amount, 'money')] : null,
   });
 }
 
 // Same shape as the screen: one column per month, one row per figure.
-export function monthlyUsageSheet(months, companyName) {
+export function monthlyUsageSheet(months, companyName, words = USAGE_WORDS) {
   const sum = months.reduce((acc, row) => ({ count: acc.count + row.usedCount, amount: acc.amount + row.usageAmount }), { count: 0, amount: 0 });
   const first = months[0].ym;
   const last = months.at(-1).ym;
   return sheet({
-    title: '월별 사용내역', period: `${formatPeriodYm(first)} ~ ${formatPeriodYm(last)}`, periodKey: first === last ? first : `${first}~${last}`, companyName,
+    note: words.note, empty: words.empty, title: words.titles[2], period: `${formatPeriodYm(first)} ~ ${formatPeriodYm(last)}`, periodKey: first === last ? first : `${first}~${last}`, companyName,
     columns: [{ label: '구분' }, ...months.map((row) => ({ label: formatPeriodYm(row.ym), kind: 'number' })), { label: '합계', kind: 'number' }],
     rows: [
-      ['사용수량', ...months.map((row) => num(row.usedCount, 'count')), num(sum.count, 'count')],
-      ['사용금액', ...months.map((row) => num(row.usageAmount, 'money')), num(sum.amount, 'money')],
+      [words.count, ...months.map((row) => num(row.usedCount, words.unitKind)), num(sum.count, words.unitKind)],
+      [words.amount, ...months.map((row) => num(row.usageAmount, 'money')), num(sum.amount, 'money')],
     ],
   });
 }

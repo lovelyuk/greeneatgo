@@ -66,7 +66,7 @@ function Rows({ items, kind, onOpenReceipt, onRefund }) {
         <span className="history-company">{item.company_name ?? '일반 고객'}</span>
         <strong className="history-person">{person}</strong>
         <span className={`payment-type-badge ${shown.tone}`}>{shown.label}</span>
-        <b>{shown.amount === 0 ? '-' : money(shown.amount)}</b>
+        <b>{shown.amount === 0 ? '-' : `${item.subsidy_purchase && shown.signed < 0 ? '-' : ''}${money(shown.amount)}`}</b>
       </div>;
     }
     const paymentType = paymentMethodLabel(item);

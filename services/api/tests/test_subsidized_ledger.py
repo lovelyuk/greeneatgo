@@ -186,8 +186,8 @@ class SubsidizedLedgerTests(unittest.TestCase):
         self.assertEqual(data["items"][0]["per_voucher_restaurant_subsidy_amount"], 500)
         self.assertEqual(data["items"][0]["company_subsidy_amount"], 1000)
         self.assertEqual(data["items"][0]["restaurant_subsidy_amount"], 500)
-        # Bonus vouchers are excluded: package totals use paid voucher_count=10.
-        self.assertEqual(data["items"][0]["total_company_subsidy_amount"], 10000)
+        # 0101: the company also pays the subsidy of the bonus voucher (10 paid + 1 bonus).
+        self.assertEqual(data["items"][0]["total_company_subsidy_amount"], 11000)
         self.assertEqual(data["items"][0]["total_restaurant_subsidy_amount"], 5000)
 
     @patch("app.routers.voucher_products.get_settings")

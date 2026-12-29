@@ -25,7 +25,7 @@ import { CompanyPrepurchaseTaxInvoices, MerchantPrepurchaseTaxInvoices } from '.
 import { paidByLabel, purchasableItems } from './companyPrepurchase.js';
 import { PREPURCHASE_MAX_QUANTITY, PREPURCHASE_MAX_UNIT_PRICE, prepurchaseChargeInvalid, prepurchaseChargePayload, prepurchaseChargeTotal, prepurchaseItems } from './prepurchase.js';
 import { captureGeneration, generationIsCurrent } from './generationGuard.js';
-import { currentPeriodYm, departmentParts, formatPeriodYm, joinDepartment, mapCompanyUsage, monthDistance, monthRange, shiftPeriodYm } from './companyUsage.js';
+import { currentPeriodYm, departmentParts, formatPeriodYm, joinDepartment, mapCompanySubsidy, mapCompanyUsage, monthDistance, monthRange, shiftPeriodYm, SUBSIDY_WORDS, USAGE_WORDS } from './companyUsage.js';
 import { dailyUsageSheet, displayCell, employeeUsageSheet, monthlyUsageSheet, usageSheetPrintHtml, usageSheetXlsx } from './usageExport.js';
 import { XLSX_MIME } from './simpleXlsx.js';
 import { filterMerchantTransactions, merchantMealPaymentIds, merchantRecentKpis, reconcileMerchantPaymentFeed } from './merchantPaymentFeed.js';
@@ -3087,7 +3087,7 @@ function CompanyDashboard({ token, scopeId }) {
   return <DashboardView kind="company" token={token} scopeId={scopeId}/>;
 }
 
-const usageCount = (value) => `${value.toLocaleString('ko-KR')}건`;
+const usageCount = (value, unit = '건') => `${value.toLocaleString('ko-KR')}${unit}`;
 
 // 엑셀 저장: a preview popup first; the same rows go to the Excel file and to the printer.
 function UsageExportDialog({ sheet, onClose }) {
@@ -3129,7 +3129,7 @@ function UsageExportDialog({ sheet, onClose }) {
     <section className="invite-modal usage-export-modal" role="dialog" aria-modal="true" aria-labelledby="usage-export-title">
       <div className="modal-head"><div><span className="eyebrow">미리보기</span><h2 id="usage-export-title">{sheet.title}</h2><p className="panel-note">{sheet.companyName ? `${sheet.companyName} · ` : ''}{sheet.period}</p></div><button ref={closeRef} type="button" className="ghost" aria-label="닫기" onClick={onClose}><X size={18}/></button></div>
       <div className="usage-export-preview" tabIndex={0} aria-label={`${sheet.title} 미리보기 표`}>
-        {empty ? <p className="empty-state">저장할 사용 내역이 없습니다.</p> : <table><thead><tr>{sheet.columns.map((column, index) => <th key={index} className={column.kind ? 'money' : undefined}>{column.label}</th>)}</tr></thead><tbody>
+        {empty ? <p className="empty-state">저장할 {sheet.empty}</p> : <table><thead><tr>{sheet.columns.map((column, index) => <th key={index} className={column.kind ? 'money' : undefined}>{column.label}</th>)}</tr></thead><tbody>
           {sheet.rows.map((cells, rowIndex) => <tr key={rowIndex}>{cells.map((cell, index) => <td key={index} className={cell !== null && typeof cell === 'object' ? 'money' : undefined}>{displayCell(cell)}</td>)}</tr>)}
           {sheet.total && <tr className="usage-total-row">{sheet.total.map((cell, index) => <td key={index} className={cell !== null && typeof cell === 'object' ? 'money' : undefined}>{cell === '' ? '' : displayCell(cell)}</td>)}</tr>}
         </tbody></table>}
@@ -3150,20 +3150,20 @@ function UsageExportButton({ build, disabled }) {
   </>;
 }
 
-function CompanyDailyUsage({ usage, ym, onYmChange, loading, error, retry, companyName }) {
+function CompanyDailyUsage({ usage, ym, onYmChange, loading, error, retry, companyName, words }) {
   const totals = (usage?.daily ?? []).reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
   return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
-    <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}><UsageExportButton disabled={loading || !usage} build={() => dailyUsageSheet(usage, companyName)}/></CompanyUsagePeriod>
+    <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}><UsageExportButton disabled={loading || !usage} build={() => dailyUsageSheet(usage, companyName, words)}/></CompanyUsagePeriod>
     <CompanyUsageState loading={loading} error={error} retry={retry}/>
-    {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>{usage.daily.length === 0 ? <p className="empty-state">선택한 달의 사용 내역이 없습니다.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>날짜</th><th className="money">사원수</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead><tbody>{usage.daily.map((row) => <tr key={row.id}><td>{row.date}</td><td className="money">{row.uniqueUsers.toLocaleString('ko-KR')}명</td><td className="money">{usageCount(row.usedCount)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}<tr className="usage-total-row"><td>합계</td><td className="money">-</td><td className="money">{usageCount(totals.count)}</td><td className="money">{krw(totals.amount)}</td></tr></tbody></table></div>}</article>}
+    {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">{words.note}</p></div></div>{usage.daily.length === 0 ? <p className="empty-state">선택한 달의 {words.empty}</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>날짜</th><th className="money">사원수</th><th className="money">{words.count}</th><th className="money">{words.amount}</th></tr></thead><tbody>{usage.daily.map((row) => <tr key={row.id}><td>{row.date}</td><td className="money">{row.uniqueUsers.toLocaleString('ko-KR')}명</td><td className="money">{usageCount(row.usedCount, words.unit)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}<tr className="usage-total-row"><td>합계</td><td className="money">-</td><td className="money">{usageCount(totals.count, words.unit)}</td><td className="money">{krw(totals.amount)}</td></tr></tbody></table></div>}</article>}
   </AdminPage>;
 }
 
-function CompanyEmployeeUsage({ usage, ym, onYmChange, loading, error, retry, companyName }) {
+function CompanyEmployeeUsage({ usage, ym, onYmChange, loading, error, retry, companyName, words }) {
   return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
-    <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}><UsageExportButton disabled={loading || !usage} build={() => employeeUsageSheet(usage, companyName)}/></CompanyUsagePeriod>
+    <CompanyUsagePeriod value={ym} onChange={onYmChange} disabled={loading}><UsageExportButton disabled={loading || !usage} build={() => employeeUsageSheet(usage, companyName, words)}/></CompanyUsagePeriod>
     <CompanyUsageState loading={loading} error={error} retry={retry}/>
-    {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>{usage.employees.length === 0 ? <p className="empty-state">선택한 달의 사원별 사용 내역이 없습니다.</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>사원명</th><th>부서</th><th>팀</th><th>사번</th><th className="money">사용수량</th><th className="money">사용금액</th></tr></thead><tbody>{usage.employees.map((row) => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.departmentName || '-'}</td><td>{row.teamName || '-'}</td><td>{row.employeeNo || '-'}</td><td className="money">{usageCount(row.usedCount)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}</tbody></table></div>}</article>}
+    {usage && <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(usage.periodYm)}</h3><p className="panel-note">{words.note}</p></div></div>{usage.employees.length === 0 ? <p className="empty-state">선택한 달의 사원별 {words.empty}</p> : <div className="table-wrap"><table className="usage-even-table"><thead><tr><th>사원명</th><th>부서</th><th>팀</th><th>사번</th><th className="money">{words.count}</th><th className="money">{words.amount}</th></tr></thead><tbody>{usage.employees.map((row) => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.departmentName || '-'}</td><td>{row.teamName || '-'}</td><td>{row.employeeNo || '-'}</td><td className="money">{usageCount(row.usedCount, words.unit)}</td><td className="money">{krw(row.usageAmount)}</td></tr>)}</tbody></table></div>}</article>}
   </AdminPage>;
 }
 
@@ -3247,7 +3247,7 @@ function MonthRangePicker({ from, to, max, limit, disabled, onChange }) {
 }
 
 const USAGE_MONTH_LIMIT = 12;
-function CompanyMonthlyUsage({ token, companyName }) {
+function CompanyMonthlyUsage({ token, companyName, words, loadUsage }) {
   const maxYm = currentPeriodYm();
   const [from, setFrom] = useState(() => shiftPeriodYm(maxYm, -5));
   const [to, setTo] = useState(maxYm);
@@ -3261,30 +3261,30 @@ function CompanyMonthlyUsage({ token, companyName }) {
     if (!months.length) return undefined;
     const controller = new AbortController();
     setLoading(true); setError(''); setRows(null);
-    Promise.all(months.map((ym) => apiFetch(`/admin/company-usage?ym=${encodeURIComponent(ym)}`, token, { signal: controller.signal })
-      .then((payload) => { const usage = mapCompanyUsage(payload, ym); return { ym, usedCount: usage.summary.usedCount, usageAmount: usage.summary.usageAmount }; })))
+    Promise.all(months.map((ym) => loadUsage(ym, controller.signal)
+      .then((usage) => { return { ym, usedCount: usage.summary.usedCount, usageAmount: usage.summary.usageAmount }; })))
       .then((loaded) => { if (!controller.signal.aborted) setRows(loaded); })
       .catch((loadError) => { if (!controller.signal.aborted) setError(loadError.message || '사용 내역을 불러오지 못했어요.'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [token, monthsKey, reload]);
+  }, [loadUsage, monthsKey, reload]);
   const total = (rows ?? []).reduce((sum, row) => ({ count: sum.count + row.usedCount, amount: sum.amount + row.usageAmount }), { count: 0, amount: 0 });
   return <AdminPage title={null} description={null} showHeader={false} preview={false} className="merchant-regular-weight merchant-open-table company-usage-page">
     <div className="company-usage-period company-usage-range">
       <MonthRangePicker from={from} to={to} max={maxYm} limit={USAGE_MONTH_LIMIT} disabled={loading} onChange={(first, last) => { setFrom(first); setTo(last); }}/>
-      <UsageExportButton disabled={loading || !rows?.length} build={() => monthlyUsageSheet(rows, companyName)}/>
+      <UsageExportButton disabled={loading || !rows?.length} build={() => monthlyUsageSheet(rows, companyName, words)}/>
     </div>
     <CompanyUsageState loading={loading} error={error} retry={() => setReload((value) => value + 1)}/>
     {rows && <>
-      <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(rows[0].ym)} ~ {formatPeriodYm(rows.at(-1).ym)}</h3><p className="panel-note">취소한 식사는 사용수량과 사용금액에서 뺀 값입니다.</p></div></div>
+      <article className="panel"><div className="panel-title"><div><h3>{formatPeriodYm(rows[0].ym)} ~ {formatPeriodYm(rows.at(-1).ym)}</h3><p className="panel-note">{words.note}</p></div></div>
         <div className="table-wrap"><table className="usage-month-table"><thead><tr><th>구분</th>{rows.map((row) => <th key={row.ym} className="money">{formatPeriodYm(row.ym)}</th>)}<th className="money">합계</th></tr></thead><tbody>
-          <tr><th scope="row">사용수량</th>{rows.map((row) => <td key={row.ym} className="money">{usageCount(row.usedCount)}</td>)}<td className="money"><strong>{usageCount(total.count)}</strong></td></tr>
-          <tr><th scope="row">사용금액</th>{rows.map((row) => <td key={row.ym} className="money">{krw(row.usageAmount)}</td>)}<td className="money"><strong>{krw(total.amount)}</strong></td></tr>
+          <tr><th scope="row">{words.count}</th>{rows.map((row) => <td key={row.ym} className="money">{usageCount(row.usedCount, words.unit)}</td>)}<td className="money"><strong>{usageCount(total.count, words.unit)}</strong></td></tr>
+          <tr><th scope="row">{words.amount}</th>{rows.map((row) => <td key={row.ym} className="money">{krw(row.usageAmount)}</td>)}<td className="money"><strong>{krw(total.amount)}</strong></td></tr>
         </tbody></table></div>
       </article>
       <section className="usage-line-grid-2">
-        <UsageLineChart title="월별 사용수량" rows={rows} valueKey="usedCount" format={usageCount}/>
-        <UsageLineChart title="월별 사용금액" rows={rows} valueKey="usageAmount" format={krw}/>
+        <UsageLineChart title={`월별 ${words.count}`} rows={rows} valueKey="usedCount" format={(value) => usageCount(value, words.unit)}/>
+        <UsageLineChart title={`월별 ${words.amount}`} rows={rows} valueKey="usageAmount" format={krw}/>
       </section>
     </>}
   </AdminPage>;
@@ -3902,13 +3902,16 @@ function CompanyMerchantsScreen({ token }) {
   </AdminPage>;
 }
 
-function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCompanyInfo, token, scopeId, prepaidOnly = false }) {
+function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCompanyInfo, token, scopeId, prepaidOnly = false, subsidyOnly = false }) {
   const usageSection = ['daily-usage', 'employee-usage'].includes(section);
   const [usageYm, setUsageYm] = useState(currentPeriodYm);
   const [usage, setUsage] = useState(null);
   const [usageLoading, setUsageLoading] = useState(false);
   const [usageError, setUsageError] = useState('');
   const [usageReload, setUsageReload] = useState(0);
+  const words = subsidyOnly ? SUBSIDY_WORDS : USAGE_WORDS;
+  const loadUsage = useCallback((ym, signal) => apiFetch(`/admin/company-usage${subsidyOnly ? '/subsidy' : ''}?ym=${encodeURIComponent(ym)}`, token, { signal })
+    .then((payload) => (subsidyOnly ? mapCompanySubsidy : mapCompanyUsage)(payload, ym)), [token, subsidyOnly]);
 
   useEffect(() => {
     if (!usageSection) return undefined;
@@ -3916,17 +3919,12 @@ function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCo
     setUsageLoading(true);
     setUsageError('');
     setUsage(null);
-    apiFetch(`/admin/company-usage?ym=${encodeURIComponent(usageYm)}`, token, { signal: controller.signal }).then((payload) => {
-      if (controller.signal.aborted) return;
-      try {
-        setUsage(mapCompanyUsage(payload, usageYm));
-      } catch (contractError) {
-        setUsageError(contractError.message || '이용 현황 응답을 확인할 수 없어요.');
-      }
+    loadUsage(usageYm, controller.signal).then((loaded) => {
+      if (!controller.signal.aborted) setUsage(loaded);
     }).catch((loadError) => { if (!controller.signal.aborted) setUsageError(loadError.message || '이용 현황을 불러오지 못했어요.'); })
       .finally(() => { if (!controller.signal.aborted) setUsageLoading(false); });
     return () => controller.abort();
-  }, [token, usageYm, usageReload, usageSection]);
+  }, [loadUsage, usageYm, usageReload, usageSection]);
 
   if (section === 'company-info') return <CompanyInfoScreen company={company} busy={busy} onSave={onSaveCompany} onSettings={onSettings} />;
   if (section === 'company-prepurchase') return <CompanyPrepurchaseScreen token={token} />;
@@ -3940,7 +3938,7 @@ function CompanyScreen({ section, company, busy, onSaveCompany, onSettings, onCo
     'employee-usage': CompanyEmployeeUsage,
   };
   const Screen = screens[section];
-  return Screen ? <Screen token={token} scopeId={scopeId} companyName={company?.name} usage={usage} ym={usageYm} onYmChange={setUsageYm} loading={usageLoading} error={usageError} retry={() => setUsageReload((value) => value + 1)} /> : null;
+  return Screen ? <Screen token={token} scopeId={scopeId} companyName={company?.name} words={words} loadUsage={loadUsage} usage={usage} ym={usageYm} onYmChange={setUsageYm} loading={usageLoading} error={usageError} retry={() => setUsageReload((value) => value + 1)} /> : null;
 }
 
 function Dashboard({ session, onLogout }) {
@@ -4858,12 +4856,13 @@ function Dashboard({ session, onLogout }) {
   const prepaidMenu = companyPrepurchase?.enabled ? [['company-prepurchase', '선구매 현황', CreditCard]] : [];
   // Nothing is billed monthly to a prepaid-only company; it still asks for a tax invoice per purchase.
   const billingMenu = companyPrepurchase?.prepurchase_only ? [['company-tax-invoices', '세금계산서', FileText]] : [['company-billing', '청구 내역', WalletCards], ['company-tax-invoices', '세금계산서', FileText]];
+  const companyUsageWords = companyPrepurchase?.subsidy_only ? SUBSIDY_WORDS : USAGE_WORDS;
   const companyNavGroups = [
     [['company-dashboard', '대시보드', Home], ['company-merchants', '식당 관리', Coffee], ...prepaidMenu],
     [...billingMenu, ['company-info', '회사 정보', Settings]],
-    [['legacy-employees', '사원 관리', Users], ['company-usage', '사용 내역', BarChart3]],
+    [['legacy-employees', '사원 관리', Users], ['company-usage', companyUsageWords.menu, BarChart3]],
   ];
-  const companyUsageTabs = [['employee-usage', '사원별 사용내역'], ['daily-usage', '일자별 사용내역'], ['monthly-usage', '월별 사용내역']];
+  const companyUsageTabs = ['employee-usage', 'daily-usage', 'monthly-usage'].map((id, index) => [id, companyUsageWords.tabs[index]]);
   const shownCompanyNavGroups = acting ? [[['company-info', '회사 정보', Settings], ['legacy-employees', '사원 관리', Users]]] : companyNavGroups;
   const shownCompanyNavTitles = acting ? ['업체 대신 관리'] : companyNavGroupTitles;
 
@@ -4925,7 +4924,7 @@ function Dashboard({ session, onLogout }) {
     </nav>}
 
     <div className={isMerchantAdmin ? `merchant-content${merchantSection === 'main' || merchantSection === 'payment-history' || merchantSection === 'merchant-usage' || merchantSection === 'voucher-charge' || merchantSection === 'voucher-refund' || ['vouchers', 'coupons', 'payment-qr', 'announcements', 'reviews'].includes(merchantContentSection) ? ' merchant-regular-weight' : ''}` : isCompanyAdmin ? 'company-content merchant-regular-weight' : undefined}>
-    {isCompanyAdmin && companySection === 'company-usage' && <nav className="merchant-section-tabs" aria-label="사용 내역 페이지">
+    {isCompanyAdmin && companySection === 'company-usage' && <nav className="merchant-section-tabs" aria-label={`${companyUsageWords.menu} 페이지`}>
       {companyUsageTabs.map(([id, label]) => <button key={id} type="button" className={companyUsageTab === id ? 'active' : ''} onClick={() => setCompanyUsageTab(id)} aria-current={companyUsageTab === id ? 'page' : undefined}>{label}</button>)}
     </nav>}
     {isMerchantAdmin && merchantSection === 'merchant-usage' && <nav className="merchant-section-tabs" aria-label="사용 내역 페이지">
@@ -4950,7 +4949,7 @@ function Dashboard({ session, onLogout }) {
       <p><strong>{acting.company_name ?? '업체'}</strong>의 회사 정보와 사원을 플랫폼 관리자 권한으로 대신 관리하고 있어요. 여기서 바꾼 내용은 이 업체에 바로 적용돼요.</p>
       <button type="button" className="ghost" onClick={stopActing} disabled={busy}>업체 선택으로 돌아가기</button>
     </div>}
-    {isCompanyAdmin && !showCompanyLegacy && <CompanyScreen section={companyContentSection} company={me?.company} busy={busy} onSaveCompany={saveCompanyProfile} onSettings={acting ? null : openAccountSettings} onCompanyInfo={() => setCompanySection('company-info')} token={token} scopeId={me?.company_id} prepaidOnly={Boolean(companyPrepurchase?.prepurchase_only)} />}
+    {isCompanyAdmin && !showCompanyLegacy && <CompanyScreen section={companyContentSection} company={me?.company} busy={busy} onSaveCompany={saveCompanyProfile} onSettings={acting ? null : openAccountSettings} onCompanyInfo={() => setCompanySection('company-info')} token={token} scopeId={me?.company_id} prepaidOnly={Boolean(companyPrepurchase?.prepurchase_only)} subsidyOnly={Boolean(companyPrepurchase?.subsidy_only)} />}
 
     {error && <div className="alert error">{error}</div>}
     {message && <div className="alert success">{message}</div>}

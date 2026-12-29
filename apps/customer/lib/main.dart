@@ -5681,15 +5681,19 @@ class VoucherProductCard extends StatelessWidget {
                             ),
                           ]),
                           const SizedBox(height: 5),
-                          Text(_productPrice(product, purchaseMode),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: _strong,
-                                  fontSize: 30,
-                                  height: 1,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -1)),
+                          // A price must never be cut off: it shrinks.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(_productPrice(product, purchaseMode),
+                                maxLines: 1,
+                                style: TextStyle(
+                                    color: _strong,
+                                    fontSize: 30,
+                                    height: 1,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -1)),
+                          ),
                           const SizedBox(height: 5),
                           Text(product.name,
                               maxLines: 1,

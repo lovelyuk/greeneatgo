@@ -155,3 +155,22 @@ for (const [name, size] of [['portrait-540', { width: 540, height: 960 }], ['192
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/counter-watch-3-${name}.png` });
   });
 }
+
+test('a scanning counter keeps the server awake with /health only, also when that fails', async ({ page }) => {
+  const health = [];
+  await page.clock.install();
+  await page.route('**/api-fixture/health', (route) => { health.push(route.request().method()); return route.abort(); });
+  const state = await open(page);
+  await expect.poll(() => health.length).toBeGreaterThan(0);
+  const first = health.length;
+  await page.clock.runFor(181_000);
+  await expect.poll(() => health.length).toBe(first + 1);
+  expect(new Set(health)).toEqual(new Set(['GET']));
+  expect([state.redeems, state.feedCalls]).toEqual([0, 0]);          // nothing used, nothing read
+  await expect(page.getByRole('heading', { name: 'QR은 스캐너에 대 주세요' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await turnOn(page);
+  const before = health.length;
+  await page.clock.runFor(181_000);
+  expect(health.length).toBe(before);                                // view-only polls the feed instead
+});

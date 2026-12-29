@@ -8,7 +8,7 @@
 // charges twice.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { classifyScan, counterResultView, isRepeatScan, scanKeyChar, counterHistoryText } from './counterScan.js';
-import { installCounterManifest, keepScreenAwake, unlockAudio } from './counterKiosk.js';
+import { installCounterManifest, keepScreenAwake, keepServerWarm, unlockAudio } from './counterKiosk.js';
 import { Settings } from 'lucide-react';
 import { tvBridge, tvUpdateView, TV_APK_ADDRESS } from './counterTv.js';
 import { readWatchMode, writeWatchMode, watchDiff, watchResultView, watchRowText, watchTime, WATCH_POLL_MS } from './counterWatch.js';
@@ -205,6 +205,8 @@ function CounterScanner({ session, apiBaseUrl, app, onLogout }) {
 
   // Kiosk: keep the tablet screen on, watch the connection, check the chime.
   useEffect(() => keepScreenAwake({ onChange: setWake }), []);
+  // The view-only screen reads every few seconds, which keeps the server awake by itself.
+  useEffect(() => (watch ? undefined : keepServerWarm(apiBaseUrl)), [watch, apiBaseUrl]);
   useEffect(() => {
     const up = () => setOnline(true), down = () => setOnline(false);
     window.addEventListener('online', up); window.addEventListener('offline', down);

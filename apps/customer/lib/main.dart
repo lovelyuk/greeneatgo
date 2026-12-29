@@ -5566,8 +5566,8 @@ String _productPrice(
         : product.salePrice);
 
 String _voucherPurchaseMeta(VoucherProduct product) =>
-    '결제방법  ${product.kiwoomPayMethod == 'BANK' ? '계좌이체 전용' : '통합결제창'}'
-    '${product.bonusCount > 0 ? '  ·  보너스 ${product.bonusCount}장' : ''}';
+    '${product.kiwoomPayMethod == 'BANK' ? '계좌이체 전용' : '통합결제창'}'
+    '${product.bonusCount > 0 ? ' · 보너스 ${product.bonusCount}장' : ''}';
 
 class VoucherProductCard extends StatelessWidget {
   const VoucherProductCard(
@@ -5698,14 +5698,24 @@ class VoucherProductCard extends StatelessWidget {
                                   color: _strong,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800)),
-                          const Spacer(),
-                          Text(_voucherPurchaseMeta(product),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: _soft,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600)),
+                          // Shrinks instead of being cut off on a narrow
+                          // phone or with large system text.
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.bottomLeft,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.bottomLeft,
+                                child: Text(_voucherPurchaseMeta(product),
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                        color: _strong,
+                                        fontSize: 17,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w800)),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),

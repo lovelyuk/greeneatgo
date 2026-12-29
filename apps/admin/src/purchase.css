@@ -118,7 +118,7 @@
 .purchase-app .product-ticket.bank{background:#f4f1e9;border-color:#cfc7b4;color:#131a2a}
 .purchase-app .product-ticket.bank .product-rail{border-right-color:#cfc7b4;color:#8a8371}
 .purchase-app .product-ticket.bank .product-copy{color:#5d6577}
-.purchase-app .product-ticket.bank .product-copy .product-price,.purchase-app .product-ticket.bank .product-copy strong{color:#131a2a}
+.purchase-app .product-ticket.bank .product-copy .product-price,.purchase-app .product-ticket.bank .product-copy strong,.purchase-app .product-ticket.bank .product-copy .product-payment{color:#131a2a}
 .purchase-app .product-ticket.bank .purchase-pill{background:#131a2a;color:#fff}
 .purchase-app .pay-kind-legend{display:flex;gap:8px;margin:0 0 12px}
 .purchase-app .pay-kind-legend span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:#131a2a;border:1px solid #212b3e;color:#c9d0de;font-size:11px;font-weight:700}
@@ -134,7 +134,7 @@
 .purchase-app .purchase-pill{padding:4px 8px;background:#ffffff3d;border-radius:99px;font-size:9px;color:#fff;white-space:nowrap;flex-shrink:0}
 .purchase-app .product-copy .product-price{font-size:30px;line-height:1;font-weight:800;letter-spacing:-1px;color:#fff;margin-top:5px;white-space:nowrap}
 .purchase-app .product-copy strong{font-size:14px;font-weight:800;margin-top:5px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#fff}
-.purchase-app .product-payment{font-size:10.5px;font-weight:600;margin-top:auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.purchase-app .product-copy .product-payment{font-size:clamp(14px,4.4vw,17px);line-height:1.2;font-weight:800;color:#fff;margin-top:auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .purchase-app .purchase-detail{margin:0;padding:0;border:0}
 .purchase-app .purchase-detail .discount-product-title{font-size:20px;line-height:1.2;letter-spacing:-.4px;font-weight:800;margin:4px 0 5px}
 .purchase-app .discount-caption{font-size:12px;color:var(--fg2)}

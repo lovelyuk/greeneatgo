@@ -174,7 +174,7 @@ export default function PurchaseCatalog({
                   <span className="product-ticket-top"><span>{totalCount(product)}장 식권</span><span className="purchase-pill" aria-hidden="true">구매하기 ›</span></span>
                   <b className="product-price">{won(catalog.purchase_mode === 'subsidized' ? product.employee_pay_amount ?? product.sale_price : product.sale_price)}</b>
                   <strong>{product.name}</strong>
-                  <span className="product-payment">결제방법 {paymentMethod(product)}{product.bonus_count > 0 ? ` · 보너스 ${product.bonus_count}장` : ''}</span>
+                  <span className="product-payment">{paymentMethod(product)}{product.bonus_count > 0 ? ` · 보너스 ${product.bonus_count}장` : ''}</span>
                 </span>
               </button>
             ))}

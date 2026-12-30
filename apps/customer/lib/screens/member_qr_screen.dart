@@ -213,7 +213,7 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
   }
 
   Future<void> _checkUsed() async {
-    if (_checking || _usedRemaining != null || _startBalance == null) return;
+    if (_checking || _usedRemaining != null) return;
     _checking = true;
     int? now;
     try {
@@ -223,7 +223,13 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
     } finally {
       _checking = false;
     }
-    if (!mounted || now == null || now >= _startBalance!) return;
+    if (!mounted || now == null) return;
+    if (_startBalance == null) {
+      // The first read failed (weak signal): count from here, or a use would never be noticed.
+      setState(() => _startBalance = now);
+      return;
+    }
+    if (now >= _startBalance!) return;
     _refresh?.cancel();
     _poll?.cancel();
     _tick?.cancel();

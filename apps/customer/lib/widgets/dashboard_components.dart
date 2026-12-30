@@ -29,6 +29,7 @@ class MealTicketCard extends StatelessWidget {
     this.balance,
     this.balanceSemantics,
     this.headerLabel = '남은 식권',
+    this.notice,
   });
 
   final String remainingCountLabel;
@@ -47,6 +48,9 @@ class MealTicketCard extends StatelessWidget {
   final Widget? balance;
   final String? balanceSemantics;
   final String headerLabel;
+
+  /// Shown under the count, e.g. why there is no number (the caption is only read aloud).
+  final String? notice;
 
   @override
   Widget build(BuildContext context) {
@@ -160,6 +164,17 @@ class MealTicketCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (notice != null) ...[
+              const SizedBox(height: 10),
+              ExcludeSemantics(
+                child: Text(
+                  notice!,
+                  key: const ValueKey('ticket-notice'),
+                  style: TextStyle(
+                      color: strong, fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             Wrap(
               spacing: 14,

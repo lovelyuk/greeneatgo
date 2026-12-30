@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import bearer_token
@@ -195,6 +197,41 @@ def member_qr(source: str = "company", quantity: int = 1, token: str = Depends(b
         "code": code, "expires_at": expires_at, "ttl": meal_qr.TTL_SECONDS,
         "pay_source": "personal" if personal else "company", "quantity": quantity,
     }, "error": None}
+
+
+@router.get("/member-qr/balance")
+def member_qr_balance(kind: Literal["voucher", "personal", "subsidized", "ledger"], token: str = Depends(bearer_token)):
+    """The one number an open QR screen watches; it goes down when the QR is used.
+
+    Asked every 1.5 seconds per open QR, so it costs one database read. /me costs
+    many, and at lunch those reads slowed the counter's own scans.
+    `ledger` has nothing to count: it is this month's company spending, negated."""
+    repo = JoinRepository()
+    try:
+        user_id = repo.auth_user_from_token(token).id
+        if kind == "voucher":
+            balance = int(repo.client.rpc("voucher_balance", {"p_user_id": user_id}) or 0)
+        elif kind == "ledger":
+            from app.routers.me import _month_start_utc
+            from app.services.subsidy_charge import without_subsidy_charges
+
+            rows = without_subsidy_charges(repo.client.rest_get("normal_meal_transactions", {
+                "select": "amount,kind,pay_type,flags", "user_id": f"eq.{user_id}",
+                "created_at": f"gte.{_month_start_utc().isoformat().replace('+00:00', 'Z')}",
+            }))
+            balance = -sum(abs(int(row.get("amount") or 0)) * (1 if row.get("kind") == "spend" else -1)
+                           for row in rows
+                           if row.get("pay_type") != "voucher" and row.get("kind") in ("spend", "cancel", "refund"))
+        else:
+            balance = len(repo.client.rest_get("vouchers", {
+                "select": "id", "user_id": f"eq.{user_id}", "status": "eq.unused",
+                "company_id": "is.null" if kind == "personal" else "not.is.null", "limit": "1000",
+            }))
+    except SupabaseHttpError as exc:
+        if exc.status in (401, 403):
+            raise _error(401, "UNAUTHENTICATED", "로그인이 필요해요") from exc
+        raise _error(502, "SUPABASE_ERROR", "식권 수를 불러오지 못했어요") from exc
+    return {"ok": True, "data": {"kind": kind, "balance": balance}, "error": None}
 
 
 @router.post("/member-qr/redeem")

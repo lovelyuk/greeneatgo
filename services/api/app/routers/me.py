@@ -171,7 +171,16 @@ def _employee_company(repo: JoinRepository, company_id: str | None, usage: dict)
         return None, None
 
 
-def _employee_usage(repo: JoinRepository, user_id: str) -> dict:
+def _account_numbers(repo: JoinRepository, user_id: str, profile) -> dict:
+    """Monthly limit and points: from the profile already read, else from the database."""
+    limit, points = getattr(profile, "monthly_limit", None), getattr(profile, "point_balance", None)
+    if isinstance(limit, int) and isinstance(points, int):
+        return {"monthly_limit": limit, "point_balance": points}
+    rows = repo.client.rest_get("app_users", {"select": "monthly_limit,point_balance", "id": f"eq.{user_id}", "limit": "1"})
+    return rows[0] if rows else {}
+
+
+def _employee_usage(repo: JoinRepository, user_id: str, profile=None) -> dict:
     all_rows = repo.client.rest_get(
         "normal_meal_transactions",
         {"select": "id,amount,employee_paid_amount,kind,tx_code,meal_window,product_name,merchant_id,voucher_id,created_at,pay_type,flags", "user_id": f"eq.{user_id}", "order": "created_at.desc"},
@@ -181,15 +190,14 @@ def _employee_usage(repo: JoinRepository, user_id: str) -> dict:
     # Meals paid with a personal voucher are the employee's own money: they are
     # listed, but never count toward the company balance or monthly limit.
     rows = [row for row in all_rows if row.get("pay_type") != "voucher"]
-    personal_voucher_balance = len(repo.client.rest_get("vouchers", {
-        "select": "id", "user_id": f"eq.{user_id}", "status": "eq.unused", "company_id": "is.null", "limit": "1000",
-    }))
+    held = repo.client.rest_get("vouchers", {
+        "select": "id,company_id", "user_id": f"eq.{user_id}", "status": "eq.unused", "limit": "1000",
+    })
+    personal_voucher_balance = sum(1 for row in held if not row.get("company_id"))
     # Vouchers bought with the company's subsidy: the app caps "how many" on the QR with it.
-    subsidized_voucher_balance = len(repo.client.rest_get("vouchers", {
-        "select": "id", "user_id": f"eq.{user_id}", "status": "eq.unused", "company_id": "not.is.null", "limit": "1000",
-    }))
-    limit_rows = repo.client.rest_get("app_users", {"select": "monthly_limit", "id": f"eq.{user_id}", "limit": "1"})
-    monthly_limit = int((limit_rows[0].get("monthly_limit") if limit_rows else None) or 200000)
+    subsidized_voucher_balance = len(held) - personal_voucher_balance
+    account = _account_numbers(repo, user_id, profile)
+    monthly_limit = int(account.get("monthly_limit") or 200000)
     month_start = _month_start_utc()
     today_start = _today_start_utc()
     balance = sum(int(row.get("amount") or 0) for row in rows)
@@ -250,7 +258,6 @@ def _employee_usage(repo: JoinRepository, user_id: str) -> dict:
         }
         for row in recent_spends
     ]
-    point_users = repo.client.rest_get("app_users", {"select": "point_balance", "id": f"eq.{user_id}", "limit": "1"})
     point_rows = repo.client.rest_get("point_transactions", {"select": "id,type,amount,balance_after,reason,related_voucher_id,related_order_id,created_at", "user_id": f"eq.{user_id}", "order": "created_at.desc", "limit": "50"})
     return {
         "balance": balance,
@@ -266,7 +273,7 @@ def _employee_usage(repo: JoinRepository, user_id: str) -> dict:
         "voucher_use_history": employee_history,
         "voucher_month_used_count": 0,
         "voucher_month_used_amount": 0,
-        "point_balance": int(point_users[0].get("point_balance") or 0) if point_users else 0,
+        "point_balance": int(account.get("point_balance") or 0),
         "point_transactions": point_rows,
     }
 
@@ -586,7 +593,7 @@ def me(token: str = Depends(bearer_token)):
             acting = {"company_id": stand_in.company_id, "company_name": (company or {}).get("name"),
                       "sections": ["company-info", "employees"]}
         if profile.role == "employee":
-            usage = _employee_usage(repo, profile.id)
+            usage = _employee_usage(repo, profile.id, profile)
             company, company_meal = _employee_company(repo, profile.company_id, usage)
         elif profile.role == "customer":
             usage = _customer_usage(repo, profile.id)

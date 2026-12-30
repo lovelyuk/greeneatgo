@@ -156,8 +156,12 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
     } catch (_) {
       _startBalance = null;
     }
+    // Closed while asking: a timer made now would never be cancelled, and it kept asking the
+    // server every 1.5 seconds until the app was killed.
+    if (!mounted) return;
     if (_quantity > _max) _quantity = _max;
     await _load();
+    if (!mounted) return;
     _poll?.cancel();
     _poll = Timer.periodic(widget.pollInterval, (_) => unawaited(_checkUsed()));
   }
@@ -168,7 +172,7 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
     final generation = ++_generation;
     try {
       final data = await widget.loadCode(asked);
-      if (generation != _generation) return;
+      if (!mounted || generation != _generation) return;
       final code = data['code'];
       final expires = data['expires_at'];
       final ttl = (data['ttl'] as num?)?.toInt() ?? 60;
@@ -212,8 +216,14 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
     _tick = Timer.periodic(const Duration(milliseconds: 500), (_) => update());
   }
 
+  /// Nobody is looking and nothing is scanned: the next tick after coming back asks.
+  bool get _inBackground => const {
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+      }.contains(WidgetsBinding.instance.lifecycleState);
+
   Future<void> _checkUsed() async {
-    if (_checking || _usedRemaining != null || _startBalance == null) return;
+    if (_checking || _usedRemaining != null || _inBackground) return;
     _checking = true;
     int? now;
     try {
@@ -223,7 +233,13 @@ class _MemberQrScreenState extends State<MemberQrScreen> {
     } finally {
       _checking = false;
     }
-    if (!mounted || now == null || now >= _startBalance!) return;
+    if (!mounted || now == null) return;
+    if (_startBalance == null) {
+      // The first read failed (weak signal): count from here, or a use would never be noticed.
+      setState(() => _startBalance = now);
+      return;
+    }
+    if (now >= _startBalance!) return;
     _refresh?.cancel();
     _poll?.cancel();
     _tick?.cancel();

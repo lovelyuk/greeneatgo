@@ -496,7 +496,8 @@ class _HomeTab extends StatelessWidget {
                   // subsidized employee never sees the tabs flash.
                   if (personal &&
                       (subsidizedFuture == null ||
-                          subsidized.connectionState == ConnectionState.done)) {
+                          (subsidized.connectionState == ConnectionState.done &&
+                              !subsidized.hasError))) {
                     return LedgerMealCard(
                       status: CompanyMealStatus.fromMe(data),
                       personalBalance: personalBalance.round(),
@@ -516,7 +517,8 @@ class _HomeTab extends StatelessWidget {
                       : null;
                   return MealTicketCard(
                     remainingCountLabel: personal
-                        // Still asking whether the company subsidizes: no number yet.
+                        // Still asking whether the company subsidizes, or no answer: no number
+                        // yet. A guess showed the wrong vouchers until the app was restarted.
                         ? '-'
                         : held == null
                             ? ticketLabel
@@ -529,10 +531,15 @@ class _HomeTab extends StatelessWidget {
                     pointBalanceLabel:
                         pointBalance == null ? '-' : _points(pointBalance!),
                     caption: personal
-                        ? '내 식권 · 회사 장부로도 결제할 수 있어요'
+                        ? subsidized.hasError
+                            ? '식권 수를 불러오지 못했어요'
+                            : '식권 수를 확인하고 있어요'
                         : held == null
                             ? ticketCaption
                             : '보유 식권 · QR 한 번에 1장 사용',
+                    notice: personal && subsidized.hasError
+                        ? '식권 수를 불러오지 못했어요.\n화면을 아래로 당겨 새로고침해 주세요.'
+                        : null,
                     monthUsage: monthUsage,
                     onTapQr: onScanQr,
                     onBuyTicket: onBuyVoucher,

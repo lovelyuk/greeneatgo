@@ -53,6 +53,56 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('first balance read failed: it is read again, and the use still shows', (tester) async {
+    var reads = 0, balance = 5;
+    await _pump(
+      tester,
+      MemberQrScreen(
+        loadCode: (_) async => {
+          'code': _code,
+          'expires_at': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+          'ttl': 60,
+        },
+        readBalance: () async => ++reads == 1 ? throw Exception('offline') : balance,
+        pollInterval: const Duration(seconds: 1),
+      ),
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.byKey(const ValueKey('member-qr-used')), findsNothing);
+    expect(find.byKey(const ValueKey('qr-quantity')), findsOneWidget, reason: 'five held: a choice again');
+    balance = 4;
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.text('남은 식권 4장'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('closed while it was still asking: it never asks again', (tester) async {
+    final first = Completer<int?>();
+    var reads = 0;
+    await _pump(
+      tester,
+      MemberQrScreen(
+        loadCode: (_) async => {
+          'code': _code,
+          'expires_at': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+          'ttl': 60,
+        },
+        readBalance: () => ++reads == 1 ? first.future : Future.value(5),
+        pollInterval: const Duration(seconds: 1),
+      ),
+    );
+    await tester.pumpWidget(const SizedBox());
+    first.complete(5);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(reads, 1);
+  });
+
   testWidgets('rejects a malformed server code instead of drawing it', (tester) async {
     await _pump(
       tester,

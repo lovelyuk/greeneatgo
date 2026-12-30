@@ -41,6 +41,9 @@ class UserProfile:
     group_id: str | None = None
     role: str = "employee"
     status: str | None = None
+    # Same row, so /me need not read it again. None: not read.
+    monthly_limit: int | None = None
+    point_balance: int | None = None
 
 @dataclass(frozen=True)
 class JoinRequestResult:

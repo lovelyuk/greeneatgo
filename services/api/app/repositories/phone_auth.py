@@ -86,13 +86,20 @@ class PhoneAuthRepository:
             # a transient database failure.
             pass
 
-    def _is_review_login(self, phone: str, purpose: str) -> bool:
+    def _fixed_code(self, phone: str, purpose: str) -> str | None:
         """Store reviewers cannot receive Korean SMS: one configured number uses a
         fixed 6-digit code instead (REVIEW_LOGIN_PHONE / REVIEW_LOGIN_CODE).
+        TEST_LOGIN_ACCOUNTS adds numbers for our own tests in the same way.
         Rate limits and attempt limits still apply; any other number is unaffected."""
+        if purpose != "signup_login":
+            return None
         number, code = self.settings.review_login_phone, self.settings.review_login_code
-        return (purpose == "signup_login" and bool(number) and phone == number
-                and len(code) == 6 and code.isdigit())
+        if number and phone == number and len(code) == 6 and code.isdigit():
+            return code
+        return dict(self.settings.test_login_accounts).get(phone)
+
+    def _is_review_login(self, phone: str, purpose: str) -> bool:
+        return self._fixed_code(phone, purpose) is not None
 
     def _begin_send(self, payload: dict[str, str]) -> dict:
         """Retry once on a gateway/server error (e.g. Supabase restarting PostgREST).
@@ -135,9 +142,9 @@ class PhoneAuthRepository:
             retry = int(result.get("retry_after") or 60)
             raise PhoneAuthError(429, "RATE_LIMITED", "잠시 후 다시 시도해 주세요", retry_after=retry)
         verification_id = result["verification_id"]
-        review = self._is_review_login(phone, purpose)
+        fixed = self._fixed_code(phone, purpose)
         try:
-            code = self.settings.review_login_code if review else f"{self.code_factory():06d}"
+            code = fixed if fixed is not None else f"{self.code_factory():06d}"
             code_proof = self._code_proof(phone=phone, purpose=purpose, code=code)
             code_hash = bcrypt.hashpw(
                 code_proof.encode(),
@@ -148,7 +155,7 @@ class PhoneAuthRepository:
             })
             if hash_set is not True:
                 raise SupabaseHttpError(502, "OTP hash reservation was not pending")
-            delivery = (SimpleNamespace(message_id="store-review-account") if review
+            delivery = (SimpleNamespace(message_id="store-review-account") if fixed is not None
                         else self.sms.send_verification_code(phone, code))
         except Exception:
             # Once a rate-limit slot has been reserved, every local/provider

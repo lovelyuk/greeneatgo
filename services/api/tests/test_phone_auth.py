@@ -384,3 +384,23 @@ def test_store_review_number_forgets_old_sends_so_daily_caps_never_lock_reviewer
     sms.send_verification_code.return_value = SimpleNamespace(message_id="p")
     repo.send(phone="01012345678", purpose="signup_login", request_ip="203.0.113.4")
     client.rest_patch.assert_not_called()
+
+
+def test_test_login_accounts_add_fixed_code_numbers_next_to_the_review_one():
+    from dataclasses import replace
+    from app.config import parse_test_logins
+    assert parse_test_logins("") == ()
+    # A malformed pair opens nothing.
+    assert parse_test_logins("010-1234-5678:135790, 01011112222:12345,:123456,01033334444,0212345678:123456") == (("01012345678", "135790"),)
+    client, sms = Mock(), Mock()
+    both = replace(settings(), review_login_phone="01000000000", review_login_code="246810",
+                   test_login_accounts=(("01012345678", "135790"),))
+    repo = PhoneAuthRepository(client, both, sms, code_factory=lambda: 999999)
+    client.rpc.side_effect = [{"status": "created", "verification_id": "v1"}, True, None]
+    repo.send(phone="01012345678", purpose="signup_login", request_ip="203.0.113.4")
+    sms.send_verification_code.assert_not_called()
+    proof = repo._code_proof(phone="01012345678", purpose="signup_login", code="135790")
+    assert bcrypt.checkpw(proof.encode(), client.rpc.call_args_list[1].args[1]["p_code_hash"].encode())
+    assert repo._fixed_code("01000000000", "signup_login") == "246810"
+    assert repo._fixed_code("01012345678", "change_phone") is None
+    assert repo._fixed_code("01099998888", "signup_login") is None

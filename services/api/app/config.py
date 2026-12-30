@@ -47,6 +47,17 @@ def _kiwoompay_notification_ips(raw: str | None) -> tuple[str, ...]:
     return tuple(dict.fromkeys((*DEFAULT_KIWOOMPAY_NOTIFICATION_IPS, *(part for part in configured if part))))
 
 
+def parse_test_logins(raw: str) -> tuple[tuple[str, str], ...]:
+    """"number:code" pairs. A malformed pair is dropped, so a typo never opens a login."""
+    pairs = []
+    for item in raw.split(","):
+        number, _, code = item.partition(":")
+        number, code = re.sub(r"[\s-]", "", number), code.strip()
+        if re.fullmatch(r"01[0-9]{8,9}", number) and re.fullmatch(r"[0-9]{6}", code):
+            pairs.append((number, code))
+    return tuple(pairs)
+
+
 def parse_env_bool(name: str, default: bool) -> bool:
     """Read an environment boolean without accepting surprising truthy values."""
     raw = os.environ.get(name)
@@ -107,6 +118,8 @@ class Settings:
     # App Store / Play review sign-in: one number whose OTP is fixed and never sent.
     review_login_phone: str = ""
     review_login_code: str = ""
+    # More such numbers for our own phone tests: "01012345678:123456,..." (TEST_LOGIN_ACCOUNTS). Empty = none.
+    test_login_accounts: tuple[tuple[str, str], ...] = ()
     # App update prompts: builds below `min` must update, builds below `latest`
     # are offered the update. 0 = no prompt. Changed by env + redeploy, no app release.
     app_min_build_android: int = 0
@@ -197,6 +210,7 @@ class Settings:
             cors_allowed_origin_regex=os.environ.get("CORS_ALLOWED_ORIGIN_REGEX", DEFAULT_CORS_ORIGIN_REGEX).strip(),
             review_login_phone=re.sub(r"[^0-9]", "", os.environ.get("REVIEW_LOGIN_PHONE", "")),
             review_login_code=os.environ.get("REVIEW_LOGIN_CODE", "").strip(),
+            test_login_accounts=parse_test_logins(os.environ.get("TEST_LOGIN_ACCOUNTS", "")),
             app_min_build_android=_env_build("APP_MIN_BUILD_ANDROID"),
             app_latest_build_android=_env_build("APP_LATEST_BUILD_ANDROID"),
             app_min_build_ios=_env_build("APP_MIN_BUILD_IOS"),

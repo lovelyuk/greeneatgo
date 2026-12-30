@@ -80,6 +80,29 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('closed while it was still asking: it never asks again', (tester) async {
+    final first = Completer<int?>();
+    var reads = 0;
+    await _pump(
+      tester,
+      MemberQrScreen(
+        loadCode: (_) async => {
+          'code': _code,
+          'expires_at': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+          'ttl': 60,
+        },
+        readBalance: () => ++reads == 1 ? first.future : Future.value(5),
+        pollInterval: const Duration(seconds: 1),
+      ),
+    );
+    await tester.pumpWidget(const SizedBox());
+    first.complete(5);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(reads, 1);
+  });
+
   testWidgets('rejects a malformed server code instead of drawing it', (tester) async {
     await _pump(
       tester,

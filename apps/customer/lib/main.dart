@@ -496,6 +496,13 @@ class ApiClient {
         query.isEmpty ? '/transactions/member-qr' : '/transactions/member-qr?$query');
   }
 
+  /// The number an open QR screen watches ('voucher', 'personal', 'subsidized', 'ledger').
+  /// Asked every 1.5 seconds, so never `/me` for this: that reads the whole account.
+  Future<int?> getMemberQrBalance(String kind) async =>
+      ((await _request('/transactions/member-qr/balance?kind=$kind'))['balance']
+              as num?)
+          ?.round();
+
   /// Restaurants the buyer can use, with the vouchers held at each.
   Future<List<Restaurant>> getRestaurants() async =>
       restaurantsFromResponse(await _request('/restaurants'));
@@ -3596,6 +3603,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               subsidizedBalance:
                   (me['subsidized_voucher_balance'] as num?)?.round(),
               subsidizedFuture: _subsidizedFuture,
+              subsidizedKnown: _subsidy.known,
               companyMeal: CompanyMealStatus.fromMe(me),
               onUsed: () => unawaited(widget.onQuietRefresh()),
               onClose: close,
@@ -3612,10 +3620,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           // No vouchers: a notice with a purchase button in the QR's place.
           : VoucherQrGate(
               initialBalance: (me['voucher_balance'] as num?)?.round(),
-              readBalance: () async =>
-                  ((await ApiClient(session).getMe())['voucher_balance']
-                          as num?)
-                      ?.round(),
+              readBalance: () =>
+                  ApiClient(session).getMemberQrBalance('voucher'),
               onClose: close,
               onBuy: () async {
                 await Navigator.of(context).push(MaterialPageRoute(
@@ -3629,10 +3635,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               qrBuilder: (_) => MemberQrScreen(
               loadCode: (quantity) =>
                   ApiClient(session).getMemberQr(quantity: quantity),
-              readBalance: () async =>
-                  ((await ApiClient(session).getMe())['voucher_balance']
-                          as num?)
-                      ?.round(),
+              readBalance: () =>
+                  ApiClient(session).getMemberQrBalance('voucher'),
               onUsed: () => unawaited(widget.onQuietRefresh()),
               onClose: close,
               onScanStoreQr: (quantity) async {
@@ -4605,6 +4609,7 @@ class LedgerPayChoiceScreen extends StatefulWidget {
     required this.session,
     required this.personalBalance,
     required this.subsidizedFuture,
+    this.subsidizedKnown,
     required this.onBuyVoucher,
     this.onClose,
     this.companyMeal,
@@ -4638,6 +4643,10 @@ class LedgerPayChoiceScreen extends StatefulWidget {
 
   /// Employees whose company subsidizes vouchers keep the single flow.
   final Future<bool> subsidizedFuture;
+
+  /// The answer when it is already known. Without it the tab first opened as a ledger QR and
+  /// issued a second code.
+  final bool? subsidizedKnown;
   final Future<void> Function() onBuyVoucher;
   final VoidCallback? onClose;
 
@@ -4662,7 +4671,7 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
   late String? _blocked = companyMealBlockReason(_meal, widget.now());
   // Never switched for the holder: paying with their own voucher is a choice.
   PaySource _source = PaySource.company;
-  bool _subsidized = false;
+  late bool _subsidized = widget.subsidizedKnown ?? false;
   late int _balance = widget.personalBalance;
   late int? _subsidizedBalance = widget.subsidizedBalance;
   Timer? _clock;
@@ -4747,9 +4756,7 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
 
   Future<int?> _readBalance() async {
     final value =
-        ((await ApiClient(widget.session).getMe())['personal_voucher_balance']
-                as num?)
-            ?.round();
+        await ApiClient(widget.session).getMemberQrBalance('personal');
     if (value != null && mounted && value != _balance) {
       setState(() => _balance = value);
     }
@@ -4758,22 +4765,12 @@ class _LedgerPayChoiceScreenState extends State<LedgerPayChoiceScreen> {
 
   /// A number that goes DOWN when the company pays a meal (this month's company
   /// spending, negated): [MemberQrScreen] watches it to show "used".
-  Future<int?> _readCompanyUsage() async {
-    final used =
-        ((await ApiClient(widget.session).getMe())['month_used'] as num?)
-            ?.round();
-    return used == null ? null : -used;
-  }
+  Future<int?> _readCompanyUsage() =>
+      ApiClient(widget.session).getMemberQrBalance('ledger');
 
-  /// Subsidized vouchers held (goes down when one is used). Falls back to the
-  /// company usage when the server does not report the count.
-  Future<int?> _readSubsidizedBalance() async {
-    final me = await ApiClient(widget.session).getMe();
-    final held = (me['subsidized_voucher_balance'] as num?)?.round();
-    if (held != null) return held;
-    final used = (me['month_used'] as num?)?.round();
-    return used == null ? null : -used;
-  }
+  /// Subsidized vouchers held (goes down when one is used).
+  Future<int?> _readSubsidizedBalance() =>
+      ApiClient(widget.session).getMemberQrBalance('subsidized');
 
   /// QR first; the camera (scan the store QR) is only the fallback button.
   Widget _companyQr({Widget? header, required bool subsidized}) =>

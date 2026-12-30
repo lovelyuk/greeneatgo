@@ -33,6 +33,8 @@ def _profile_from_row(row: dict[str, Any], *, email: str | None = None) -> UserP
         group_id=row.get("group_id"),
         role=row.get("role") or "employee",
         status=row.get("status"),
+        monthly_limit=row.get("monthly_limit"),
+        point_balance=row.get("point_balance"),
     )
 
 
